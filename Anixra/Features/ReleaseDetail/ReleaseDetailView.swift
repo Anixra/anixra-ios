@@ -34,6 +34,7 @@ struct ReleaseDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: ReleaseDetailViewModel?
     @State private var selection: PlaybackSelectionViewModel?
+    @State private var showSelection = false
     @State private var playerItem: PlaybackItem?
     @State private var descriptionExpanded = false
     @State private var bookmarkError: String?
@@ -74,20 +75,23 @@ struct ReleaseDetailView: View {
                 .accessibilityLabel("Назад")
             }
         }
-        .sheet(item: $selection, onDismiss: {
+        .sheet(isPresented: $showSelection, onDismiss: {
+            selection = nil
             if let pending = pendingPlayback {
                 pendingPlayback = nil
                 playerItem = pending
             }
-        }) { selection in
-            PlaybackSelectionView(
-                model: selection,
-                onPlay: { item in
-                    pendingPlayback = item
-                    self.selection = nil
-                    Task { await environment.recordHistory(release: item.release, episode: item.episode) }
-                }
-            )
+        }) {
+            if let selection {
+                PlaybackSelectionView(
+                    model: selection,
+                    onPlay: { item in
+                        pendingPlayback = item
+                        showSelection = false
+                        Task { await environment.recordHistory(release: item.release, episode: item.episode) }
+                    }
+                )
+            }
         }
         .fullScreenCover(item: $playerItem) { item in
             NativePlayerView(item: item)
@@ -196,6 +200,7 @@ struct ReleaseDetailView: View {
             Button {
                 guard !release.isPlayDisabled else { return }
                 selection = PlaybackSelectionViewModel(release: release, api: environment.api, library: environment.library)
+                showSelection = true
             } label: {
                 Label(release.isPlayDisabled ? "Просмотр недоступен" : "Смотреть", systemImage: release.isPlayDisabled ? "play.slash" : "play.fill")
                     .font(.headline)

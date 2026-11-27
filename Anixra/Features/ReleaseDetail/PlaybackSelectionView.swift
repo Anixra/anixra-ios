@@ -3,7 +3,7 @@ import UIKit
 
 @Observable
 @MainActor
-final class PlaybackSelectionViewModel: Identifiable {
+final class PlaybackSelectionViewModel {
     enum Step { case dubbers, sources, episodes }
 
     let release: AnimeRelease

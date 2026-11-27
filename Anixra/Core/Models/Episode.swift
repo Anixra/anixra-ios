@@ -104,9 +104,22 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
         isFiller = c.decodeDefault(Bool.self, forKey: .isFiller, default: false)
         isWatched = c.decodeDefault(Bool.self, forKey: .isWatched, default: false)
     }
-}
 
-struct DubbersResponse: Codable, Sendable { var code: Int; var types: [Dubber] }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(releaseId, forKey: .snakeReleaseId)
+        try c.encode(sourceId, forKey: .snakeSourceId)
+        try c.encode(position, forKey: .position)
+        try c.encode(name, forKey: .name)
+        try c.encode(url, forKey: .url)
+        try c.encode(iframe, forKey: .iframe)
+        try c.encode(addedDate, forKey: .snakeAddedDate)
+        try c.encode(quality, forKey: .quality)
+        try c.encodeIfPresent(playbackPosition, forKey: .playbackPosition)
+        try c.encode(isFiller, forKey: .isFiller)
+        try c.encode(isWatched, forKey: .isWatched)
+    }
+}
 struct SourcesResponse: Codable, Sendable { var code: Int; var sources: [VideoSource] }
 struct EpisodesResponse: Codable, Sendable { var code: Int; var episodes: [Episode] }
 struct EpisodeTargetResponse: Codable, Sendable { var code: Int; var episode: Episode? }
