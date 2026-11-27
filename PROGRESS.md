@@ -53,7 +53,9 @@
 - [x] `tools/make_site.py`: публичная страница `index.html` (карточки каналов, «Add to GBox/AltStore», прямая ссылка на IPA) + `apps.json` (AltStore/GBox source) + `version.json` на стабильном канале; `.nojekyll` для GitHub Pages.
 - [x] `tools/make_appicon.py`: детерминированная генерация `AppIcon-1024.png` и `docs/appicon.png` (AI-генерация недоступна в этом окружении — `Invalid credential`).
 - [x] gh-pages деплой через `peaceiris/actions-gh-pages@v4` с `keep_files: true` — источник `https://raw.githubusercontent.com/Anixra/anixra-ios/gh-pages/apps.json`.
-- [ ] Прогон обновлённого workflow в CI (после коммита с разрешения пользователя).
+- [x] Прогон обновлённого workflow запущен `46048617108` (ожидается результат).
+- [x] Визуальные баги карточки аниме по скрину пользователя: устранены прочерки в facts (скрываются строки без данных), единая кнопка «Другие названия» (original + alt), fallback кадров через `screenshots` (ids → URL), убран висячий Divider в «О релизе», добавлен `.safeAreaPadding(.bottom, 64)` чтобы кнопки не уходили под стеклянный tab bar.
+- [x] Пустой sheet «Смотреть»: модель создаётся до `showSelection = true`; контент sheet имеет fallback `ProgressView`; выдвижка показывает «ШАГ 1/2/3 ИЗ 3» и `ContentUnavailableView` с повтором вместо пустоты.
 
 ## Ограничения
 
