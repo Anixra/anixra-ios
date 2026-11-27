@@ -39,7 +39,7 @@ struct ModelDecodingTests {
 
     @Test("Voice, source and episode chain decodes")
     func decodeEpisodes() throws {
-        let types = try JSONDecoder().decode(DubbersResponse.self, from: fixtureData("episode_types"))
+        let types = try JSONDecoder().decode(DubberListResponse.self, from: fixtureData("episode_types"))
         #expect(types.types.first?.name == "FumoDub")
         #expect(types.types[1].workers == nil)
 
