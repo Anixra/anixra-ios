@@ -91,6 +91,8 @@ struct ReleaseDetailView: View {
                         Task { await environment.recordHistory(release: item.release, episode: item.episode) }
                     }
                 )
+            } else {
+                ProgressView()
             }
         }
         .fullScreenCover(item: $playerItem) { item in
@@ -104,6 +106,16 @@ struct ReleaseDetailView: View {
         } message: {
             Text(bookmarkError ?? "")
         }
+    }
+
+    /// Create the model BEFORE presenting: assigning `selection` and `showSelection`
+    /// in one turn let SwiftUI render the sheet with a nil model (empty white page).
+    private func openPlayback(_ release: AnimeRelease) {
+        guard !release.isPlayDisabled else { return }
+        let model = PlaybackSelectionViewModel(
+            release: release, api: environment.api, library: environment.library)
+        selection = model
+        showSelection = true
     }
 
     @ViewBuilder
@@ -123,22 +135,33 @@ struct ReleaseDetailView: View {
             }
             .padding(.bottom, 30)
         }
+        // The Liquid Glass tab bar is transparent, so ScrollView's own safe area
+        // does not reserve space for it: pad explicitly to keep the last button
+        // from hiding under the bar.
+        .safeAreaPadding(.bottom, 64)
         .refreshable { await model?.load() }
     }
 
+    @ViewBuilder
     private func hero(_ release: AnimeRelease) -> some View {
         ZStack(alignment: .bottom) {
+            // A blurred copy of the poster as ambience; keep it behind a strong
+            // scrim so the foreground poster and the title stay readable.
             PosterImage(url: release.imageURL)
-                .frame(height: 370)
-                .blur(radius: 18)
+                .frame(height: 430)
+                .blur(radius: 22)
                 .overlay {
                     LinearGradient(
-                        colors: [.black.opacity(0.08), Color(uiColor: .systemBackground).opacity(0.2), Color(uiColor: .systemBackground)],
+                        colors: [
+                            Color.black.opacity(0.35),
+                            Color(uiColor: .systemBackground).opacity(0.75),
+                            Color(uiColor: .systemBackground)
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 }
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 PosterImage(url: release.imageURL)
                     .frame(width: 200, height: 300)
                     .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -147,65 +170,68 @@ struct ReleaseDetailView: View {
                             .stroke(.white.opacity(0.16))
                     }
                     .shadow(radius: 24, y: 12)
-                VStack(spacing: 7) {
+                VStack(spacing: 6) {
                     Text(release.title)
                         .font(.title2.weight(.bold))
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
-                    // The Android redesign hides the original title behind a tap so the
-                    // poster stays the focus; the same affordance keeps the hero compact.
-                    if !release.titleOriginal.isEmpty, release.titleOriginal != release.title {
+                    // Android hides the original/alternative titles behind a tap
+                    // so the poster stays the focus; one button reveals both.
+                    let alternateTitles = [release.titleOriginal, release.titleAlt]
+                        .compactMap { $0 }
+                        .filter { !$0.isEmpty && $0 != release.title }
+                    if !alternateTitles.isEmpty {
                         Button {
                             withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
                                 titleExpanded.toggle()
                             }
                         } label: {
-                            VStack(spacing: 4) {
-                                Text(release.titleOriginal)
+                            VStack(spacing: 3) {
+                                Text(alternateTitles.first ?? "")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.center)
                                     .lineLimit(titleExpanded ? nil : 1)
-                                if !titleExpanded {
-                                    Image(systemName: "chevron.down")
-                                        .font(.caption2.weight(.semibold))
+                                if titleExpanded && alternateTitles.count > 1 {
+                                    Text(alternateTitles.dropFirst().joined(separator: "\n"))
+                                        .font(.footnote)
                                         .foregroundStyle(.tertiary)
+                                        .multilineTextAlignment(.center)
                                 }
+                                Image(systemName: titleExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
                             }
                         }
                         .buttonStyle(.plain)
-                    }
-                    if titleExpanded, let alt = release.titleAlt, !alt.isEmpty, alt != release.title {
-                        Text(alt)
-                            .font(.footnote)
-                            .foregroundStyle(.tertiary)
-                            .multilineTextAlignment(.center)
                     }
                 }
                 .padding(.horizontal)
             }
         }
-        .frame(height: 510)
+        .frame(height: 500)
         .ignoresSafeArea(edges: .top)
     }
 
+    @ViewBuilder
     private func facts(_ release: AnimeRelease) -> some View {
-        let episodes: String
-        if let released = release.episodesReleased {
-            if let total = release.episodesTotal {
-                episodes = "\(released)/\(total)"
-            } else {
-                episodes = "\(released)"
+        let rating: (String, String, String?)? = release.grade > 0
+            ? (release.grade.formatted(.number.precision(.fractionLength(1))), "Рейтинг", "star.fill")
+            : nil
+        let episodes: (String, String, String?)? = release.episodesReleased.map { released in
+            let text = release.episodesTotal.map { "\(released)/\($0)" } ?? "\(released)"
+            return (text, "Серии", nil)
+        }
+        let year: (String, String, String?)? = release.year.flatMap { $0.isEmpty ? nil : ($0, "Год", nil) }
+        let items = [rating, episodes, year].compactMap { $0 }
+        if !items.isEmpty {
+            HStack(spacing: 0) {
+                ForEach(items, id: \.1) { item in
+                    fact(value: item.0, label: item.1, systemImage: item.2)
+                }
             }
-        } else {
-            episodes = "—"
+            .padding(.horizontal)
         }
-        return HStack(spacing: 0) {
-            fact(value: release.grade > 0 ? release.grade.formatted(.number.precision(.fractionLength(1))) : "—", label: "Рейтинг", systemImage: "star.fill")
-            fact(value: episodes, label: "Серии", systemImage: nil)
-            fact(value: release.year ?? "—", label: "Год", systemImage: nil)
-        }
-        .padding(.horizontal)
     }
 
     private func fact(value: String, label: String, systemImage: String?) -> some View {
@@ -222,9 +248,7 @@ struct ReleaseDetailView: View {
     private func watchAndBookmark(_ release: AnimeRelease) -> some View {
         VStack(spacing: 12) {
             Button {
-                guard !release.isPlayDisabled else { return }
-                selection = PlaybackSelectionViewModel(release: release, api: environment.api, library: environment.library)
-                showSelection = true
+                openPlayback(release)
             } label: {
                 Label(release.isPlayDisabled ? "Просмотр недоступен" : "Смотреть", systemImage: release.isPlayDisabled ? "play.slash" : "play.fill")
                     .font(.headline)
@@ -278,8 +302,7 @@ struct ReleaseDetailView: View {
                 ? min(1, max(0, record.position / record.duration))
                 : 0
             Button {
-                selection = PlaybackSelectionViewModel(release: release, api: environment.api, library: environment.library)
-                showSelection = true
+                openPlayback(release)
             } label: {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
@@ -377,7 +400,17 @@ struct ReleaseDetailView: View {
 
     @ViewBuilder
     private func screenshots(_ release: AnimeRelease) -> some View {
-        let images = release.screenshotImages.isEmpty ? release.screenshotAnimations : release.screenshotImages
+        var images = release.screenshotImages.filter { !$0.isEmpty }
+        if images.isEmpty {
+            // The release endpoint sometimes returns only `screenshots` (bare
+            // ids) instead of full `screenshot_images` URLs — build them so the
+            // section is never empty.
+            let base = "https://s.anixmirai.com/screenshots/"
+            images = release.screenshots.compactMap { name in
+                name.isEmpty ? nil : base + name + ".jpg"
+            }
+        }
+        if images.isEmpty { images = release.screenshotAnimations.filter { !$0.isEmpty } }
         if !images.isEmpty {
             VStack(spacing: 10) {
                 SectionTitle(title: "Кадры")
@@ -396,17 +429,23 @@ struct ReleaseDetailView: View {
     }
 
     private func details(_ release: AnimeRelease) -> some View {
-        VStack(spacing: 12) {
+        let rows = [
+            ("Категория", release.category?.name),
+            ("Статус", release.status?.name),
+            ("Страна", release.country),
+            ("Студия", release.studio),
+            ("Режиссёр", release.director),
+            ("Автор", release.author),
+            ("Источник", release.source),
+            ("Длительность", release.duration > 0 ? "\(release.duration) мин" : nil),
+        ].filter { $0.1?.isEmpty == false }
+        return VStack(spacing: 12) {
             SectionTitle(title: "О релизе")
             VStack(spacing: 0) {
-                detailRow("Категория", release.category?.name)
-                detailRow("Статус", release.status?.name)
-                detailRow("Страна", release.country)
-                detailRow("Студия", release.studio)
-                detailRow("Режиссёр", release.director)
-                detailRow("Автор", release.author)
-                detailRow("Источник", release.source)
-                detailRow("Длительность", release.duration > 0 ? "\(release.duration) мин" : nil)
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    detailRow(row.0, row.1)
+                    if index < rows.count - 1 { Divider() }
+                }
             }
             .padding(.horizontal)
         }
@@ -417,7 +456,6 @@ struct ReleaseDetailView: View {
         if let value, !value.isEmpty {
             LabeledContent(label, value: value)
                 .padding(.vertical, 10)
-            Divider()
         }
     }
 

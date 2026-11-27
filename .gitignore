@@ -7,3 +7,10 @@ xcuserdata/
 .swiftpm/
 
 screenshots-ci/
+dist_site/
+dist_release/
+dist_version/
+dist/
+Anixra.xcodeproj/
+__pycache__/
+

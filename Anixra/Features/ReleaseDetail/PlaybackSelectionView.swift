@@ -151,64 +151,78 @@ struct PlaybackSelectionView: View {
     @ViewBuilder
     private var content: some View {
         List {
-            switch model.step {
-            case .dubbers:
-                if model.dubbers.isEmpty, !model.isLoading {
-                    Text("Озвучки не найдены").foregroundStyle(.secondary)
-                }
-                ForEach(model.dubbers) { dubber in
-                    rowButton {
-                        Task { await model.select(dubber) }
-                    } label: {
-                        HStack {
-                            PosterImage(url: dubber.icon.flatMap { URL(string: $0) })
-                                .frame(width: 42, height: 42)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading) {
-                                Text(dubber.name).font(.body.weight(.medium))
-                                Text(dubber.episodesCount > 0 ? "\(dubber.episodesCount) серий" : "\(dubber.viewCount) просмотров")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            Section {
+                switch model.step {
+                case .dubbers:
+                    if model.dubbers.isEmpty && !model.isLoading {
+                        ContentUnavailableView {
+                            Label("Озвучки не найдены", systemImage: "mic.slash")
+                        } description: {
+                            Text(model.errorMessage ?? "Для этого релиза пока нет доступных озвучек")
+                        } actions: {
+                            Button("Повторить") { Task { await model.loadDubbers() } }
                         }
                     }
-                }
-            case .sources:
-                ForEach(model.sources) { source in
-                    rowButton {
-                        Task { await model.select(source) }
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(source.name).font(.body.weight(.medium))
-                                Text("\(source.episodesCount) серий")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-            case .episodes:
-                ForEach(model.episodes) { episode in
-                    rowButton {
-                        Task { await model.play(episode, onPlay: onPlay) }
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(episode.name.isEmpty ? "Серия \(episode.position)" : episode.name)
-                                if let position = episode.playbackPosition, position > 0 {
-                                    Text("Просмотрено ранее").font(.caption).foregroundStyle(.secondary)
+                    ForEach(model.dubbers) { dubber in
+                        rowButton {
+                            Task { await model.select(dubber) }
+                        } label: {
+                            HStack {
+                                PosterImage(url: dubber.icon.flatMap { URL(string: $0) })
+                                    .frame(width: 42, height: 42)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                VStack(alignment: .leading) {
+                                    Text(dubber.name).font(.body.weight(.medium))
+                                    Text(dubber.episodesCount > 0 ? "\(dubber.episodesCount) серий" : "\(dubber.viewCount) просмотров")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                             }
-                            Spacer()
-                            Image(systemName: episode.isWatched ? "checkmark.circle.fill" : "play.circle")
-                                .foregroundStyle(.tint)
                         }
                     }
+                case .sources:
+                    ForEach(model.sources) { source in
+                        rowButton {
+                            Task { await model.select(source) }
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(source.name).font(.body.weight(.medium))
+                                    Text("\(source.episodesCount) серий")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                case .episodes:
+                    ForEach(model.episodes) { episode in
+                        rowButton {
+                            Task { await model.play(episode, onPlay: onPlay) }
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(episode.name.isEmpty ? "Серия \(episode.position)" : episode.name)
+                                    if let position = episode.playbackPosition, position > 0 {
+                                        Text("Просмотрено ранее").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                Image(systemName: episode.isWatched ? "checkmark.circle.fill" : "play.circle")
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                }
+            } header: {
+                switch model.step {
+                case .dubbers: Text("ШАГ 1 ИЗ 3 · ОЗВУЧКА")
+                case .sources: Text("ШАГ 2 ИЗ 3 · ИСТОЧНИК")
+                case .episodes: Text("ШАГ 3 ИЗ 3 · СЕРИЯ")
                 }
             }
         }

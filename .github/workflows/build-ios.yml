@@ -1,15 +1,68 @@
 name: Build iOS
 
+# Resolve version -> build + test -> screenshots -> publish unsigned IPA.
+#
+# Modelled on Noctwave/noctwave-app's single ci.yml. One workflow owns the whole
+# path so the release job can reuse this run's artifact directly instead of
+# reaching across a workflow_run boundary.
+#
+#   push to any branch  -> build, test, screenshots. Only `main` publishes.
+#   pull_request        -> build, test, screenshots; no publish.
+#   manual dispatch     -> build, test, screenshots, then publish on the chosen
+#                          channel (preview/beta/rc/stable).
+#
+# project.yml stays the source of truth for MARKETING_VERSION; CI stamps the
+# resolved version and the epoch build number into the binary via build settings.
+
 on:
   push:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      channel:
+        description: "Publish channel (preview = rolling dev build)"
+        type: choice
+        options: [preview, beta, rc, stable]
+        default: preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      numeric_version: ${{ steps.ver.outputs.numeric_version }}
+      build_id: ${{ steps.ver.outputs.build_id }}
+      commit_sha: ${{ steps.ver.outputs.commit_sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import sys
+          sys.path.insert(0, "tools")
+          import versioning
+          info = versioning.resolve("dev", None, versioning.compute_build_id(None))
+          for k, v in info.items():
+              print(f"{k}={v}")
+          PY
+
   build:
+    needs: resolve
     runs-on: macos-26
     timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.resolve.outputs.numeric_version }}
+      BUILD_ID: ${{ needs.resolve.outputs.build_id }}
     steps:
       - uses: actions/checkout@v4
 
@@ -48,6 +101,8 @@ jobs:
             -project Anixra.xcodeproj \
             -scheme Anixra \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_ID" \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build unsigned device app
@@ -59,6 +114,8 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_ID" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
@@ -71,6 +128,7 @@ jobs:
           cp -R "$APP" Payload/
           zip -qr Anixra-unsigned.ipa Payload
           rm -rf Payload
+          unzip -l Anixra-unsigned.ipa | head -20
 
       - uses: actions/upload-artifact@v4
         with:
@@ -79,9 +137,12 @@ jobs:
           if-no-files-found: error
 
   screenshots:
+    needs: build
     runs-on: macos-26
     timeout-minutes: 60
-    needs: build
+    env:
+      VERSION: ${{ needs.resolve.outputs.numeric_version }}
+      BUILD_ID: ${{ needs.resolve.outputs.build_id }}
     steps:
       - uses: actions/checkout@v4
 
@@ -114,7 +175,7 @@ jobs:
           ')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
-      - name: Build simulator app (signed on the fly, installable by simctl)
+      - name: Build simulator app
         run: |
           xcodebuild build \
             -project Anixra.xcodeproj \
@@ -123,6 +184,8 @@ jobs:
             -sdk iphonesimulator \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath simbuild \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_ID" \
             CODE_SIGNING_ALLOWED=NO
           SIM_APP=$(find simbuild/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "Anixra.app" -print -quit)
           test -n "$SIM_APP"
@@ -148,6 +211,9 @@ jobs:
           # Relaunching for each tab dropped the new process into the background on
           # iOS 26 (SpringBoard still animating the previous dismiss), which made the
           # screenshot show a black screen instead of the tab.
+          #
+          # Each brace is on its OWN line: `} snap() {` on one line is a bash
+          # syntax error and fails the whole job before a single screenshot.
           boot() {
             local appearance="$1"
             xcrun simctl ui "$UDID" appearance "$appearance"
@@ -155,7 +221,8 @@ jobs:
             sleep 2
             xcrun simctl launch "$UDID" app.anixra.ios
             sleep 6
-          }          snap() {
+          }
+          snap() {
             local name="$1" wait="$2"
             sleep "$wait"
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
@@ -192,3 +259,116 @@ jobs:
           name: Anixra-screenshots
           path: screenshots
           if-no-files-found: warn
+
+  release:
+    needs: [build, screenshots]
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve publish version
+        id: pub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL_CHANNEL: ${{ inputs.channel }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, subprocess, sys
+          sys.path.insert(0, "tools")
+          import versioning
+
+          repo = os.environ["REPO"]
+          manual = os.environ.get("MANUAL_CHANNEL", "")
+          build_id = versioning.compute_build_id(None)
+
+          if manual == "stable":
+              info = versioning.resolve(
+                  "stable", "v" + versioning.read_release_version(), build_id)
+          elif manual in ("beta", "rc"):
+              release_version = versioning.read_release_version()
+              number = versioning.next_prerelease_number(repo, release_version, manual)
+              info = versioning.resolve(
+                  manual, f"v{release_version}-{manual}.{number}", build_id)
+          else:
+              # Rolling preview on main: 1.0.0-dev.N keeps counting up. The
+              # published release name reads "Anixra preview 1.0.0-dev.13".
+              prev = ""
+              try:
+                  out = subprocess.check_output(
+                      ["gh", "api", f"repos/{repo}/releases/tags/preview",
+                       "--jq", ".name"], text=True, stderr=subprocess.DEVNULL)
+                  prev = out.strip().rsplit(" ", 1)[-1]
+              except Exception:
+                  pass
+              info = versioning.resolve("dev", None, build_id, prev_version=prev)
+              info["channel"] = "preview"  # publish side has no `dev` channel
+
+          for k, v in info.items():
+              print(f"{k}={v}")
+          PY
+
+      - name: Download this run's IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh run download "$RUN_ID" --repo "$REPO" --name Anixra-unsigned-ipa --dir dist
+          ls -l dist
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/publish_release.py \
+            --channel "${{ steps.pub.outputs.channel }}" \
+            --version "${{ steps.pub.outputs.version }}" \
+            --build-number "${{ steps.pub.outputs.build_id }}" \
+            --commit-sha "${{ steps.pub.outputs.commit_sha }}" \
+            --target "${{ steps.pub.outputs.commit_sha }}" \
+            --repo "${{ github.repository }}" \
+            --ipa dist/Anixra-unsigned.ipa
+
+      - name: Generate the install site
+        run: |
+          python3 tools/make_site.py \
+            --channel "${{ steps.pub.outputs.channel }}" \
+            --version "${{ steps.pub.outputs.version }}" \
+            --build-number "${{ steps.pub.outputs.build_id }}" \
+            --commit-sha "${{ steps.pub.outputs.commit_sha }}" \
+            --repo "${{ github.repository }}" \
+            --out-dir dist_site
+
+      - name: Deploy the site to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ github.token }}
+          publish_dir: dist_site
+          publish_branch: gh-pages
+          keep_files: true
+          commit_message: "chore(pages): ${{ steps.pub.outputs.channel }} ${{ steps.pub.outputs.version }}"
+
+      - name: Report the site URL
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          # Enabling Pages needs admin rights the GITHUB_TOKEN may not have.
+          # The deploy above still creates and fills gh-pages either way, so
+          # this is best-effort with an explicit manual fallback in the log.
+          if ! gh api "repos/$REPO/pages" >/dev/null 2>&1; then
+            gh api -X POST "repos/$REPO/pages" \
+              -f "source[branch]=gh-pages" -f "source[path]=/" >/dev/null 2>&1 || \
+              echo "::warning::Enable Pages manually in Settings > Pages (branch gh-pages, /)." || true
+          fi
+          OWNER=$(echo "$REPO" | cut -d/ -f1 | tr 'A-Z' 'a-z')
+          NAME=$(echo "$REPO" | cut -d/ -f2)
+          echo "site: https://$OWNER.github.io/$NAME/"

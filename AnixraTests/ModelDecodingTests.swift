@@ -37,6 +37,9 @@ struct ModelDecodingTests {
         #expect(release.category?.id == 1)
         #expect(release.relatedReleases.isEmpty)
         #expect(release.grade > 4)
+        // The extended payload can carry bare screenshot ids instead of URLs.
+        #expect(release.screenshotImages.isEmpty)
+        #expect(release.screenshots.isEmpty)
     }
 
     @Test("Voice, source and episode chain decodes")

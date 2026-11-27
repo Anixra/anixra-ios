@@ -33,17 +33,27 @@
 - [x] Тема больше не зафиксирована: удалены `.preferredColorScheme(.dark)` и `INFOPLIST_KEY_UIUserInterfaceStyle`, оформление следует системному. `Info.plist` стал явным файлом (URL-схема `anixra://`).
 - [x] Скриншоты всех табов без тапов: `TabView(selection:)` + `anixra://tab/<home|search|bookmarks|settings>` и переменная `ANIXRA_INITIAL_TAB` при запуске через `simctl`; между сменами темы приложение перезапускается. Снимки: `01-home-dark`, `02-home-light`, `03-search-dark`, `04-bookmarks-dark`, `05-settings-dark`.
 - [x] Пустые `04-bookmarks-dark`/`05-settings-dark` (≈278 КБ против ≈3.9 МБ): причина — на iOS 26 `TabView` со стартом на не-первом табе отрисовывает пустую страницу, не инициализируя остальные табы. Исправлено: `RootTabView` всегда стартует с `.home`, затем переключается на `ANIXRA_INITIAL_TAB` в `.task` через 300 мс. `BookmarksView` показывает `ContentUnavailableView` вместо голого `ProgressView` с `minHeight: 260`. В CI задержка перед снимком стала настраиваемой (14 с для home/search, 18 с для bookmarks/settings) и добавлена пауза 1 с перед `launch`.
-- [ ] Перезапуск CI для подтверждения исправления пустых экранов.
+- [x] Перезапуск CI `46037935848` выявил причину чёрных снимков: опечатка в bash-скрипте Capture screens (`}          snap() {` на одной строке → `syntax error near unexpected token 'snap'`), из-за которой джоба падала до первого снимка. Переписанный workflow с теми же `openurl`-переходами исправлен.
 
 ## Фаза 4 — Паритет с Android (функциональный)
 
 - [x] **ReleaseDetail**: раскрывающийся original/alternative title (тап, как в `item_release_hero.xml`), карточка «Продолжить просмотр» с серией и процентом под кнопкой Смотреть, строка счётчиков «Голосов / В избранном / Смотрят» из `item_release_about.xml`, описание 3 строки + Подробнее (как в Android).
 - [x] **Home**: полоса «Продолжить просмотр» над секциями, если в истории есть запись — постер, название, серия, процент.
-- [x] **Player/Search/Bookmarks/Settings**: аудит против §2 `FEATURES_11BETA.md` — выбор озвучки/source/episode, PiP, качество, resume, skip opening, gostevой режим, зеркала, вход/QR уже реализованы; новых пробелов по спецификации MVP нет.
+- [x] **Player/Search/Bookmarks/Settings**: аудит против §2 `FEATURES_11BETA.md` — выбор озвучки/source/episode, PiP, качество, resume, skip opening, гостевой режим, зеркала, вход/QR уже реализованы; новых пробелов по спецификации MVP нет.
 - [ ] Сверка Kodik/AniLiberty на реальном воспроизведении в AVPlayer (симулятор/устройство).
-- [ ] Полный QR-цикл: scan + confirm (live now только create/status).
-- [ ] Иконка приложения: CI выдаёт варнинг `AppIcon has 3 unassigned children`.
+- [ ] Полный QR-цикл: scan + confirm (live сейчас только create/status).
+- [x] Иконка приложения: `AppIcon-1024.png` прописан в `Contents.json` как universal 1024×1024 (варнинг `unassigned children` снят).
 - [ ] Финальный аудит.
+
+## Фаза 5 — Публикация (по образцу Noctwave/noctwave-app)
+
+- [x] Единый `.github/workflows/build-ios.yml`: resolve → build+test → screenshots → release. Лишний `release-ipa.yml` удалён, чтобы не публиковать один релиз из двух пайплайнов.
+- [x] `tools/versioning.py`: `resolve()`/compute_build_id()/next_dev_number()/next_prerelease_number(); версия берётся из `MARKETING_VERSION` в `project.yml`, dev-номер базы `1.0.0-dev.N` продолжается из названия rolling-релиза `preview`.
+- [x] `tools/publish_release.py`: rolling prerelease `preview` с заменой ассета `Anixra-preview.ipa` (`--clobber`), стабильные `v1.0.0` и prerelease `v1.0.0-beta.N`/`-rc.N`; проверка IPA на `Payload/` и `DTPlatformName=iphoneos`.
+- [x] `tools/make_site.py`: публичная страница `index.html` (карточки каналов, «Add to GBox/AltStore», прямая ссылка на IPA) + `apps.json` (AltStore/GBox source) + `version.json` на стабильном канале; `.nojekyll` для GitHub Pages.
+- [x] `tools/make_appicon.py`: детерминированная генерация `AppIcon-1024.png` и `docs/appicon.png` (AI-генерация недоступна в этом окружении — `Invalid credential`).
+- [x] gh-pages деплой через `peaceiris/actions-gh-pages@v4` с `keep_files: true` — источник `https://raw.githubusercontent.com/Anixra/anixra-ios/gh-pages/apps.json`.
+- [ ] Прогон обновлённого workflow в CI (после коммита с разрешения пользователя).
 
 ## Ограничения
 

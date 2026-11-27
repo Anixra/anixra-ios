@@ -86,6 +86,7 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
     var episodesTotal: Int?
     var episodesReleased: Int?
     var releaseDate: String?
+    var screenshots: [String] = []
     var screenshotImages: [String]
     var screenshotAnimations: [String]
     var related: RelatedInfo?
@@ -117,6 +118,7 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         case releaseDate = "release_date"
         case screenshotImages = "screenshot_images"
         case screenshotAnimations = "screenshot_animations"
+        case screenshots
         case relatedReleases = "related_releases"
         case recommendedReleases = "recommended_releases"
         case isPlayDisabled = "is_play_disabled"
@@ -158,6 +160,7 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         releaseDate = nil
         screenshotImages = []
         screenshotAnimations = []
+        screenshots = []
         related = nil
         relatedReleases = []
         recommendedReleases = []
@@ -207,6 +210,7 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         releaseDate = try? c.decodeIfPresent(String.self, forKey: .releaseDate)
         screenshotImages = c.decodeDefault([String].self, forKey: .screenshotImages, default: [])
         screenshotAnimations = c.decodeDefault([String].self, forKey: .screenshotAnimations, default: [])
+        screenshots = c.decodeDefault([String].self, forKey: .screenshots, default: [])
         related = try? c.decodeIfPresent(RelatedInfo.self, forKey: .related)
         relatedReleases = c.decodeDefault([AnimeRelease].self, forKey: .relatedReleases, default: [])
         recommendedReleases = c.decodeDefault([AnimeRelease].self, forKey: .recommendedReleases, default: [])
