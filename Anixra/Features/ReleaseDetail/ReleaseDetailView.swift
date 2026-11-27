@@ -37,6 +37,7 @@ struct ReleaseDetailView: View {
     @State private var showSelection = false
     @State private var playerItem: PlaybackItem?
     @State private var descriptionExpanded = false
+    @State private var titleExpanded = false
     @State private var bookmarkError: String?
     @State private var pendingPlayback: PlaybackItem?
 
@@ -112,6 +113,8 @@ struct ReleaseDetailView: View {
                 hero(release)
                 facts(release)
                 watchAndBookmark(release)
+                progressRow(release)
+                socialRow(release)
                 genres(release)
                 description(release)
                 screenshots(release)
@@ -149,12 +152,34 @@ struct ReleaseDetailView: View {
                         .font(.title2.weight(.bold))
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
+                    // The Android redesign hides the original title behind a tap so the
+                    // poster stays the focus; the same affordance keeps the hero compact.
                     if !release.titleOriginal.isEmpty, release.titleOriginal != release.title {
-                        Text(release.titleOriginal)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        Button {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+                                titleExpanded.toggle()
+                            }
+                        } label: {
+                            VStack(spacing: 4) {
+                                Text(release.titleOriginal)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(titleExpanded ? nil : 1)
+                                if !titleExpanded {
+                                    Image(systemName: "chevron.down")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if titleExpanded, let alt = release.titleAlt, !alt.isEmpty, alt != release.title {
+                        Text(alt)
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
                             .multilineTextAlignment(.center)
-                            .lineLimit(2)
                     }
                 }
                 .padding(.horizontal)
@@ -240,6 +265,80 @@ struct ReleaseDetailView: View {
         }
     }
 
+    /// "Продолжить с серии N" — the Android redesign shows the last watched episode as a
+    /// caption under the watch button; tapping it reopens that exact episode.
+    @ViewBuilder
+    private func progressRow(_ release: AnimeRelease) -> some View {
+        if let record = environment.library.history.first(where: { $0.release.id == release.id }),
+           !release.isPlayDisabled {
+            let episodeLabel = record.episode.name.isEmpty
+                ? "Серия \(record.episode.position)"
+                : "Серия \(record.episode.position) · \(record.episode.name)"
+            let percent = record.duration > 0
+                ? min(1, max(0, record.position / record.duration))
+                : 0
+            Button {
+                selection = PlaybackSelectionViewModel(release: release, api: environment.api, library: environment.library)
+                showSelection = true
+            } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.circle.fill")
+                            .font(.title3)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Продолжить просмотр").font(.subheadline.weight(.semibold))
+                            Text(episodeLabel)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Text(percent > 0 ? "\(Int(percent * 100))%" : "с начала")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    if percent > 0 {
+                        ProgressView(value: percent)
+                            .tint(.indigo)
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal)
+        }
+    }
+
+    /// Rating / votes / favorites / watching — mirrors the counters row of `item_release_about.xml`.
+    @ViewBuilder
+    private func socialRow(_ release: AnimeRelease) -> some View {
+        let candidates: [(String, String)?] = [
+            release.voteCount > 0 ? ("Голосов", release.voteCount.formatted()) : nil,
+            release.favoritesCount > 0 ? ("В избранном", release.favoritesCount.formatted()) : nil,
+            release.watchingCount > 0 ? ("Смотрят", release.watchingCount.formatted()) : nil,
+        ]
+        let counters: [(String, String)] = candidates.compactMap { $0 }
+        if !counters.isEmpty {
+            HStack(spacing: 10) {
+                ForEach(counters, id: \.0) { item in
+                    VStack(spacing: 3) {
+                        Text(item.1)
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                        Text(item.0)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+            .padding(.horizontal)
+        }
+    }
+
     @ViewBuilder
     private func genres(_ release: AnimeRelease) -> some View {
         if !release.genreList.isEmpty {
@@ -263,7 +362,7 @@ struct ReleaseDetailView: View {
                 Text("Описание").font(.title3.weight(.bold))
                 Text(release.description)
                     .foregroundStyle(.secondary)
-                    .lineLimit(descriptionExpanded ? nil : 5)
+                    .lineLimit(descriptionExpanded ? nil : 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(descriptionExpanded ? "Свернуть" : "Подробнее") {
                     withAnimation(.spring(response: 0.35, dampingFraction: 1)) {

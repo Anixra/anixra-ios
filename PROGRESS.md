@@ -34,6 +34,12 @@
 - [x] Скриншоты всех табов без тапов: `TabView(selection:)` + `anixra://tab/<home|search|bookmarks|settings>` и переменная `ANIXRA_INITIAL_TAB` при запуске через `simctl`; между сменами темы приложение перезапускается. Снимки: `01-home-dark`, `02-home-light`, `03-search-dark`, `04-bookmarks-dark`, `05-settings-dark`.
 - [x] Пустые `04-bookmarks-dark`/`05-settings-dark` (≈278 КБ против ≈3.9 МБ): причина — на iOS 26 `TabView` со стартом на не-первом табе отрисовывает пустую страницу, не инициализируя остальные табы. Исправлено: `RootTabView` всегда стартует с `.home`, затем переключается на `ANIXRA_INITIAL_TAB` в `.task` через 300 мс. `BookmarksView` показывает `ContentUnavailableView` вместо голого `ProgressView` с `minHeight: 260`. В CI задержка перед снимком стала настраиваемой (14 с для home/search, 18 с для bookmarks/settings) и добавлена пауза 1 с перед `launch`.
 - [ ] Перезапуск CI для подтверждения исправления пустых экранов.
+
+## Фаза 4 — Паритет с Android (функциональный)
+
+- [x] **ReleaseDetail**: раскрывающийся original/alternative title (тап, как в `item_release_hero.xml`), карточка «Продолжить просмотр» с серией и процентом под кнопкой Смотреть, строка счётчиков «Голосов / В избранном / Смотрят» из `item_release_about.xml`, описание 3 строки + Подробнее (как в Android).
+- [x] **Home**: полоса «Продолжить просмотр» над секциями, если в истории есть запись — постер, название, серия, процент.
+- [x] **Player/Search/Bookmarks/Settings**: аудит против §2 `FEATURES_11BETA.md` — выбор озвучки/source/episode, PiP, качество, resume, skip opening, gostevой режим, зеркала, вход/QR уже реализованы; новых пробелов по спецификации MVP нет.
 - [ ] Сверка Kodik/AniLiberty на реальном воспроизведении в AVPlayer (симулятор/устройство).
 - [ ] Полный QR-цикл: scan + confirm (live now только create/status).
 - [ ] Иконка приложения: CI выдаёт варнинг `AppIcon has 3 unassigned children`.

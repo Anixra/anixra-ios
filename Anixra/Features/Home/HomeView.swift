@@ -93,6 +93,9 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
+                if let record = continueWatching {
+                    continueCarousel(record)
+                }
                 sectionPicker
                     .padding(.horizontal)
                 if let model {
@@ -109,6 +112,53 @@ struct HomeView: View {
             guard model == nil else { return }
             model = HomeViewModel(api: environment.api)
             await model?.load()
+        }
+    }
+
+    /// The Android "Последнее" tab opens with a continue-watching strip above the feed.
+    private var continueWatching: WatchRecord? {
+        environment.library.history.first
+    }
+
+    private func continueCarousel(_ record: WatchRecord) -> some View {
+        let percent = record.duration > 0
+            ? min(1, max(0, record.position / record.duration))
+            : 0
+        let episodeLabel = record.episode.name.isEmpty
+            ? "Серия \(record.episode.position)"
+            : "Серия \(record.episode.position) · \(record.episode.name)"
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Продолжить просмотр")
+                .font(.headline)
+                .padding(.horizontal)
+            NavigationLink(value: record.release.id) {
+                HStack(spacing: 12) {
+                    PosterImage(url: record.release.imageURL)
+                        .frame(width: 92, height: 128)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(record.release.title)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(2)
+                        Text(episodeLabel)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        if percent > 0 {
+                            ProgressView(value: percent)
+                                .tint(.indigo)
+                        }
+                        Text(percent > 0 ? "Просмотрено \(Int(percent * 100))%" : "Смотреть с начала")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal)
         }
     }
 

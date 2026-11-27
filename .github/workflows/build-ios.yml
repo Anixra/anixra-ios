@@ -144,23 +144,40 @@ jobs:
         run: |
           UDID="${{ steps.sim.outputs.udid }}"
           mkdir -p screenshots
-          # Bookmarks/Settings launch on Home, then switch tab 300 ms in; give them a
-          # longer window so the switched-in content (and its network calls) can render.
-          capture() {
-            local appearance="$1" tab="$2" name="$3" wait="${4:-14}"
+          # Launch once per appearance; switch tabs through the anixra:// URL scheme.
+          # Relaunching for each tab dropped the new process into the background on
+          # iOS 26 (SpringBoard still animating the previous dismiss), which made the
+          # screenshot show a black screen instead of the tab.
+          boot() {
+            local appearance="$1"
             xcrun simctl ui "$UDID" appearance "$appearance"
             xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
-            sleep 1
-            SIMCTL_CHILD_ANIXRA_INITIAL_TAB="$tab" xcrun simctl launch "$UDID" app.anixra.ios
+            sleep 2
+            xcrun simctl launch "$UDID" app.anixra.ios
+            sleep 6
+          }          snap() {
+            local name="$1" wait="$2"
             sleep "$wait"
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
-            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
           }
-          capture dark     home      01-home-dark      14
-          capture light    home      02-home-light     14
-          capture dark     search    03-search-dark    14
-          capture dark     bookmarks 04-bookmarks-dark 18
-          capture dark     settings  05-settings-dark  18
+          open_tab() {
+            xcrun simctl openurl "$UDID" "anixra://tab/$1"
+            sleep 2
+          }
+
+          boot dark
+          snap 01-home-dark 6
+          open_tab search
+          snap 03-search-dark 6
+          open_tab bookmarks
+          snap 04-bookmarks-dark 6
+          open_tab settings
+          snap 05-settings-dark 6
+
+          boot light
+          snap 02-home-light 6
+
+          xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
 
       - name: Collect app logs
         if: always()
