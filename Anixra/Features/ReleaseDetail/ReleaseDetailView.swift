@@ -60,7 +60,6 @@ struct ReleaseDetailView: View {
             model = ReleaseDetailViewModel(releaseID: releaseID, api: environment.api)
             await model?.load()
         }
-        .background(Color(uiColor: .systemBackground))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbarBackground(.hidden, for: .navigationBar)

@@ -96,7 +96,7 @@ struct SearchView: View {
                     }
                 }
             }
-            .padding(.vertical)
+            .padding(.bottom, 20)
         }
         .navigationTitle("Поиск")
         .searchable(text: queryBinding, prompt: "Название аниме")

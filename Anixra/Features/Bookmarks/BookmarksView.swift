@@ -72,7 +72,7 @@ struct BookmarksView: View {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 50)
                 }
             }
-            .padding(.vertical)
+            .padding(.bottom, 20)
         }
         .navigationTitle("Закладки")
         .refreshable { await model?.synchronize(environment) }

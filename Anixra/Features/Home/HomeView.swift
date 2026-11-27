@@ -101,9 +101,8 @@ struct HomeView: View {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                 }
             }
-            .padding(.vertical)
+            .padding(.bottom, 20)
         }
-        .background(Color(uiColor: .systemBackground))
         .navigationTitle("Anixra")
         .refreshable { await model?.load() }
         .task {
