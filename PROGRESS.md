@@ -29,9 +29,14 @@
 - [x] `.github/workflows/build-ios.yml`: `macos-26`, XcodeGen, тесты на симуляторе, сборка `generic/platform=iOS` без подписи, `Anixra-unsigned.ipa` как artifact.
 - [x] Первый успешный прогон CI (run `46012980356`): 9 тестов в 2 suites — pass, unsigned `Anixra-unsigned.ipa` (≈1.04 МБ) загружен artifact. Ошибки компиляции первого прогона исправлены: `Episode.encode(to:)`, `PlaybackSelectionViewModel` без `Identifiable` + `sheet(isPresented:)`, `PlayerManager` (`AVURLAsset` headers / `AVMetadataIdentifier` / типизированный `CMTime`), `import Nuke` для `ImagePipeline`, `DubberListResponse` вместо несуществующего `DubbersResponse`, `ReleaseCategory.init(from:)` через прямые присваивания, безопасный `avatar` URL в `BookmarksView`.
 - [x] Аудит вёрстки по скриншоту пользователя: устранена «пустая строка перед заголовком» (`.padding(.vertical)` → `.padding(.bottom, 20)` в Home/Search/Bookmarks), убран лишний `.background(Color(uiColor: .systemBackground))` с корневых `ScrollView` (конфликт с Liquid Glass), удалён дублирующий `.background` в `ReleaseDetailView`.
-- [x] CI: добавлена джоба `screenshots` — boot симулятора iOS 26, сборка `.app` для симулятора, установка, запуск, снимок экрана в light и dark, загрузка artifact `Anixra-screenshots` + `app.log`.
+- [x] CI: джоба `screenshots` — boot симулятора iOS 26, сборка `.app` для симулятора, установка, снимки экрана, artifact `Anixra-screenshots` + `app.log`.
+- [x] Тема больше не зафиксирована: удалены `.preferredColorScheme(.dark)` и `INFOPLIST_KEY_UIUserInterfaceStyle`, оформление следует системному. `Info.plist` стал явным файлом (URL-схема `anixra://`).
+- [x] Скриншоты всех табов без тапов: `TabView(selection:)` + `anixra://tab/<home|search|bookmarks|settings>` и переменная `ANIXRA_INITIAL_TAB` при запуске через `simctl`; между сменами темы приложение перезапускается. Снимки: `01-home-dark`, `02-home-light`, `03-search-dark`, `04-bookmarks-dark`, `05-settings-dark`.
+- [x] Пустые `04-bookmarks-dark`/`05-settings-dark` (≈278 КБ против ≈3.9 МБ): причина — на iOS 26 `TabView` со стартом на не-первом табе отрисовывает пустую страницу, не инициализируя остальные табы. Исправлено: `RootTabView` всегда стартует с `.home`, затем переключается на `ANIXRA_INITIAL_TAB` в `.task` через 300 мс. `BookmarksView` показывает `ContentUnavailableView` вместо голого `ProgressView` с `minHeight: 260`. В CI задержка перед снимком стала настраиваемой (14 с для home/search, 18 с для bookmarks/settings) и добавлена пауза 1 с перед `launch`.
+- [ ] Перезапуск CI для подтверждения исправления пустых экранов.
 - [ ] Сверка Kodik/AniLiberty на реальном воспроизведении в AVPlayer (симулятор/устройство).
 - [ ] Полный QR-цикл: scan + confirm (live now только create/status).
+- [ ] Иконка приложения: CI выдаёт варнинг `AppIcon has 3 unassigned children`.
 - [ ] Финальный аудит.
 
 ## Ограничения

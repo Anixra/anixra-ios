@@ -20,7 +20,7 @@ struct RootTabView: View {
         case home, search, bookmarks, settings
     }
 
-    @State private var selection: Tab = RootTabView.initialTab
+    @State private var selection: Tab = .home
 
     var body: some View {
         TabView(selection: $selection) {
@@ -43,15 +43,14 @@ struct RootTabView: View {
                   let tab = Tab(rawValue: name) else { return }
             selection = tab
         }
-    }
-
-    /// `anixra://tab/search` on launch; lets CI capture every tab without tapping.
-    private static var initialTab: Tab {
-        if let raw = ProcessInfo.processInfo.environment["ANIXRA_INITIAL_TAB"],
-           let tab = Tab(rawValue: raw) {
-            return tab
+        .task {
+            // Starting on a non-first tab makes TabView render an empty page on iOS 26:
+            // it never realized the other tabs. Start on Home, then switch on the next run loop.
+            guard let raw = ProcessInfo.processInfo.environment["ANIXRA_INITIAL_TAB"],
+                  let tab = Tab(rawValue: raw), tab != .home else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            selection = tab
         }
-        return .home
     }
 }
 

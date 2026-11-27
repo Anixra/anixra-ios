@@ -144,20 +144,23 @@ jobs:
         run: |
           UDID="${{ steps.sim.outputs.udid }}"
           mkdir -p screenshots
+          # Bookmarks/Settings launch on Home, then switch tab 300 ms in; give them a
+          # longer window so the switched-in content (and its network calls) can render.
           capture() {
-            local appearance="$1" tab="$2" name="$3"
+            local appearance="$1" tab="$2" name="$3" wait="${4:-14}"
             xcrun simctl ui "$UDID" appearance "$appearance"
-            xcrun simctl terminate "$UDID" app.anixra.ios || true
+            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
+            sleep 1
             SIMCTL_CHILD_ANIXRA_INITIAL_TAB="$tab" xcrun simctl launch "$UDID" app.anixra.ios
-            sleep 12
+            sleep "$wait"
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
-            xcrun simctl terminate "$UDID" app.anixra.ios || true
+            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
           }
-          capture dark home 01-home-dark
-          capture light home 02-home-light
-          capture dark search 03-search-dark
-          capture dark bookmarks 04-bookmarks-dark
-          capture dark settings 05-settings-dark
+          capture dark     home      01-home-dark      14
+          capture light    home      02-home-light     14
+          capture dark     search    03-search-dark    14
+          capture dark     bookmarks 04-bookmarks-dark 18
+          capture dark     settings  05-settings-dark  18
 
       - name: Collect app logs
         if: always()

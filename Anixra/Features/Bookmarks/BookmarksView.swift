@@ -69,7 +69,9 @@ struct BookmarksView: View {
                             .padding(.horizontal)
                     }
                 } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 50)
+                    ContentUnavailableView("Загрузка…", systemImage: "bookmark",
+                                          description: Text("Подготавливаем ваши списки"))
+                        .frame(maxWidth: .infinity, minHeight: 260)
                 }
             }
             .padding(.bottom, 20)
@@ -184,6 +186,6 @@ struct BookmarksView: View {
 
     private func empty(_ title: String, _ message: String) -> some View {
         ContentUnavailableView(title, systemImage: "bookmark", description: Text(message))
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 260)
     }
 }
