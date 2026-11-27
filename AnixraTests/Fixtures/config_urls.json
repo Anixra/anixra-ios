@@ -1,0 +1,12 @@
+{
+  "api_urls": [
+    "https://api-s.anixsekai.com/",
+    "https://api.anixsekai.com/"
+  ],
+  "should_use_mirror_urls": false,
+  "google_auth_available": true,
+  "telegram_auth_available": true,
+  "yandex_auth_available": true,
+  "vk_auth_available": true,
+  "consent_required": false
+}

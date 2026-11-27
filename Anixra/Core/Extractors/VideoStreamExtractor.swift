@@ -1,0 +1,59 @@
+import Foundation
+
+enum VideoStreamKind: String, Codable, Sendable {
+    case hls, mp4, web
+}
+
+struct StreamTimeRange: Codable, Sendable, Hashable {
+    var start: Double?
+    var stop: Double?
+}
+
+struct VideoStream: Sendable, Hashable, Identifiable {
+    var id: String { "\(quality)-\(url.absoluteString)" }
+    var quality: String
+    var url: URL
+    var headers: [String: String]
+    var kind: VideoStreamKind
+    var opening: StreamTimeRange?
+    var ending: StreamTimeRange?
+
+    var height: Int { Int(quality.filter(\.isNumber)) ?? 0 }
+}
+
+protocol VideoStreamExtractor: Sendable {
+    func extract(from url: URL) async throws -> [VideoStream]
+}
+
+enum ExtractorError: LocalizedError, Sendable {
+    case invalidLink
+    case invalidResponse
+    case httpStatus(Int)
+    case noStreams
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidLink: "Ссылка плеера имеет неизвестный формат"
+        case .invalidResponse: "Не удалось разобрать ответ видеоисточника"
+        case .httpStatus(let code): "Видеоисточник вернул HTTP \(code)"
+        case .noStreams: "Для серии нет доступных потоков"
+        }
+    }
+}
+
+struct VideoExtractorResolver: Sendable {
+    private let kodik = KodikExtractor()
+    private let liberty = AniLibertyExtractor()
+    private let fallback = WebFallbackExtractor()
+
+    func streams(for url: URL) async throws -> [VideoStream] {
+        let host = url.host?.lowercased() ?? ""
+        if ["kodik.cc", "kodik.info", "aniqit.com", "kodikplayer.com"].contains(host) {
+            return try await kodik.extract(from: url)
+        }
+        if ["anilibria.tv", "new.anilib.one", "anixart.libria.fun", "anilibria.top", "aniliberty.top"].contains(host) {
+            return try await liberty.extract(from: url)
+        }
+        return try await fallback.extract(from: url)
+    }
+}

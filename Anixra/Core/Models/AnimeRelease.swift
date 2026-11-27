@@ -1,0 +1,267 @@
+import Foundation
+
+struct ReleaseCategory: Codable, Sendable, Hashable {
+    var id: Int = 0
+    var name: String = ""
+
+    init(id: Int = 0, name: String = "") {
+        self.id = id
+        self.name = name
+    }
+
+    init(from decoder: Decoder) throws {
+        if let value = try? decoder.singleValueContainer().decode(Int.self) {
+            self.init(id: value)
+            return
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = container.decodeLossyInt(forKey: .id)
+        name = container.decodeLossyString(forKey: .name)
+    }
+}
+
+struct ReleaseStatus: Codable, Sendable, Hashable {
+    var id: Int = 0
+    var name: String = ""
+}
+
+struct RelatedInfo: Codable, Sendable, Hashable, Identifiable {
+    var id: Int
+    var name: String = ""
+    var nameRu: String = ""
+    var description: String?
+    var image: String = ""
+    var images: [String]?
+    var releaseCount: Int = 0
+    var coverAnimation: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, description, image, images
+        case nameRu = "name_ru"
+        case releaseCount = "release_count"
+        case coverAnimation = "cover_animation"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = container.decodeLossyInt(forKey: .id)
+        name = container.decodeLossyString(forKey: .name)
+        nameRu = container.decodeLossyString(forKey: .nameRu)
+        description = try? container.decodeIfPresent(String.self, forKey: .description)
+        image = container.decodeLossyString(forKey: .image)
+        images = try? container.decodeIfPresent([String].self, forKey: .images)
+        releaseCount = container.decodeLossyInt(forKey: .releaseCount)
+        coverAnimation = try? container.decodeIfPresent(String.self, forKey: .coverAnimation)
+    }
+}
+
+struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
+    var id: Int
+    var poster: String?
+    var image: String
+    var titleRu: String
+    var titleOriginal: String
+    var titleAlt: String?
+    var year: String?
+    var country: String?
+    var genres: String?
+    var studio: String?
+    var source: String?
+    var author: String?
+    var director: String?
+    var description: String
+    var note: String?
+    var category: ReleaseCategory?
+    var status: ReleaseStatus?
+    var statusId: Int
+    var season: Int
+    var broadcast: Int
+    var duration: Int
+    var rating: Double
+    var grade: Double
+    var voteCount: Int
+    var favoritesCount: Int
+    var watchingCount: Int
+    var episodesTotal: Int?
+    var episodesReleased: Int?
+    var releaseDate: String?
+    var screenshotImages: [String]
+    var screenshotAnimations: [String]
+    var related: RelatedInfo?
+    var relatedReleases: [AnimeRelease]
+    var recommendedReleases: [AnimeRelease]
+    var isPlayDisabled: Bool
+    var isViewBlocked: Bool
+    var isAdult: Bool
+    var isDeleted: Bool
+    var profileListStatus: Int?
+
+    var title: String { titleRu.isEmpty ? titleOriginal : titleRu }
+    var imageURL: URL? { URL(string: image) }
+    var genreList: [String] {
+        (genres ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, poster, image, country, genres, studio, source, author, director, description, note, category, status, season, broadcast, duration, rating, grade, related
+        case titleRu = "title_ru"
+        case titleOriginal = "title_original"
+        case titleAlt = "title_alt"
+        case year, statusId = "status_id"
+        case voteCount = "vote_count"
+        case favoritesCount = "favorites_count"
+        case watchingCount = "watching_count"
+        case episodesTotal = "episodes_total"
+        case episodesReleased = "episodes_released"
+        case releaseDate = "release_date"
+        case screenshotImages = "screenshot_images"
+        case screenshotAnimations = "screenshot_animations"
+        case relatedReleases = "related_releases"
+        case recommendedReleases = "recommended_releases"
+        case isPlayDisabled = "is_play_disabled"
+        case isViewBlocked = "is_view_blocked"
+        case isAdult = "is_adult"
+        case isDeleted = "is_deleted"
+        case profileListStatus = "profile_list_status"
+    }
+
+    init(id: Int, titleRu: String, titleOriginal: String = "", image: String = "") {
+        self.id = id
+        self.titleRu = titleRu
+        self.titleOriginal = titleOriginal
+        self.image = image
+        poster = nil
+        titleAlt = nil
+        year = nil
+        country = nil
+        genres = nil
+        studio = nil
+        source = nil
+        author = nil
+        director = nil
+        description = ""
+        note = nil
+        category = nil
+        status = nil
+        statusId = 0
+        season = 0
+        broadcast = 0
+        duration = 0
+        rating = 0
+        grade = 0
+        voteCount = 0
+        favoritesCount = 0
+        watchingCount = 0
+        episodesTotal = nil
+        episodesReleased = nil
+        releaseDate = nil
+        screenshotImages = []
+        screenshotAnimations = []
+        related = nil
+        relatedReleases = []
+        recommendedReleases = []
+        isPlayDisabled = false
+        isViewBlocked = false
+        isAdult = false
+        isDeleted = false
+        profileListStatus = nil
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.decodeLossyInt(forKey: .id)
+        poster = try? c.decodeIfPresent(String.self, forKey: .poster)
+        image = c.decodeLossyString(forKey: .image)
+        titleRu = c.decodeLossyString(forKey: .titleRu)
+        titleOriginal = c.decodeLossyString(forKey: .titleOriginal)
+        titleAlt = try? c.decodeIfPresent(String.self, forKey: .titleAlt)
+        if let year = try? c.decodeIfPresent(String.self, forKey: .year) {
+            self.year = year
+        } else if let year = try? c.decodeIfPresent(Int.self, forKey: .year) {
+            self.year = String(year)
+        } else {
+            year = nil
+        }
+        country = try? c.decodeIfPresent(String.self, forKey: .country)
+        genres = try? c.decodeIfPresent(String.self, forKey: .genres)
+        studio = try? c.decodeIfPresent(String.self, forKey: .studio)
+        source = try? c.decodeIfPresent(String.self, forKey: .source)
+        author = try? c.decodeIfPresent(String.self, forKey: .author)
+        director = try? c.decodeIfPresent(String.self, forKey: .director)
+        description = c.decodeLossyString(forKey: .description)
+        note = try? c.decodeIfPresent(String.self, forKey: .note)
+        category = try? c.decodeIfPresent(ReleaseCategory.self, forKey: .category)
+        status = try? c.decodeIfPresent(ReleaseStatus.self, forKey: .status)
+        statusId = c.decodeLossyInt(forKey: .statusId)
+        season = c.decodeLossyInt(forKey: .season)
+        broadcast = c.decodeLossyInt(forKey: .broadcast)
+        duration = c.decodeLossyInt(forKey: .duration)
+        rating = c.decodeLossyDouble(forKey: .rating)
+        grade = c.decodeLossyDouble(forKey: .grade)
+        voteCount = c.decodeLossyInt(forKey: .voteCount)
+        favoritesCount = c.decodeLossyInt(forKey: .favoritesCount)
+        watchingCount = c.decodeLossyInt(forKey: .watchingCount)
+        episodesTotal = try? c.decodeIfPresent(Int.self, forKey: .episodesTotal)
+        episodesReleased = try? c.decodeIfPresent(Int.self, forKey: .episodesReleased)
+        releaseDate = try? c.decodeIfPresent(String.self, forKey: .releaseDate)
+        screenshotImages = c.decodeDefault([String].self, forKey: .screenshotImages, default: [])
+        screenshotAnimations = c.decodeDefault([String].self, forKey: .screenshotAnimations, default: [])
+        related = try? c.decodeIfPresent(RelatedInfo.self, forKey: .related)
+        relatedReleases = c.decodeDefault([AnimeRelease].self, forKey: .relatedReleases, default: [])
+        recommendedReleases = c.decodeDefault([AnimeRelease].self, forKey: .recommendedReleases, default: [])
+        isPlayDisabled = c.decodeDefault(Bool.self, forKey: .isPlayDisabled, default: false)
+        isViewBlocked = c.decodeDefault(Bool.self, forKey: .isViewBlocked, default: false)
+        isAdult = c.decodeDefault(Bool.self, forKey: .isAdult, default: false)
+        isDeleted = c.decodeDefault(Bool.self, forKey: .isDeleted, default: false)
+        profileListStatus = try? c.decodeIfPresent(Int.self, forKey: .profileListStatus)
+    }
+}
+
+struct ReleaseResponse: Codable, Sendable {
+    var code: Int
+    var release: AnimeRelease?
+}
+
+struct Page<Response: Codable & Sendable>: Codable, Sendable {
+    var code: Int = 0
+    var content: [Response]
+    var totalCount: Int = 0
+    var totalPageCount: Int = 0
+    var currentPage: Int = 0
+
+    enum CodingKeys: String, CodingKey {
+        case code, content
+        case totalCount = "total_count"
+        case totalPageCount = "total_page_count"
+        case currentPage = "current_page"
+    }
+}
+
+struct SearchResponse: Codable, Sendable {
+    var code: Int
+    var related: RelatedInfo?
+    var releases: [AnimeRelease]
+}
+
+struct ScheduleResponse: Codable, Sendable {
+    var code: Int
+    var monday: [AnimeRelease]
+    var tuesday: [AnimeRelease]
+    var wednesday: [AnimeRelease]
+    var thursday: [AnimeRelease]
+    var friday: [AnimeRelease]
+    var saturday: [AnimeRelease]
+    var sunday: [AnimeRelease]
+
+    func releases(for weekday: Int) -> [AnimeRelease] {
+        switch weekday {
+        case 1: sunday
+        case 2: monday
+        case 3: tuesday
+        case 4: wednesday
+        case 5: thursday
+        case 6: friday
+        default: saturday
+        }
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "links": {
+    "360": {
+      "Src": "//cloud2.solodcdn.com/useruploads/abc/360.mp4:hls:manifest.m3u8",
+      "Type": "application/x-mpegURL"
+    },
+    "720": {
+      "Src": "//cloud2.solodcdn.com/useruploads/abc/720.mp4:hls:manifest.m3u8",
+      "Type": "application/x-mpegURL"
+    }
+  }
+}

@@ -1,0 +1,183 @@
+# Anixart API — проверенный контракт 11 BETA 3
+
+Документ основан на `resources/AndroidManifest.xml` и исходниках JADX приложенного APK, открытых AnixDart/AnixartJS/AniX и guest-запросах от 26.11.2026. Непроверенные возможности не включены в реализацию.
+
+## 1. Версия, транспорт и заголовки
+
+- APK: `versionName = 11 BETA 3`, `versionCode = 26111702`.
+- Основной API: `https://api-s.anixsekai.com/` (`StartPresenter`, `ConstantNetFetcher`, расшифрованная настройка Retrofit).
+- Резервный URL, полученный живым `/config/urls`: `https://api.anixsekai.com/`.
+- Формат User-Agent из `DaggerApp_HiltComponents…`:
+  `AnixartApp/11 BETA 3-26111702 (Android %s; SDK %s; %s; %s %s; %s)`.
+- Anixra отправляет синтетический, неперсональный экземпляр этого формата с Android 15 / SDK 35 / arm64-v8a / emulator. Живые guest-запросы с ним вернули HTTP 200.
+- `Accept: application/json`; JSON POST: `Content-Type: application/json; charset=UTF-8`; auth: `application/x-www-form-urlencoded`.
+- Авторизация: `?token=…`. Это не Bearer token. Отсутствие token — штатный guest mode.
+- `API-Version: v2` точно требуется для `search/releases/*` и `related/*`. Не добавляется глобально.
+- APK добавляет `Sign`, `X-Media-Session`, `X-Codec-Profile`. `Sign` использует Android package signature и SDK; iOS-подпись Android APK не существует. Все перечисленные ниже guest-чтения прошли без этих заголовков, поэтому Anixra их не подделывает.
+- Таймауты APK: 10 секунд на API; iOS использует 20 секунд для устойчивости сети.
+
+### Динамические зеркала
+
+При старте и из Settings вызывается `/config/urls`. Сохраняются только HTTPS URL с хостом `anixsekai.com` или его поддоменом. При transport error/5xx клиент перебирает текущий и резервные адреса. Ошибка доменного API (`code != 0`) не вызывает перебор.
+
+## 2. Конфигурация
+
+| Метод | Путь и query | Ответ / применение |
+|---|---|---|
+| GET | `/config/urls?version_code=26111702&is_beta=true` | `api_urls: [String]`, `should_use_mirror_urls`, `*_auth_available`, `consent_required`; live HTTP 200 |
+| GET | `/config/toggles?version_code=26111702&is_beta=true&is_api_alt=false` | feature toggles, `kodikVideoLinksUrl`, URL плеера и API; live HTTP 200 |
+| GET | `/config/anixplayer` | конфиг отдельного AnixPlayer; в MVP не нужен |
+
+`/config/toggles` может дополнительно принимать `token`. Поля ответа не типизируются жёстко: сервер может добавлять toggles.
+
+## 3. Каталог, поиск и фильтры
+
+### `POST /filter/{page}?extended_mode=true`
+
+Страницы начинаются с 0, по 25 элементов в проверенном ответе. JSON body (`null` допустимы):
+
+```json
+{
+  "country": null, "category_id": null,
+  "genres": [], "genres_mode": null, "is_genres_exclude_mode_enabled": false,
+  "profile_list_exclusions": [], "types": [], "studio": null,
+  "source": null, "start_year": null, "end_year": null, "season": null,
+  "episodes_from": null, "episodes_to": null,
+  "episode_duration_from": null, "episode_duration_to": null,
+  "status_id": null, "age_ratings": [], "sort": 0
+}
+```
+
+- `status_id`: `1` завершён, `2` онгоинг, `3` анонс; `null` + `sort=0` — последние обновления.
+- `types`: ID озвучек из `/type/all`.
+- `category_id`: `1` сериал, `2` фильм, `3` OVA, `4` дорама.
+- `sort`: `0` дата обновления desc, `1` рейтинг desc, `2` год desc, `3` популярность desc, `4…7` соответствующие asc-варианты.
+- `season`: `1` зима, `2` весна, `3` лето, `4` осень.
+- Возрастные рейтинги: `1…5` = `0+/6+/12+/16+/18+`.
+
+Ответ: `{code, content: [Release], total_count, total_page_count, current_page}`. Live `filter/0`, фильтры status 1/2/3: HTTP 200, `code=0`.
+
+### Поиск
+
+`POST /search/releases/{page}` с `API-Version: v2`:
+
+```json
+{"query":"Frieren","search_by":0}
+```
+
+Ответ 11 BETA 3: `{code, related, releases: [Release]}` — не `content`. Live HTTP 200, `code=0`.
+
+### Прочее
+
+- `GET /type/all` — `{code, types: [Dubber]}`; справочник озвучек для фильтра. Некоторые `icon` и `workers` равны `null`.
+- `GET /schedule` — `{code, monday: [Release], … sunday: [Release]}`; live HTTP 200.
+- `GET /related/{relatedId}/{page}` — pageable Release, token опционален, `API-Version: v2`.
+
+## 4. Релиз
+
+`GET /release/{id}?extended_mode=true&details=true` (+ опциональный token). Ответ `{code, release: Release}`. Live release 20927: HTTP 200, `code=0`.
+
+Используемые поля Release:
+
+- `id`, `poster`, `image`, `title_ru`, `title_original`, `title_alt`;
+- `year` (строка или null), `country`, `genres` (строка через запятую), `studio`, `source`, `author`, `director`, `description`, `note`;
+- `category: {id,name}`, `status: {id,name}|null`, `status_id`, `season`, `broadcast`, `duration`;
+- `rating`, `grade`, `vote_count`, `favorites_count`, `watching_count`;
+- `episodes_total`, `episodes_released` (nullable), `release_date`, `episode_last_update`;
+- `screenshot_images`, `screenshot_animations`, `related`, `related_releases`, `recommended_releases`;
+- `is_play_disabled`, `is_view_blocked`, `is_adult`, `is_deleted`, `profile_list_status`.
+
+Модели iOS применяют безопасные defaults к отсутствующим count/bool/array-полям и nullable к реально nullable полям. Вложенные Release в Episode/Related могут иметь неполный набор и дублирующиеся `@id`; `@id` Jackson игнорируется, domain id = `id`.
+
+Вариант `GET /release/{id}?details=false&extended_mode=true` существует, но MVP использует полный detail.
+
+## 5. Цепочка эпизодов
+
+1. `GET /episode/{releaseId}` (+ token) → `{code, types: [Dubber]}` — студии озвучки.
+2. `GET /episode/{releaseId}/{typeId}` → `{code, sources: [Source]}` — источники выбранной озвучки.
+3. `GET /episode/{releaseId}/{typeId}/{sourceId}?sort=0` (+ token) → `{code, episodes: [Episode]}`.
+4. `GET /episode/target/{releaseId}/{sourceId}/{position}` → `{code, episode: Episode}` — свежая подписанная ссылка. Для download есть `?download=true`, iOS streaming его не использует.
+
+Проверено live: release `20927` → type `93` FumoDub → source `113` Kodik → episode 1 → kodikres HLS 360/480/720.
+
+Dubber: `id,name,icon?,workers?,is_sub,channel_id?,episodes_count,view_count,pinned,quality`.
+Source: `id,type: Dubber,name,episodes_count,quality,is_download_disabled?,download_speed_limit?`.
+Episode: `releaseId/sourceId` **или** `release_id/source_id`, `position`, `name`, `url`, `iframe`, `addedDate` **или** `added_date`, `quality`, `is_filler`, `is_watched`, `playback_position?`; вложенные `release` и `source` необязательны для плеера.
+
+### Серверные отметки (только после входа)
+
+- `POST /episode/watch/{releaseId}/{sourceId}/{position}?token=…`;
+- `POST /episode/unwatch/…` с position или без;
+- `GET /history/{page}`, `GET /history/add/{releaseId}/{sourceId}/{position}`, `GET /history/delete/{releaseId}`.
+
+В guest mode отметки и позиции хранятся только локально.
+
+## 6. Закладки и профиль
+
+- `GET /profile/list/all/{status}/{page}?token=…`;
+- `GET /profile/list/add/{status}/{releaseId}?token=…`;
+- `GET /profile/list/delete/{status}/{releaseId}?token=…`.
+- Статусы: `1` Смотрю, `2` В планах, `3` Просмотрено, `4` Отложено, `5` Брошено. `0` встречается как пустой статус, но не является отдельной пользовательской вкладкой.
+
+Все три вызова существуют в APK и AnixDart. Мутации вызываются только при наличии token; локальная коллекция работает всегда.
+
+## 7. Авторизация
+
+### Логин/пароль
+
+`POST /auth/signIn`, form URL encoded: `login`, `password`. Успех: `{code:0, profile, profileToken:{id,token}}`. Пароль не сохраняется; token хранится в iOS Keychain.
+
+### QR
+
+Все запросы form URL encoded:
+
+1. `POST /auth/qr/create` — `device`. Ответ включает `key`, `secret`, `pin`, `expires_in`, `poll_interval`.
+2. Показать QR с `https://anixart-app.com/sign-in/qr?key={key}` (deep link `/sign-in/qr` подтверждён manifest; точная query формируется по AnixDart/UI QR, при отсутствии scanner на iOS также показывается key/PIN текстом).
+3. Poll `POST /auth/qr/status` — `key`, `secret` с серверным `poll_interval`, без token.
+4. Успешный status содержит `status`, `profile`, `profileToken`.
+
+Проверено live: create → HTTP 200, `key`/`secret`/`pin`/`expires_in`/`poll_interval`; status до подтверждения → `{"code":0,"status":0}`; неверный `secret` → `{"code":2}`.
+
+Коды `code` в status (enum APK `ProfileQrStatus`/`QrAuthError`):
+- `status` 0 — ожидание, 1 — отсканирован, 2 — подтверждён.
+- ошибки `code`: 2 — истёк, 3 — отклонён, 4 — слишком много попыток, 5 — неверный PIN, 6 — слишком много запросов.
+
+`open/confirm/decline` — операции уже авторизованного устройства для подтверждения другого QR, в MVP не нужны. Ошибки и истечение QR прекращают polling.
+
+## 8. Kodik — фактический алгоритм APK 11 BETA 3
+
+Источники: `parser/kodik/KodikParser.java` + расшифровка LSParanoid, подтверждение `kodikres.com` HTTP 200.
+
+1. Взять свежий `episode.url` из `/episode/target`.
+2. Разделить по первому `d=`. Убрать последний символ левой части (`?` или `/`), заменить `https://` на `//`.
+3. GET:
+   `https://kodikres.com/api/video-links?p=56a768d08f43091901c44b54fe970049&link={left}&d={right}`.
+   `p` — публичный client key из APK, не личный секрет. Query формируется без повторного кодирования подписанных полей.
+4. Request headers: desktop Chrome User-Agent и browser Accept. APK parser default Chrome/86; player Chrome/96. Anixra использует Chrome/96 для extraction и playback.
+5. Ответ: `links` → качество (`360`,`480`,`720`,`1080`) → `{Src,Type}` (legacy: массив `{src,type}`).
+6. `//` дополняется `https:`. Для playback `:hls:hls.m3u8` заменяется на `:hls:manifest.m3u8`. Живой ответ уже содержит `manifest.m3u8`.
+7. Legacy ветка AnixartJS: если src не URL и не `/`, сделать ROT18 только для ASCII-букв, затем Base64 decode. Это backward compatibility, не текущий live формат.
+8. Playback headers: `User-Agent: Mozilla/5.0 … Chrome/96.0.4664.45 Safari/537.36`, `Referer: episode.url`; Cookie добавляется только если провайдер его вернул (Kodik не возвращает).
+
+Пример реального src: `//cloud2.solodcdn.com/.../720.mp4:hls:manifest.m3u8`.
+
+## 9. AniLiberty / AniLibria
+
+Источники: `parser/anilibria/AniLibriaParser.java`, `parser/anilibria/entity/*`, AnixartJS.
+
+1. Из episode URL извлечь query `id` (число) и `ep` (ordinal серии).
+2. GET `https://anilibria.top/api/v1/anime/releases/{id}` с browser User-Agent.
+3. В `episodes` найти `ordinal == ep`.
+4. Вернуть непустые `hls_1080`, `hls_720`, `hls_480`; это прямые `.m3u8`.
+5. `opening.start/stop` и `ending.start/stop` (seconds, nullable) сохраняются для skip opening; ending — для будущего UI.
+6. Playback: desktop browser User-Agent, Referer = исходный episode URL.
+
+APK называет класс AniLibriaParser, UI/API ветка 11 — AniLiberty. AnixartJS использует `aniliberty.top`; официальный APK 11 BETA 3 — `anilibria.top`, поэтому последний является основным в Anixra.
+
+## 10. Web fallback
+
+Для Sibnet, VK, RuTube, OK и неизвестных iframe нельзя выдумывать extractor. Anixra сохраняет исходный URL и предлагает открыть его в браузере. Прямые `https` `.m3u8`/`.mp4` могут быть переданы AVPlayer. Полноценные остальные extractor-алгоритмы — Backlog, не скрытая подмена WebView-плеером.
+
+## 11. Проверенные fixture-файлы
+
+Сырые ответы: `_refs/fixtures/` (gitignored). В test bundle включены уменьшенные, но не изменённые по схеме копии filter/detail/types/sources/episodes/config/schedule. Подписанный target с IP и query-секретами в репозиторий не копируется; extractor tests используют синтетический Kodik response по реальной схеме и публичный исходный URL.

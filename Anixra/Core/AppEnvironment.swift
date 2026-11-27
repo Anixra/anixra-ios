@@ -1,0 +1,120 @@
+import Foundation
+import UIKit
+
+@Observable
+@MainActor
+final class SessionStore {
+    private(set) var profile: Profile?
+    private(set) var isBusy = false
+    var errorMessage: String?
+
+    private let api: AnixartAPIClient
+    private let defaults: UserDefaults
+    private let profileKey = "account.profile.v1"
+
+    var isSignedIn: Bool { profile != nil && KeychainTokenStore.read() != nil }
+
+    init(api: AnixartAPIClient, defaults: UserDefaults = .standard) {
+        self.api = api
+        self.defaults = defaults
+        if let data = defaults.data(forKey: profileKey) {
+            profile = try? JSONDecoder().decode(Profile.self, from: data)
+        }
+        Task { await api.setToken(KeychainTokenStore.read()) }
+    }
+
+    func signIn(login: String, password: String) async {
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            let response = try await api.signIn(login: login, password: password)
+            guard let profile = response.profile, let token = response.profileToken else {
+                throw AnixartError.missingData("profileToken")
+            }
+            try await accept(profile: profile, token: token.token)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func createQr() async throws -> QrAuthResponse {
+        try await api.createQr(device: "\(UIDevice.current.model) Anixra")
+    }
+
+    func qrStatus(key: String, secret: String) async throws -> QrAuthResponse {
+        try await api.qrStatus(key: key, secret: secret)
+    }
+
+    func accept(profile: Profile, token: String) async throws {
+        KeychainTokenStore.save(token)
+        self.profile = profile
+        defaults.set(try JSONEncoder().encode(profile), forKey: profileKey)
+        await api.setToken(token)
+        errorMessage = nil
+    }
+
+    func logout() {
+        profile = nil
+        defaults.removeObject(forKey: profileKey)
+        KeychainTokenStore.remove()
+        Task { await api.setToken(nil) }
+    }
+}
+
+@Observable
+@MainActor
+final class AppEnvironment {
+    let api: AnixartAPIClient
+    let library: LocalLibraryStore
+    let session: SessionStore
+
+    init() {
+        let api = AnixartAPIClient()
+        self.api = api
+        self.library = LocalLibraryStore()
+        self.session = SessionStore(api: api)
+        Task { try? await api.refreshMirrors() }
+    }
+
+    func setBookmark(_ release: AnimeRelease, status: BookmarkStatus?) async throws {
+        let previous = library.status(for: release.id)
+        library.setBookmark(release, status: status)
+        guard session.isSignedIn else { return }
+        if let status {
+            try await api.addBookmark(releaseId: release.id, status: status.rawValue)
+        } else if let previous {
+            try await api.deleteBookmark(releaseId: release.id, status: previous.rawValue)
+        }
+    }
+
+    func removeBookmark(_ release: AnimeRelease, previous: BookmarkStatus) async throws {
+        library.setBookmark(release, status: nil)
+        if session.isSignedIn {
+            try await api.deleteBookmark(releaseId: release.id, status: previous.rawValue)
+        }
+    }
+
+    func synchronizeBookmarks() async {
+        guard session.isSignedIn else { return }
+        let api = self.api
+        await withTaskGroup(of: (Int, [AnimeRelease]?).self) { group in
+            for status in BookmarkStatus.allCases {
+                group.addTask {
+                    let releases = try? await api.profileList(status: status.rawValue).content
+                    return (status.rawValue, releases)
+                }
+            }
+            for await (rawValue, releases) in group {
+                guard let status = BookmarkStatus(rawValue: rawValue) else { continue }
+                library.mergeRemote(releases ?? [], status: status)
+            }
+        }
+    }
+
+    func recordHistory(release: AnimeRelease, episode: Episode) async {
+        guard session.isSignedIn else { return }
+        try? await api.addHistory(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
+        try? await api.watchEpisode(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
+    }
+}

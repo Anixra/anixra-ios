@@ -1,0 +1,120 @@
+import Foundation
+
+struct APIResult: Codable, Sendable { var code: Int }
+
+struct ConfigToggles: Codable, Sendable {
+    var kodikVideoLinksUrl: String?
+    var apiUrl: String?
+    var apiAltUrl: String?
+}
+
+struct ConfigUrls: Codable, Sendable {
+    var apiUrls: [String]
+    var shouldUseMirrorUrls: Bool
+    var googleAuthAvailable: Bool
+    var telegramAuthAvailable: Bool
+    var yandexAuthAvailable: Bool
+    var vkAuthAvailable: Bool
+    var consentRequired: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case apiUrls = "api_urls"
+        case shouldUseMirrorUrls = "should_use_mirror_urls"
+        case googleAuthAvailable = "google_auth_available"
+        case telegramAuthAvailable = "telegram_auth_available"
+        case yandexAuthAvailable = "yandex_auth_available"
+        case vkAuthAvailable = "vk_auth_available"
+        case consentRequired = "consent_required"
+    }
+}
+
+struct Profile: Codable, Sendable, Hashable, Identifiable {
+    var id: Int
+    var login: String
+    var avatar: String
+    var status: String?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.decodeLossyInt(forKey: .id)
+        login = c.decodeLossyString(forKey: .login)
+        avatar = c.decodeLossyString(forKey: .avatar)
+        status = try? c.decodeIfPresent(String.self, forKey: .status)
+    }
+}
+
+struct ProfileToken: Codable, Sendable {
+    var id: Int
+    var token: String
+}
+
+struct SignInResponse: Codable, Sendable {
+    var code: Int
+    var profile: Profile?
+    var profileToken: ProfileToken?
+}
+
+struct QrAuthResponse: Codable, Sendable {
+    var code: Int
+    var key: String?
+    var secret: String?
+    var pin: String?
+    var expiresIn: Int?
+    var pollInterval: Int?
+    var status: Int?
+    var profile: Profile?
+    var profileToken: ProfileToken?
+    var attemptsLeft: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case code, key, secret, pin, status, profile, profileToken
+        case expiresIn = "expires_in"
+        case pollInterval = "poll_interval"
+        case attemptsLeft = "attempts_left"
+    }
+}
+
+struct FilterRequest: Codable, Sendable, Hashable {
+    var country: String?
+    var categoryId: Int?
+    var genres: [String] = []
+    var genresMode: Int?
+    var isGenresExcludeModeEnabled = false
+    var profileListExclusions: [Int] = []
+    var types: [Int] = []
+    var studio: String?
+    var source: String?
+    var startYear: Int?
+    var endYear: Int?
+    var season: Int?
+    var episodesFrom: Int?
+    var episodesTo: Int?
+    var episodeDurationFrom: Int?
+    var episodeDurationTo: Int?
+    var statusId: Int?
+    var ageRatings: [Int] = []
+    var sort: Int = 0
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case country, genres, studio, source, season, sort
+        case categoryId = "category_id"
+        case genresMode = "genres_mode"
+        case isGenresExcludeModeEnabled = "is_genres_exclude_mode_enabled"
+        case profileListExclusions = "profile_list_exclusions"
+        case types, startYear = "start_year", endYear = "end_year"
+        case episodesFrom = "episodes_from", episodesTo = "episodes_to"
+        case episodeDurationFrom = "episode_duration_from"
+        case episodeDurationTo = "episode_duration_to"
+        case statusId = "status_id"
+        case ageRatings = "age_ratings"
+    }
+}
+
+struct SearchRequest: Codable, Sendable {
+    var query: String
+    var searchBy: Int = 0
+
+    enum CodingKeys: String, CodingKey { case query, searchBy = "search_by" }
+}

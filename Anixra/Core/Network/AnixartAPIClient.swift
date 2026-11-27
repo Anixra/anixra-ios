@@ -1,0 +1,310 @@
+import Foundation
+
+enum AnixartError: LocalizedError, Sendable {
+    case invalidURL
+    case invalidResponse
+    case httpStatus(Int)
+    case api(code: Int)
+    case missingData(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL: "Некорректный адрес API"
+        case .invalidResponse: "Сервер вернул неизвестный ответ"
+        case .httpStatus(let code): "Ошибка сети: HTTP \(code)"
+        case .api(let code): "Anixart вернул ошибку \(code)"
+        case .missingData(let name): "В ответе отсутствует \(name)"
+        }
+    }
+}
+
+private enum HTTPMethod: String { case get = "GET", post = "POST" }
+
+private enum RequestBody: Sendable {
+    case json(any Encodable & Sendable)
+    case form([String: String])
+}
+
+private struct Endpoint: Sendable {
+    var method: HTTPMethod = .get
+    var path: String
+    var query: [String: String] = [:]
+    var body: RequestBody?
+    var apiV2 = false
+    var includesToken = true
+    var allowedCodes: Set<Int> = [0]
+}
+
+actor AnixartAPIClient {
+    static let versionCode = 26111702
+    static let userAgent = "AnixartApp/11 BETA 3-26111702 (Android 15; SDK 35; arm64-v8a; google sdk_gphone64_arm64; ru)"
+    static let defaultURL = URL(string: "https://api-s.anixsekai.com/")!
+    static let backupURL = URL(string: "https://api.anixsekai.com/")!
+
+    private let session: URLSession
+    private let decoder = JSONDecoder()
+    private let encoder = JSONEncoder()
+    private var token: String?
+    private var baseURL = AnixartAPIClient.defaultURL
+    private var mirrors = [AnixartAPIClient.defaultURL, AnixartAPIClient.backupURL]
+
+    init(session: URLSession = .shared, token: String? = nil) {
+        self.session = session
+        self.token = token
+    }
+
+    func setToken(_ token: String?) {
+        self.token = token?.isEmpty == true ? nil : token
+    }
+
+    func selectMirror(_ url: URL?) {
+        guard let url else {
+            baseURL = mirrors.first ?? Self.defaultURL
+            return
+        }
+        guard Self.isTrustedAPI(url) else { return }
+        baseURL = url
+        if !mirrors.contains(url) { mirrors.insert(url, at: 0) }
+    }
+
+    func configuration() -> (selected: URL, mirrors: [URL]) {
+        (baseURL, mirrors)
+    }
+
+    @discardableResult
+    func refreshMirrors() async throws -> ConfigUrls {
+        let config = try await configUrls()
+        let valid = config.apiUrls.compactMap { URL(string: $0) }.filter(Self.isTrustedAPI)
+        if !valid.isEmpty {
+            mirrors = valid
+            if !valid.contains(baseURL) { baseURL = valid[0] }
+        }
+        return config
+    }
+
+    func configUrls() async throws -> ConfigUrls {
+        try await send(Endpoint(
+            path: "config/urls",
+            query: ["version_code": String(Self.versionCode), "is_beta": "true"],
+            includesToken: false,
+            allowedCodes: []
+        ))
+    }
+
+    func configToggles() async throws -> ConfigToggles {
+        try await send(Endpoint(
+            path: "config/toggles",
+            query: ["version_code": String(Self.versionCode), "is_beta": "true", "is_api_alt": "false"],
+            allowedCodes: []
+        ))
+    }
+
+    func filter(_ filter: FilterRequest, page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(
+            method: .post,
+            path: "filter/\(page)",
+            query: ["extended_mode": "true"],
+            body: .json(filter)
+        ))
+    }
+
+    func search(_ query: String, page: Int = 0) async throws -> SearchResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "search/releases/\(page)",
+            body: .json(SearchRequest(query: query)),
+            apiV2: true
+        ))
+    }
+
+    func release(id: Int) async throws -> AnimeRelease {
+        let response: ReleaseResponse = try await send(Endpoint(
+            path: "release/\(id)",
+            query: ["extended_mode": "true", "details": "true"]
+        ))
+        guard let release = response.release else { throw AnixartError.missingData("release") }
+        return release
+    }
+
+    func related(id: Int, page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(path: "related/\(id)/\(page)", apiV2: true))
+    }
+
+    func schedule() async throws -> ScheduleResponse {
+        try await send(Endpoint(path: "schedule"))
+    }
+
+    func dubberDirectory() async throws -> [Dubber] {
+        let response: DubberListResponse = try await send(Endpoint(path: "type/all"))
+        return response.types
+    }
+
+    func episodeTypes(releaseId: Int) async throws -> [Dubber] {
+        let response: DubbersResponse = try await send(Endpoint(path: "episode/\(releaseId)"))
+        return response.types
+    }
+
+    func episodeSources(releaseId: Int, typeId: Int) async throws -> [VideoSource] {
+        let response: SourcesResponse = try await send(Endpoint(path: "episode/\(releaseId)/\(typeId)"))
+        return response.sources
+    }
+
+    func episodes(releaseId: Int, typeId: Int, sourceId: Int) async throws -> [Episode] {
+        let response: EpisodesResponse = try await send(Endpoint(
+            path: "episode/\(releaseId)/\(typeId)/\(sourceId)",
+            query: ["sort": "0"]
+        ))
+        return response.episodes
+    }
+
+    func episodeTarget(releaseId: Int, sourceId: Int, position: Int) async throws -> Episode {
+        let response: EpisodeTargetResponse = try await send(Endpoint(
+            path: "episode/target/\(releaseId)/\(sourceId)/\(position)"
+        ))
+        guard let episode = response.episode else { throw AnixartError.missingData("episode") }
+        return episode
+    }
+
+    func profileList(status: Int, page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(path: "profile/list/all/\(status)/\(page)"))
+    }
+
+    @discardableResult
+    func addBookmark(releaseId: Int, status: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "profile/list/add/\(status)/\(releaseId)"))
+    }
+
+    @discardableResult
+    func deleteBookmark(releaseId: Int, status: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "profile/list/delete/\(status)/\(releaseId)"))
+    }
+
+    func history(page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(path: "history/\(page)"))
+    }
+
+    @discardableResult
+    func addHistory(releaseId: Int, sourceId: Int, position: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "history/add/\(releaseId)/\(sourceId)/\(position)"))
+    }
+
+    @discardableResult
+    func watchEpisode(releaseId: Int, sourceId: Int, position: Int) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "episode/watch/\(releaseId)/\(sourceId)/\(position)"
+        ))
+    }
+
+    func signIn(login: String, password: String) async throws -> SignInResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "auth/signIn",
+            body: .form(["login": login, "password": password]),
+            includesToken: false
+        ))
+    }
+
+    func createQr(device: String) async throws -> QrAuthResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "auth/qr/create",
+            body: .form(["device": device]),
+            includesToken: false
+        ))
+    }
+
+    func qrStatus(key: String, secret: String) async throws -> QrAuthResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "auth/qr/status",
+            body: .form(["key": key, "secret": secret]),
+            includesToken: false,
+            allowedCodes: [0, 2, 3, 4, 5, 6]
+        ))
+    }
+
+    private func send<T: Decodable & Sendable>(_ endpoint: Endpoint) async throws -> T {
+        var lastError: Error?
+        for candidate in candidateURLs() {
+            do {
+                return try await perform(endpoint, baseURL: candidate)
+            } catch let error as AnixartError {
+                switch error {
+                case .httpStatus(let status) where status >= 500:
+                    lastError = error
+                case .api, .httpStatus, .missingData:
+                    throw error
+                case .invalidURL, .invalidResponse:
+                    lastError = error
+                }
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError ?? AnixartError.invalidResponse
+    }
+
+    private func candidateURLs() -> [URL] {
+        ([baseURL] + mirrors).reduce(into: []) { result, url in
+            if !result.contains(url) { result.append(url) }
+        }
+    }
+
+    private func perform<T: Decodable & Sendable>(_ endpoint: Endpoint, baseURL: URL) async throws -> T {
+        guard var components = URLComponents(url: baseURL.appendingPathComponent(endpoint.path), resolvingAgainstBaseURL: true) else {
+            throw AnixartError.invalidURL
+        }
+        var query = endpoint.query
+        if endpoint.includesToken, let token { query["token"] = token }
+        if !query.isEmpty {
+            components.queryItems = query.sorted(by: { $0.key < $1.key }).map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
+        guard let url = components.url else { throw AnixartError.invalidURL }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = endpoint.method.rawValue
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if endpoint.apiV2 { request.setValue("v2", forHTTPHeaderField: "API-Version") }
+
+        switch endpoint.body {
+        case .json(let value):
+            request.httpBody = try encoder.encode(value)
+            request.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        case .form(let fields):
+            let body = fields.sorted(by: { $0.key < $1.key }).map {
+                "\(Self.formEscape($0.key))=\(Self.formEscape($0.value))"
+            }.joined(separator: "&")
+            request.httpBody = Data(body.utf8)
+            request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        case nil:
+            break
+        }
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw AnixartError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else { throw AnixartError.httpStatus(http.statusCode) }
+        if !endpoint.allowedCodes.isEmpty,
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let code = object["code"] as? Int,
+           !endpoint.allowedCodes.contains(code) {
+            throw AnixartError.api(code: code)
+        }
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            throw AnixartError.invalidResponse
+        }
+    }
+
+    private static func isTrustedAPI(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
+        return host == "anixsekai.com" || host.hasSuffix(".anixsekai.com")
+    }
+
+    private static func formEscape(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+}

@@ -1,0 +1,19 @@
+{
+  "episodes": [
+    {
+      "id": "fixture",
+      "ordinal": 1,
+      "opening": {
+        "start": 10,
+        "stop": 100
+      },
+      "ending": {
+        "start": 1200,
+        "stop": 1260
+      },
+      "hls_480": "https://cdn.example.test/480.m3u8",
+      "hls_720": "https://cdn.example.test/720.m3u8",
+      "hls_1080": null
+    }
+  ]
+}

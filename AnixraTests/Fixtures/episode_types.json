@@ -1,0 +1,70 @@
+{
+  "code": 0,
+  "types": [
+    {
+      "@id": 1,
+      "id": 93,
+      "name": "FumoDub",
+      "icon": "https://s3.anixmirai.com/voiceovers/fumodub.jpg",
+      "workers": null,
+      "is_sub": false,
+      "channel_id": null,
+      "episodes_count": 14,
+      "view_count": 15509,
+      "pinned": false,
+      "quality": 0
+    },
+    {
+      "@id": 2,
+      "id": 48,
+      "name": "Animy",
+      "icon": "https://s3.anixmirai.com/voiceovers/animy.jpg",
+      "workers": null,
+      "is_sub": false,
+      "channel_id": null,
+      "episodes_count": 10,
+      "view_count": 8097,
+      "pinned": false,
+      "quality": 0
+    },
+    {
+      "@id": 3,
+      "id": 387,
+      "name": "MDA",
+      "icon": "",
+      "workers": null,
+      "is_sub": false,
+      "channel_id": null,
+      "episodes_count": 10,
+      "view_count": 1378,
+      "pinned": false,
+      "quality": 0
+    },
+    {
+      "@id": 4,
+      "id": 300,
+      "name": "Дубляжная",
+      "icon": "https://s3.anixmirai.com/voiceovers/dublyajnaya.jpg",
+      "workers": null,
+      "is_sub": false,
+      "channel_id": null,
+      "episodes_count": 13,
+      "view_count": 922,
+      "pinned": false,
+      "quality": 0
+    },
+    {
+      "@id": 5,
+      "id": 392,
+      "name": "Red Head Sound",
+      "icon": "https://s3.anixmirai.com/voiceovers/4f956e5a-fbfd-4684-b28c-7c00578760cd_96.webp",
+      "workers": null,
+      "is_sub": false,
+      "channel_id": null,
+      "episodes_count": 8,
+      "view_count": 416,
+      "pinned": false,
+      "quality": 0
+    }
+  ]
+}
