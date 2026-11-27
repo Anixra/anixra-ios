@@ -51,8 +51,6 @@ targets:
       - path: AnixraTests
         excludes:
           - Fixtures/**
-    resources:
-      - path: AnixraTests/Fixtures
     dependencies:
       - target: Anixra
     settings:

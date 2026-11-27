@@ -2,11 +2,13 @@ import Foundation
 import Testing
 @testable import Anixra
 
-private final class FixtureBundleToken {}
-
 private func fixtureData(_ name: String) throws -> Data {
-    guard let url = Bundle(for: FixtureBundleToken.self).url(forResource: name, withExtension: "json") else {
-        throw NSError(domain: "AnixraTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "Missing fixture \(name)"])
+    // Read fixtures from source tree via #filePath so tests work regardless of bundle resource layout.
+    let testFile = URL(fileURLWithPath: #filePath)
+    let fixturesDir = testFile.deletingLastPathComponent().appendingPathComponent("Fixtures")
+    let url = fixturesDir.appendingPathComponent("\(name).json")
+    guard FileManager.default.fileExists(atPath: url.path) else {
+        throw NSError(domain: "AnixraTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "Missing fixture \(name) at \(url.path)"])
     }
     return try Data(contentsOf: url)
 }
