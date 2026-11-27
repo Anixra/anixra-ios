@@ -68,11 +68,16 @@ final class PlayerManager {
             player?.removeTimeObserver(timeObserver)
             self.timeObserver = nil
         }
-        let asset = AVURLAsset(url: stream.url, options: [AVURLAssetHTTPHeaderFieldsKey: stream.headers])
+        // HTTP headers via AVURLAsset options (key renamed in later SDKs; use string literal for compatibility)
+        let headerKey = "AVURLAssetHTTPHeaderFieldsKey"
+        let assetOptions: [String: Any] = stream.headers.isEmpty ? [:] : [headerKey: stream.headers]
+        let asset = AVURLAsset(url: stream.url, options: assetOptions)
         let playerItem = AVPlayerItem(asset: asset)
+        // NowPlaying metadata via AVMetadataIdentifier
         let titleMetadata = AVMutableMetadataItem()
-        titleMetadata.commonIdentifier = .commonIdentifierTitle
+        titleMetadata.identifier = AVMetadataIdentifier.commonIdentifierTitle
         titleMetadata.value = "\(release.title) — \(episode.name)" as NSString
+        titleMetadata.extendedLanguageTag = "und"
         playerItem.externalMetadata = [titleMetadata]
         let player = AVPlayer(playerItem: playerItem)
         player.allowsExternalPlayback = true
@@ -80,13 +85,14 @@ final class PlayerManager {
         player.automaticallyWaitsToMinimizeStalling = true
         self.player = player
         if position > 1, position.isFinite {
-            player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            let target = CMTime(seconds: position, preferredTimescale: 600)
+            let zero = CMTime.zero
+            player.seek(to: target, toleranceBefore: zero, toleranceAfter: zero)
         }
         player.play()
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 5, preferredTimescale: 600), queue: nil) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.savePosition()
-            }
+        let interval = CMTime(seconds: 5, preferredTimescale: 600)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] (_: CMTime) in
+            self?.savePosition()
         }
     }
 
