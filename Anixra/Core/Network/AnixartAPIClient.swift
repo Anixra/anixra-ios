@@ -140,7 +140,7 @@ actor AnixartAPIClient {
     }
 
     func episodeTypes(releaseId: Int) async throws -> [Dubber] {
-        let response: DubbersResponse = try await send(Endpoint(path: "episode/\(releaseId)"))
+        let response: DubberListResponse = try await send(Endpoint(path: "episode/\(releaseId)"))
         return response.types
     }
 

@@ -90,7 +90,7 @@ struct BookmarksView: View {
     private var accountHeader: some View {
         let session = environment.session
         HStack(spacing: 12) {
-            PosterImage(url: session.profile?.avatar.flatMap { URL(string: $0) })
+            PosterImage(url: session.profile.map { URL(string: $0.avatar) } ?? nil)
                 .frame(width: 52, height: 52)
                 .clipShape(Circle())
             VStack(alignment: .leading, spacing: 3) {
