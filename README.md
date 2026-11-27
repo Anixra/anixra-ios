@@ -29,10 +29,22 @@ xcodegen generate
 open Anixra.xcodeproj
 ```
 
-Unsigned IPA собирается в GitHub Actions (`.github/workflows/build-ios.yml`) и публикуется как artifact `Anixra-unsigned-ipa`.
+Unsigned IPA собирается в GitHub Actions (`.github/workflows/build-ios.yml`) и публикуется как artifact `Anixra-unsigned-ipa` на каждом прогоне вкладки **Actions** для `main`.
+
+Скачать последний:
+
+```sh
+gh run download -R Anixra/anixra-ios -n Anixra-unsigned-ipa
+```
+
+или кликом: https://github.com/Anixra/anixra-ios/actions/workflows/build-ios.yml → последний успешный run → раздел **Artifacts** внизу страницы.
+
+## Статус сборки
+
+Первый зелёный прогон: run [`46012980356`](https://github.com/Anixra/anixra-ios/actions/runs/46012980356) — 9 тестов в 2 suites pass, IPA ≈1.04 МБ загружен.
 
 ## Ограничения
 
 - Гостевой режим работает без входа; вход и QR необязательны.
 - Источники без прямого потока (Sibnet, VK, RuTube, OK) открываются во внешнем браузере.
-- Проект не компилировался локально: Windows без Xcode. Первая реальная проверка — CI.
+- Локально на Windows Xcode нет: компиляция и тесты подтверждаются только в CI, AVPlayer Kodik/AniLiberty на реальном воспроизведении ещё не сверены.

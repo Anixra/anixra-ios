@@ -15,7 +15,7 @@
 
 ## Фаза 2 — Реализация
 
-- [x] XcodeGen-спецификация `project.yml` (deployment target 26.0, Nuke 12+, тестовый таргет с фикстурами).
+- [x] XcodeGen-спецификация `project.yml` (deployment target 26.0, Nuke 12+, тестовый таргет, фикстуры читаются из дерева источника через `#filePath`).
 - [x] Сетевой слой `AnixartAPIClient` (actor): зеркала только `*.anixsekai.com`, query-токен, `API-Version: v2` для search/related.
 - [x] Tolerant Codable-модели и фикстуры из живых ответов.
 - [x] Экстракторы: Kodik (resolver + legacy ROT18/Base64), AniLiberty (`anilibria.top`), честный web-fallback.
@@ -27,8 +27,9 @@
 ## Фаза 3 — Проверка
 
 - [x] `.github/workflows/build-ios.yml`: `macos-26`, XcodeGen, тесты на симуляторе, сборка `generic/platform=iOS` без подписи, `Anixra-unsigned.ipa` как artifact.
-- [ ] Первый прогон CI — **не выполнен**: локально нет Swift/Xcode, компиляция и тесты пока не подтверждены.
-- [ ] Сверка Kodik/AniLiberty на реальном воспроизведении в AVPlayer.
+- [x] Первый успешный прогон CI (run `46012980356`): 9 тестов в 2 suites — pass, unsigned `Anixra-unsigned.ipa` (≈1.04 МБ) загружен artifact. Ошибки компиляции первого прогона исправлены: `Episode.encode(to:)`, `PlaybackSelectionViewModel` без `Identifiable` + `sheet(isPresented:)`, `PlayerManager` (`AVURLAsset` headers / `AVMetadataIdentifier` / типизированный `CMTime`), `import Nuke` для `ImagePipeline`, `DubberListResponse` вместо несуществующего `DubbersResponse`, `ReleaseCategory.init(from:)` через прямые присваивания, безопасный `avatar` URL в `BookmarksView`.
+- [ ] Сверка Kodik/AniLiberty на реальном воспроизведении в AVPlayer (симулятор/устройство).
+- [ ] Полный QR-цикл: scan + confirm (live now только create/status).
 - [ ] Финальный аудит.
 
 ## Ограничения
