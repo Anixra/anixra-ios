@@ -11,7 +11,8 @@ struct ReleaseCategory: Codable, Sendable, Hashable {
 
     init(from decoder: Decoder) throws {
         if let value = try? decoder.singleValueContainer().decode(Int.self) {
-            self.init(id: value)
+            id = value
+            name = ""
             return
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
