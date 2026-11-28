@@ -398,8 +398,8 @@ struct ReleaseDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private func screenshots(_ release: AnimeRelease) -> some View {
+    /// Plain helper (not @ViewBuilder) so mutable locals never get parsed as views.
+    private func screenshotURLs(_ release: AnimeRelease) -> [String] {
         var images = release.screenshotImages.filter { !$0.isEmpty }
         if images.isEmpty {
             // The release endpoint sometimes returns only `screenshots` (bare
@@ -411,6 +411,12 @@ struct ReleaseDetailView: View {
             }
         }
         if images.isEmpty { images = release.screenshotAnimations.filter { !$0.isEmpty } }
+        return images
+    }
+
+    @ViewBuilder
+    private func screenshots(_ release: AnimeRelease) -> some View {
+        let images = screenshotURLs(release)
         if !images.isEmpty {
             VStack(spacing: 10) {
                 SectionTitle(title: "Кадры")
