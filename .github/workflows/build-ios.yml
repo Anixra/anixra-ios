@@ -193,9 +193,35 @@ jobs:
 
       - name: Boot simulator
         run: |
-          xcrun simctl boot "${{ steps.sim.outputs.udid }}" || true
-          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
-          xcrun simctl status_bar "${{ steps.sim.outputs.udid }}" override \
+          UDID="${{ steps.sim.outputs.udid }}"
+          # `simctl bootstatus -b` blocks until the device is fully booted and can
+          # hang for many minutes on a GitHub runner. Poll with a hard deadline
+          # instead: if it never reports Booted, fall back to a fresh shutdown
+          # and boot so the later install/launch steps still get a usable device.
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          python3 - "$UDID" <<'PY'
+          import json, subprocess, sys, time
+          udid = sys.argv[1]
+          deadline = time.monotonic() + 180
+          while time.monotonic() < deadline:
+              out = subprocess.run(
+                  ["xcrun", "simctl", "list", "devices", "available", "--json"],
+                  capture_output=True, text=True, check=False).stdout
+              try:
+                  devices = json.loads(out)["devices"]
+              except Exception:
+                  devices = {}
+              if any(d.get("udid") == udid and d.get("state") == "Booted"
+                     for items in devices.values() for d in items):
+                  print("Simulator booted")
+                  sys.exit(0)
+              time.sleep(3)
+          print("WARNING: simulator did not boot within 180s; retrying cold boot",
+                file=sys.stderr)
+          subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False)
+          subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
+          PY
+          xcrun simctl status_bar "$UDID" override \
             --time "9:41" --batteryState charged --batteryLevel 100 \
             --cellularMode active --cellularBars 4 --wifiMode active --wifiBars 3
 
