@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anixra for iOS</title>
+<meta name="description" content="Anixra for iOS - native client for anixart.">
+<meta property="og:title" content="Anixra for iOS">
+<meta property="og:description" content="Anixra for iOS - native client for anixart.">
+<meta property="og:image" content="https://raw.githubusercontent.com/Anixra/anixra-ios/main/docs/appicon.png">
+<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/Anixra/anixra-ios/main/docs/appicon.png">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0d0b1a;
+    --card: rgba(255,255,255,.06);
+    --line: rgba(255,255,255,.14);
+    --fg: #f4f2ff;
+    --muted: #a9a3c9;
+    --accent: #6B5CE7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    color: var(--fg);
+    background:
+      radial-gradient(1200px 600px at 20% -10%, rgba(107,92,231,.55), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(58,43,140,.45), transparent 55%),
+      var(--bg);
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 56px 20px 80px; }
+  .hero { display: flex; gap: 20px; align-items: center; margin-bottom: 40px; }
+  .icon {
+    width: 84px; height: 84px; border-radius: 20px; flex: none;
+    box-shadow: 0 12px 40px rgba(107,92,231,.45);
+    background: url("https://raw.githubusercontent.com/Anixra/anixra-ios/main/docs/appicon.png") center/cover;
+    background-color: #2e2474;
+  }
+  h1 { margin: 0 0 6px; font-size: 34px; letter-spacing: -.02em; }
+  .tagline { margin: 0; color: var(--muted); }
+  .install {
+    display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 42px;
+  }
+  .btn, .btn-ghost {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 13px 22px; border-radius: 14px; text-decoration: none;
+    font-weight: 600; letter-spacing: -.01em; transition: transform .15s ease, filter .15s ease;
+  }
+  .btn { background: var(--accent); color: #fff; box-shadow: 0 8px 24px rgba(107,92,231,.4); }
+  .btn-ghost { background: var(--card); color: var(--fg); border: 1px solid var(--line); }
+  .btn:hover, .btn-ghost:hover { filter: brightness(1.12); transform: translateY(-1px); }
+  h2 { font-size: 18px; margin: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    padding: 20px; backdrop-filter: blur(20px);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .card.active { border-color: rgba(107,92,231,.85); box-shadow: 0 0 0 1px rgba(107,92,231,.35) inset; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .badge {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px;
+  }
+  .ver { margin: 8px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ver span { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .note { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .date { margin: 0 0 14px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .card .btn { margin-top: auto; }
+  .faq { margin-top: 44px; }
+  .faq h3 { font-size: 15px; margin: 18px 0 6px; }
+  .faq p { margin: 0; color: var(--muted); font-size: 14px; }
+  code {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 13px;
+    background: rgba(255,255,255,.08); padding: 2px 6px; border-radius: 6px;
+    overflow-wrap: anywhere;
+  }
+  footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="icon" role="img" aria-label="Anixra icon"></div>
+    <div>
+      <h1>Anixra for iOS</h1>
+      <p class="tagline">Anixra for iOS - native client for anixart.</p>
+    </div>
+  </header>
+
+  <div class="install">
+    <a class="btn" href="https://github.com/Anixra/anixra-ios/releases/download/preview/Anixra-preview.ipa">Download 1.0.0-dev.1</a>
+    <a class="btn-ghost" href="gbsource://https://raw.githubusercontent.com/Anixra/anixra-ios/gh-pages/apps.json">Add to GBox / AltStore</a>
+  </div>
+
+  <section class="grid">
+        <article class="card active">
+          <div class="head">
+            <h2>Anixra (Dev)</h2>
+            <span class="badge">preview</span>
+          </div>
+          <p class="ver">v1.0.0-dev.1 <span>(1795862261)</span></p>
+          <p class="note">Rolling build of main. Replaced on every green CI run.</p>
+          <p class="date">2026-11-28 10:37 UTC</p>
+          <a class="btn" href="https://github.com/Anixra/anixra-ios/releases/download/preview/Anixra-preview.ipa">Download IPA</a>
+        </article>
+  </section>
+
+  <section class="faq">
+    <h3>Install without moving files around</h3>
+    <p>Add this source once and the app appears in your installer; updates show up there.</p>
+    <p><code>https://raw.githubusercontent.com/Anixra/anixra-ios/gh-pages/apps.json</code></p>
+    <h3>Direct install</h3>
+    <p>Open this page on the iPhone and tap the download button. The IPA goes straight to
+    Files; share it into GBox, AltStore or SideStore to install it.</p>
+    <h3>Signing</h3>
+    <p>The build is unsigned. Your installer signs it with your own certificate, which is why
+    the IPA cannot be tapped directly from Safari.</p>
+  </section>
+
+  <footer>
+    Source: <a href="https://github.com/Anixra/anixra-ios">Anixra/anixra-ios</a> ·
+    bundle <code>app.anixra.ios</code> ·
+    built 2026-11-28 10:37 UTC
+  </footer>
+</main>
+</body>
+</html>
