@@ -124,6 +124,9 @@ def resolve(channel, tag, build_id, prev_version=None):
         "prerelease": "true" if channel != "stable" else "false",
         "build_id": str(build_id),
         "commit_sha": short_sha(),
+        # `gh release create --target` needs a full SHA or a valid ref: a 7-char
+        # SHA makes the API answer 422 "target_commitish is invalid".
+        "full_sha": os.environ.get("GITHUB_SHA", ""),
         "prev_version": prev_version or "",
     }
 

@@ -41,6 +41,7 @@ jobs:
       numeric_version: ${{ steps.ver.outputs.numeric_version }}
       build_id: ${{ steps.ver.outputs.build_id }}
       commit_sha: ${{ steps.ver.outputs.commit_sha }}
+      full_sha: ${{ steps.ver.outputs.full_sha }}
     steps:
       - uses: actions/checkout@v4
 
@@ -360,7 +361,7 @@ jobs:
             --version "${{ steps.pub.outputs.version }}" \
             --build-number "${{ steps.pub.outputs.build_id }}" \
             --commit-sha "${{ steps.pub.outputs.commit_sha }}" \
-            --target "${{ steps.pub.outputs.commit_sha }}" \
+            --target "${{ steps.pub.outputs.full_sha || github.sha }}" \
             --repo "${{ github.repository }}" \
             --ipa dist/Anixra-unsigned.ipa
 
