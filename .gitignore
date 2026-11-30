@@ -7,6 +7,8 @@ xcuserdata/
 .swiftpm/
 
 screenshots-ci/
+screenshots-new/
+screenshots-new.zip
 dist_site/
 dist_release/
 dist_version/
