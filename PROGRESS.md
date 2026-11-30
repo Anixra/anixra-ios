@@ -53,9 +53,18 @@
 - [x] `tools/make_site.py`: публичная страница `index.html` (карточки каналов, «Add to GBox/AltStore», прямая ссылка на IPA) + `apps.json` (AltStore/GBox source) + `version.json` на стабильном канале; `.nojekyll` для GitHub Pages.
 - [x] `tools/make_appicon.py`: детерминированная генерация `AppIcon-1024.png` и `docs/appicon.png` (AI-генерация недоступна в этом окружении — `Invalid credential`).
 - [x] gh-pages деплой через `peaceiris/actions-gh-pages@v4` с `keep_files: true` — источник `https://raw.githubusercontent.com/Anixra/anixra-ios/gh-pages/apps.json`.
-- [x] Прогон обновлённого workflow запущен `46048617108` (ожидается результат).
+- [x] Прогон `46134639560` зелёный целиком: resolve/build/screenshots/release. Rolling preview создан, gh-pages задеплоен, `apps.json` доступен по `https://raw.githubusercontent.com/Anixra/anixra-ios/gh-pages/apps.json`. Причина предыдущего 422 — короткий SHA в `--target`: `versioning.resolve()` теперь отдаёт `full_sha`.
 - [x] Визуальные баги карточки аниме по скрину пользователя: устранены прочерки в facts (скрываются строки без данных), единая кнопка «Другие названия» (original + alt), fallback кадров через `screenshots` (ids → URL), убран висячий Divider в «О релизе», добавлен `.safeAreaPadding(.bottom, 64)` чтобы кнопки не уходили под стеклянный tab bar.
 - [x] Пустой sheet «Смотреть»: модель создаётся до `showSelection = true`; контент sheet имеет fallback `ProgressView`; выдвижка показывает «ШАГ 1/2/3 ИЗ 3» и `ContentUnavailableView` с повтором вместо пустоты.
+
+## Фаза 6 — Визуальный аудит (по фидбеку пользователя)
+
+- [x] Устранено вложенное стекло: вместо стокового `TabView` iOS 26 с капсулой выбранного таба внутри стеклянного бара — один плоский стеклянный бар `RootTabView` с обычными кнопками; активный таб помечается цветом и начертанием, а не вторым слоем материала.
+- [x] Карточка гостевого режима в `BookmarksView` больше не стеклянная (заменена на `secondarySystemFill`) — внутри неё есть кнопка «Войти».
+- [x] Верхняя панель плеера: кнопки переведены на `.plain` с белым цветом вместо `.bordered` внутри стеклянного контейнера.
+- [x] Оверлей загрузки в шите «Смотреть» больше не стеклянный на весь экран — полупрозрачный фон системы.
+- [x] Удален устаревший `.safeAreaPadding(.bottom, 64)` в `ReleaseDetailView`: кастомный таб-бар больше не перекрывает контент.
+- [x] Deep-link `anixra://tab/<...>` сохранён, снимки CI продолжают работать без тапов по экрану.
 
 ## Ограничения
 

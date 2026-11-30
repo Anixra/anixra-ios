@@ -111,7 +111,9 @@ struct BookmarksView: View {
             }
         }
         .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        // Plain fill, not glass: this card holds a button, and a glass
+        // surface wrapping an interactive control reads as nested glass.
+        .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var picker: some View {

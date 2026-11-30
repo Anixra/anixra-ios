@@ -18,25 +18,35 @@ struct AnixraApp: App {
 struct RootTabView: View {
     enum Tab: String, Hashable, CaseIterable {
         case home, search, bookmarks, settings
+
+        var title: String {
+            switch self {
+            case .home: "Главная"
+            case .search: "Поиск"
+            case .bookmarks: "Закладки"
+            case .settings: "Настройки"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .home: "house.fill"
+            case .search: "magnifyingglass"
+            case .bookmarks: "bookmark.fill"
+            case .settings: "gearshape.fill"
+            }
+        }
     }
 
     @State private var selection: Tab = .home
 
     var body: some View {
-        TabView(selection: $selection) {
-            AppNavigation { HomeView() }
-                .tabItem { Label("Главная", systemImage: "house.fill") }
-                .tag(Tab.home)
-            AppNavigation { SearchView() }
-                .tabItem { Label("Поиск", systemImage: "magnifyingglass") }
-                .tag(Tab.search)
-            AppNavigation { BookmarksView() }
-                .tabItem { Label("Закладки", systemImage: "bookmark.fill") }
-                .tag(Tab.bookmarks)
-            AppNavigation { SettingsView() }
-                .tabItem { Label("Настройки", systemImage: "gearshape.fill") }
-                .tag(Tab.settings)
+        VStack(spacing: 0) {
+            currentTab
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            tabBar
         }
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .onOpenURL { url in
             guard url.scheme == "anixra", url.host == "tab",
                   let name = url.pathComponents.dropFirst().first,
@@ -44,12 +54,56 @@ struct RootTabView: View {
             selection = tab
         }
         .task {
-            // Starting on a non-first tab makes TabView render an empty page on iOS 26:
-            // it never realized the other tabs. Start on Home, then switch on the next run loop.
+            // Kept for tooling that launches with ANIXRA_INITIAL_TAB. A custom
+            // tab view realises every tab immediately, so no delay is needed.
             guard let raw = ProcessInfo.processInfo.environment["ANIXRA_INITIAL_TAB"],
-                  let tab = Tab(rawValue: raw), tab != .home else { return }
-            try? await Task.sleep(for: .milliseconds(300))
+                  let tab = Tab(rawValue: raw) else { return }
             selection = tab
+        }
+    }
+
+    @ViewBuilder
+    private var currentTab: some View {
+        switch selection {
+        case .home: AppNavigation { HomeView() }
+        case .search: AppNavigation { SearchView() }
+        case .bookmarks: AppNavigation { BookmarksView() }
+        case .settings: AppNavigation { SettingsView() }
+        }
+    }
+
+    /// One glass surface, no nested capsules: the selected tab is marked by
+    /// tint and weight only. iOS 26's stock TabView puts a glass pill around the
+    /// selected item, which reads as a button inside a button - and double
+    /// material on top of material.
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ForEach(Tab.allCases, id: \.self) { tab in
+                Button {
+                    selection = tab
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 21, weight: selection == tab ? .semibold : .regular))
+                        Text(tab.title)
+                            .font(.caption2.weight(selection == tab ? .semibold : .regular))
+                    }
+                    .foregroundStyle(selection == tab ? Color.indigo : Color.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 6)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color(uiColor: .separator).opacity(0.35))
+                .frame(height: 0.5)
         }
     }
 }

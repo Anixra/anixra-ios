@@ -75,8 +75,8 @@ APK использует `StartActivity` → `MainActivity`, плавающий 
 
 ### UX / Liquid Glass
 - Тёмная тема по умолчанию; системные материалы и SF Symbols.
-- Стандартный iOS 26 TabView без custom opaque background и без `.toolbarBackground(.visible, for: .tabBar)`.
-- Постеры/карточки продолжаются под glass tab bar и navigation bar; дополнительные нижние панели используют `.ultraThinMaterial`, не глухой чёрный цвет.
+- Один стеклянный tab bar в `RootTabView`: обычные кнопки без вложенных капсул; активный таб помечается цветом и начертанием, а не вторым слоем материала (стоковый iOS 26 `TabView` рисует стеклянную капсулу внутри стекла).
+- Контент не продолжается под tab bar; дополнительные панели используют `.ultraThinMaterial` только там, где внутри нет других кнопок.
 
 ## 4. Backlog v1.1+
 
@@ -92,7 +92,7 @@ APK использует `StartActivity` → `MainActivity`, плавающий 
 
 ## 5. Осознанные отличия iOS MVP
 
-- Вместо Android FloatingTabBar — нативный iOS 26 TabView с Liquid Glass.
+- Вместо Android FloatingTabBar — собственный плоский стеклянный tab bar (без вложенного glass).
 - Вместо Epoxy/XML — SwiftUI components, но с сохранением порядка Release redesign.
 - Вместо SwiftPlayer/WebView — AVPlayer для проверенных direct streams; unsupported iframe открывается внешним браузером.
 - Android-only Sign, package installer, external Android players, Firebase и AppMetrica не переносятся.

@@ -230,7 +230,9 @@ struct PlaybackSelectionView: View {
         .background(Color(uiColor: .systemBackground))
         .overlay {
             if model.isLoading || model.isResolving {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(.ultraThinMaterial)
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(uiColor: .systemBackground).opacity(0.85))
             }
         }
         .safeAreaInset(edge: .bottom) {

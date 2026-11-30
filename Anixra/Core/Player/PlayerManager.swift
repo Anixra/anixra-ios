@@ -145,15 +145,15 @@ struct NativePlayerView: View {
                                 manager.savePosition()
                                 dismiss()
                             }
-                            .buttonStyle(.bordered)
-                            .tint(.white)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.white)
 
                             Spacer()
 
                             if manager.openingAvailable {
                                 Button("Пропустить опенинг") { manager.skipOpening() }
-                                    .buttonStyle(.bordered)
-                                    .tint(.white)
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(.white)
                             }
 
                             Menu("Качество", systemImage: "slider.horizontal.3") {
@@ -169,8 +169,8 @@ struct NativePlayerView: View {
                                     }
                                 }
                             }
-                            .buttonStyle(.bordered)
-                            .tint(.white)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.white)
                         }
                         .padding(.horizontal)
                         .padding(.vertical, 8)

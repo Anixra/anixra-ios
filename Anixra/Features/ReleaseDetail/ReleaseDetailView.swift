@@ -135,10 +135,6 @@ struct ReleaseDetailView: View {
             }
             .padding(.bottom, 30)
         }
-        // The Liquid Glass tab bar is transparent, so ScrollView's own safe area
-        // does not reserve space for it: pad explicitly to keep the last button
-        // from hiding under the bar.
-        .safeAreaPadding(.bottom, 64)
         .refreshable { await model?.load() }
     }
 
