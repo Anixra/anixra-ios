@@ -234,41 +234,40 @@ jobs:
         run: |
           UDID="${{ steps.sim.outputs.udid }}"
           mkdir -p screenshots
-          # Launch once per appearance; switch tabs through the anixra:// URL scheme.
-          # Relaunching for each tab dropped the new process into the background on
-          # iOS 26 (SpringBoard still animating the previous dismiss), which made the
-          # screenshot show a black screen instead of the tab.
+          # Launch a fresh process for every tab. `simctl openurl anixra://tab/...`
+          # worked on older simulators, but iOS 26 shows a system "Open in Anixra?"
+          # confirmation sheet instead of delivering the URL, so every screenshot
+          # ended up on Home. The app reads ANIXRA_INITIAL_TAB in RootTabView.task;
+          # simctl passes it through with the SIMCTL_CHILD_ prefix.
           #
           # Each brace is on its OWN line: `} snap() {` on one line is a bash
           # syntax error and fails the whole job before a single screenshot.
-          boot() {
-            local appearance="$1"
+          launch_tab() {
+            local appearance="$1" tab="$2"
             xcrun simctl ui "$UDID" appearance "$appearance"
             xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
             sleep 2
-            xcrun simctl launch "$UDID" app.anixra.ios
-            sleep 6
+            SIMCTL_CHILD_ANIXRA_INITIAL_TAB="$tab" xcrun simctl launch "$UDID" app.anixra.ios
+            # SpringBoard can keep the newly launched app in the background while
+            # it finishes dismissing the previous one; give it time to settle.
+            sleep 10
           }
           snap() {
             local name="$1" wait="$2"
             sleep "$wait"
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
-          open_tab() {
-            xcrun simctl openurl "$UDID" "anixra://tab/$1"
-            sleep 2
-          }
 
-          boot dark
+          launch_tab dark home
           snap 01-home-dark 6
-          open_tab search
+          launch_tab dark search
           snap 03-search-dark 6
-          open_tab bookmarks
+          launch_tab dark bookmarks
           snap 04-bookmarks-dark 6
-          open_tab settings
+          launch_tab dark settings
           snap 05-settings-dark 6
 
-          boot light
+          launch_tab light home
           snap 02-home-light 6
 
           xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
