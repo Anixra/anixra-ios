@@ -465,6 +465,21 @@ struct PlayerViewModelTests {
         #expect(!model.isPlaying)
     }
 
+    @Test("A network failure marks the loading step instead of leaving it spinning")
+    func failedInitialList() async {
+        let engine = StubEngine()
+        let model = makeModel(
+            resolver: PlayerStubResolver(failure: StubFailure()),
+            engine: engine,
+            library: makeLibrary(),
+            preferences: makePreferences()
+        )
+        await model.start(preferredEpisode: nil)
+        #expect(model.phase.failureMessage == "Тестовая ошибка сети")
+        #expect(model.dubbersState.failureMessage != nil)
+        #expect(model.sourcesState == .idle)
+    }
+
     @Test("A failed switch restores the working stream and keeps the old choice")
     func failedSwitchKeepsPrevious() async throws {
         let d10 = try makeDubber(10)
