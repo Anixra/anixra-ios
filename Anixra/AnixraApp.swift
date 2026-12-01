@@ -54,7 +54,7 @@ struct RootTabView: View {
     }
 
     var body: some View {
-        @Bindable var environment = environment
+        @Bindable var router = environment.router
         // The system TabView owns the floating Liquid Glass bar on iOS 26:
         // its shape, refraction, selection capsule, animations and the bottom
         // safe area are all native. Never wrap it in a custom container or
@@ -65,7 +65,7 @@ struct RootTabView: View {
         // bar opens it, and Settings lives inside the profile page. Search is
         // a tab with `role: .search`, which iOS 26 turns into the dock item
         // that expands into a search field instead of a button in every bar.
-        TabView(selection: $environment.router.tab) {
+        TabView(selection: $router.tab) {
             Tab("Главная", systemImage: "house.fill", value: AppTab.home) {
                 AppNavigation(
                     initialRelease: initialReleaseID,
