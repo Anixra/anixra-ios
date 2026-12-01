@@ -305,12 +305,18 @@ final class PlayerViewModel {
     }
 
     func select(episode: Episode) {
+        select(episode: episode, autoplay: false)
+    }
+
+    /// `autoplay` starts the new episode even though the finished or paused
+    /// player reports `isPlaying == false`.
+    private func select(episode: Episode, autoplay: Bool) {
         activePanel = nil
         guard episode.id != selectedEpisode?.id else { return }
         guard let dubber = selectedDubber, let source = selectedSource else { return }
         saveProgressNow()
         let id = beginOperation()
-        let shouldPlay = snapshot.isPlaying
+        let shouldPlay = autoplay || snapshot.isPlaying
         loadingTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -402,7 +408,7 @@ final class PlayerViewModel {
 
     func playNext() {
         guard let next = nextEpisode else { return }
-        select(episode: next)
+        select(episode: next, autoplay: true)
     }
 
     func replay() {
@@ -447,6 +453,9 @@ final class PlayerViewModel {
 
     private func apply(_ config: PlaybackConfiguration, resumeAt: Double?, shouldPlay: Bool) async throws {
         let previous = currentConfiguration
+        // The position belongs to the old item; after a failed prepare the
+        // snapshot may already point at the broken one.
+        let previousTime = snapshot.currentTime
         let resume = resumeAt ?? library.position(releaseId: release.id, episode: config.episode.position)
         phase = .preparing
         do {
@@ -454,18 +463,32 @@ final class PlayerViewModel {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            // Keep the working configuration alive: put the previous stream back.
+            // A superseded or closing session must not resurrect playback.
+            if Task.isCancelled { throw CancellationError() }
             let failure = error
-            if let previous, previous.stream.id != config.stream.id {
+            let changedItem = previous.map {
+                $0.episode.id != config.episode.id || $0.stream.id != config.stream.id
+            } ?? false
+            if let previous, changedItem {
+                let restoreAt = previousTime.isFinite && previousTime > 1
+                    ? previousTime
+                    : library.position(releaseId: release.id, episode: previous.episode.position)
                 do {
-                    try await prepare(previous, resumeAt: resume)
+                    try await prepare(previous, resumeAt: restoreAt)
+                    if Task.isCancelled { throw CancellationError() }
                     if shouldPlay { manager.play() }
                     phase = .ready
+                } catch is CancellationError {
+                    throw CancellationError()
                 } catch {
                     // Both the new and the old stream are unusable: say so
                     // instead of claiming the old one still plays.
                     phase = .failed(descriptiveMessage(for: failure))
                 }
+            } else {
+                // There is no working item to return to: the player now holds
+                // the broken one, so "ready" would be a lie.
+                phase = .failed(descriptiveMessage(for: failure))
             }
             throw failure
         }
@@ -631,7 +654,7 @@ final class PlayerViewModel {
     // MARK: - Scrubbing
 
     func beginScrubbing() {
-        guard !isScrubbing else { return }
+        guard !isScrubbing, snapshot.duration.isFinite, snapshot.duration > 0 else { return }
         isScrubbing = true
         scrubTime = snapshot.currentTime
         controlsVisible = true
@@ -770,7 +793,17 @@ final class PlayerViewModel {
 
     private func installEngineCallbacks() {
         manager.onSnapshot = { [weak self] snapshot in
-            self?.snapshot = snapshot
+            guard let self else { return }
+            let wasPlaying = self.snapshot.isPlaying
+            let wasBuffering = self.snapshot.isBuffering
+            self.snapshot = snapshot
+            // Playback actually starting (or recovering from a stall) is when
+            // the hide timer becomes valid; commit schedules it while AVPlayer
+            // still reports paused.
+            if snapshot.isPlaying,
+               !wasPlaying || (wasBuffering && !snapshot.isBuffering) {
+                self.scheduleControlsHide()
+            }
         }
         manager.onProgress = { [weak self] seconds, duration in
             guard let self, let episode = self.selectedEpisode else { return }
@@ -791,7 +824,7 @@ final class PlayerViewModel {
         hideControlsTask?.cancel()
         controlsVisible = true
         if preferences.autoPlayNext, let next = nextEpisode {
-            select(episode: next)
+            select(episode: next, autoplay: true)
         }
     }
 

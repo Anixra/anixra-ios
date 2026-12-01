@@ -30,6 +30,7 @@ final class PlayerManager: PlaybackEngine {
     @ObservationIgnored private var storedRate: Double = 1
     @ObservationIgnored private var resumeAfterSeek = false
     @ObservationIgnored private var wasPlayingBeforeInterruption = false
+    @ObservationIgnored private var isShutDown = false
 
     init() {
         player.allowsExternalPlayback = true
@@ -45,6 +46,8 @@ final class PlayerManager: PlaybackEngine {
     // MARK: - Preparation
 
     func prepare(_ source: PlaybackSource, resumeAt: Double) async throws {
+        // A dismissed session must never be revived by a late switch.
+        guard !isShutDown else { throw PlaybackEngineError.cancelled }
         // A previous wait must not survive the new item.
         finishReadiness(.failure(PlaybackEngineError.cancelled))
         readinessGeneration &+= 1
@@ -54,6 +57,12 @@ final class PlayerManager: PlaybackEngine {
 
         isActive = true
         lastProgressTick = 0
+        // The old item's time and buffer belong to the old item; showing them
+        // until the first tick would misplace the new episode's timeline.
+        snapshot.currentTime = 0
+        snapshot.duration = 0
+        snapshot.bufferedTime = 0
+        snapshot.isBuffering = true
         publishSnapshot()
 
         let item = makeItem(source)
@@ -177,12 +186,15 @@ final class PlayerManager: PlaybackEngine {
         let duration = snapshot.duration
         let target = duration > 0 ? min(seconds, duration) : seconds
         resumeAfterSeek = player.timeControlStatus == .playing
+        let generation = readinessGeneration
         snapshot.currentTime = target
         publishSnapshot()
         let time = CMTime(seconds: target, preferredTimescale: 600)
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                // A seek that finishes after the item was replaced must not
+                // start the new item while it is still preparing.
+                guard let self, generation == self.readinessGeneration else { return }
                 if self.resumeAfterSeek {
                     self.resumeAfterSeek = false
                     self.play()
@@ -200,6 +212,7 @@ final class PlayerManager: PlaybackEngine {
     }
 
     func shutdown() {
+        isShutDown = true
         finishReadiness(.failure(PlaybackEngineError.cancelled))
         readinessGeneration &+= 1
         player.pause()

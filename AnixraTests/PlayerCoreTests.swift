@@ -619,6 +619,83 @@ struct PlayerViewModelTests {
 
         #expect(model.selectedEpisode?.position == 2)
         #expect(model.phase == .ready)
+        // Autoplay means the next episode actually starts, not just loads.
+        #expect(model.isPlaying)
+    }
+
+    @Test("Manual next starts the episode even after the player reported the end")
+    func manualNextPlays() async throws {
+        let d10 = try makeDubber(10)
+        let s10 = try makeSource(100, typeId: 10)
+        let ep1 = try makeEpisode(1, sourceId: 100)
+        let ep2 = try makeEpisode(2, sourceId: 100)
+
+        let preferences = makePreferences()
+        preferences.setAutoPlayNext(false)
+        let resolver = PlayerStubResolver(
+            dubberList: [d10],
+            sourcesByDubber: [10: [s10]],
+            episodeList: [ep1, ep2],
+            streamsBySource: [
+                100: PlaybackStreamSet(direct: [makeStream("720p", "https://cdn.test/100.m3u8")], webURL: nil, providerName: nil),
+            ]
+        )
+        let engine = StubEngine()
+        let model = makeModel(
+            resolver: resolver,
+            engine: engine,
+            library: makeLibrary(),
+            preferences: preferences
+        )
+
+        await model.start(preferredEpisode: nil)
+        engine.finish()
+        #expect(model.phase == .ended)
+        #expect(!model.isPlaying)
+
+        model.playNext()
+        await waitUntil { model.selectedEpisode?.position == 2 }
+
+        #expect(model.selectedEpisode?.position == 2)
+        #expect(model.phase == .ready)
+        #expect(model.isPlaying)
+    }
+
+    @Test("A failed switch with no working fallback reports a failure")
+    func failedSwitchWithoutFallback() async throws {
+        let d10 = try makeDubber(10)
+        let d11 = try makeDubber(11)
+        let s10 = try makeSource(100, typeId: 10)
+        let s11 = try makeSource(110, typeId: 11)
+        let ep1 = try makeEpisode(1)
+
+        let resolver = PlayerStubResolver(
+            dubberList: [d10, d11],
+            sourcesByDubber: [10: [s10], 11: [s11]],
+            episodeList: [ep1],
+            streamsBySource: [
+                100: PlaybackStreamSet(direct: [makeStream("720p", "https://cdn.test/100-720.m3u8")], webURL: nil, providerName: nil),
+                110: PlaybackStreamSet(direct: [makeStream("720p", "https://cdn.test/110-720.m3u8")], webURL: nil, providerName: nil),
+            ]
+        )
+        let engine = StubEngine()
+        let model = makeModel(
+            resolver: resolver,
+            engine: engine,
+            library: makeLibrary(),
+            preferences: makePreferences()
+        )
+
+        await model.start(preferredEpisode: nil)
+        #expect(model.phase == .ready)
+        engine.failingURLs = ["https://cdn.test/100-720.m3u8", "https://cdn.test/110-720.m3u8"]
+
+        model.select(dubber: d11)
+        await waitUntil { !model.isSwitching && model.notice != nil }
+
+        #expect(model.notice != nil)
+        #expect(model.phase.failureMessage != nil)
+        #expect(model.selectedDubber?.id == 10)
     }
 
     @Test("Shutdown stores the last position")
