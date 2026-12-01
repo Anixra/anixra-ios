@@ -117,13 +117,13 @@ final class PictureInPictureManager: NSObject, AVPictureInPictureControllerDeleg
         _ pictureInPictureController: AVPictureInPictureController,
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
     ) {
-        MainActor.assumeIsolated {
-            guard let onRestoreInterface else {
-                completionHandler(false)
-                return
-            }
+        // The handler is not Sendable, so it is invoked here, outside the
+        // isolated closure; only the state mutation runs on the main actor.
+        let restored = MainActor.assumeIsolated { () -> Bool in
+            guard let onRestoreInterface else { return false }
             onRestoreInterface()
-            completionHandler(true)
+            return true
         }
+        completionHandler(restored)
     }
 }
