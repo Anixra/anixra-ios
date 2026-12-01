@@ -201,7 +201,23 @@ final class PlayerViewModel {
         } catch is CancellationError {
             return
         } catch {
+            // The panel for the step that failed must not keep saying "loading".
+            markCurrentListFailed(error)
             present(error)
+        }
+    }
+
+    private func markCurrentListFailed(_ error: Error) {
+        let message = descriptiveMessage(for: error)
+        switch phase {
+        case .loadingDubbers:
+            dubbersState = .failed(message)
+        case .loadingSources:
+            sourcesState = .failed(message)
+        case .loadingEpisodes:
+            episodesState = .failed(message)
+        case .idle, .resolvingStream, .preparing, .ready, .failed, .ended:
+            break
         }
     }
 
