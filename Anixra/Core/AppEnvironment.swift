@@ -71,14 +71,25 @@ final class AppEnvironment {
     /// One search state for the whole app: the search tab, and the filter
     /// sheets opened from the feeds, all read and write the same query/filter.
     let search: SearchViewModel
+    /// The active playback session, its Picture in Picture controller and the
+    /// preferences that survive a restart.
+    let playback: PlaybackCoordinator
     let router = AppRouter()
 
     init() {
         let api = AnixartAPIClient()
+        let library = LocalLibraryStore()
+        let session = SessionStore(api: api)
         self.api = api
-        self.library = LocalLibraryStore()
-        self.session = SessionStore(api: api)
+        self.library = library
+        self.session = session
         self.search = SearchViewModel(api: api)
+        self.playback = PlaybackCoordinator(
+            api: api,
+            library: library,
+            session: session,
+            preferences: PlaybackPreferences()
+        )
         Task { try? await api.refreshMirrors() }
     }
 

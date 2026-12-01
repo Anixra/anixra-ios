@@ -1,0 +1,128 @@
+import Foundation
+import Observation
+import SwiftUI
+
+struct PlaybackRequest: Identifiable {
+    let id = UUID()
+    let release: AnimeRelease
+    let preferredEpisode: Int?
+}
+
+/// Owns the active playback session outside the presented view, so Picture in
+/// Picture can keep playing while the full-screen player is dismissed and can
+/// restore the interface when the system asks for it.
+@Observable
+@MainActor
+final class PlaybackCoordinator {
+    var presentedRequest: PlaybackRequest?
+    private(set) var viewModel: PlayerViewModel?
+
+    let pictureInPicture = PictureInPictureManager()
+    let preferences: PlaybackPreferences
+
+    private let api: AnixartAPIClient
+    private let library: LocalLibraryStore
+    private let session: SessionStore
+
+    @ObservationIgnored private var startTask: Task<Void, Never>?
+    @ObservationIgnored private var currentRequest: PlaybackRequest?
+
+    init(
+        api: AnixartAPIClient,
+        library: LocalLibraryStore,
+        session: SessionStore,
+        preferences: PlaybackPreferences
+    ) {
+        self.api = api
+        self.library = library
+        self.session = session
+        self.preferences = preferences
+        pictureInPicture.onRestoreInterface = { [weak self] in self?.restoreInterface() }
+        pictureInPicture.onStopped = { [weak self] in self?.pictureInPictureStopped() }
+    }
+
+    /// Opens the player immediately; preparation happens inside it.
+    func present(release: AnimeRelease, preferredEpisode: Int? = nil) {
+        presentedRequest = PlaybackRequest(release: release, preferredEpisode: preferredEpisode)
+    }
+
+    func open(_ request: PlaybackRequest) {
+        currentRequest = request
+        if let viewModel, viewModel.release.id == request.release.id, viewModel.isSessionActive {
+            return
+        }
+
+        teardown()
+        let environment = ProcessInfo.processInfo.environment
+        let panel = environment["ANIXRA_PLAYER_PANEL"].flatMap(PlayerPanel.init(rawValue:))
+        let hidesControls = environment["ANIXRA_PLAYER_HIDE_CONTROLS"] == "1"
+        let keepsControls = environment["ANIXRA_PLAYER_KEEP_CONTROLS"] == "1"
+
+        let model = PlayerViewModel(
+            release: request.release,
+            resolver: PlaybackResolver(api: api),
+            library: library,
+            preferences: preferences,
+            initialPanel: panel,
+            hidesControlsInitially: hidesControls,
+            keepsControlsVisible: keepsControls
+        )
+        model.onRequestClose = { [weak self] in self?.closePlayer() }
+        model.onEpisodeStarted = { [weak self] release, episode in
+            self?.markRemoteHistory(release: release, episode: episode)
+        }
+        pictureInPicture.setCanStartAutomatically(preferences.autoPictureInPicture)
+        viewModel = model
+        startTask = Task { @MainActor in
+            await model.start(preferredEpisode: request.preferredEpisode)
+        }
+    }
+
+    func closePlayer() {
+        presentedRequest = nil
+    }
+
+    func playerViewDidDisappear() {
+        OrientationController.shared.exitPlayer()
+        if pictureInPicture.isActive { return }
+        teardown()
+    }
+
+    func handleScenePhase(_ phase: ScenePhase) {
+        guard phase == .background else { return }
+        guard preferences.autoPictureInPicture,
+              viewModel?.snapshot.isPlaying == true else { return }
+        pictureInPicture.start()
+    }
+
+    func teardown() {
+        startTask?.cancel()
+        startTask = nil
+        viewModel?.shutdown()
+        viewModel = nil
+        pictureInPicture.reset()
+    }
+
+    private func markRemoteHistory(release: AnimeRelease, episode: Episode) {
+        guard session.isSignedIn else { return }
+        let api = self.api
+        Task {
+            try? await api.addHistory(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
+            try? await api.watchEpisode(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
+        }
+    }
+
+    private func restoreInterface() {
+        guard let currentRequest else { return }
+        if presentedRequest == nil {
+            presentedRequest = currentRequest
+        }
+    }
+
+    private func pictureInPictureStopped() {
+        // PiP ended while the full-screen player was gone: stop the session.
+        if presentedRequest == nil {
+            teardown()
+        }
+    }
+}

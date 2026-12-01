@@ -1,0 +1,120 @@
+import Foundation
+
+/// Stages of the preparation pipeline. Buffering, pause and the user's play
+/// intent are tracked separately in `PlaybackSnapshot`, so "preparing" never
+/// doubles as "buffering".
+enum PlayerPhase: Equatable, Sendable {
+    case idle
+    case loadingDubbers
+    case loadingSources
+    case loadingEpisodes
+    case resolvingStream
+    case preparing
+    case ready
+    case failed(String)
+    case ended
+
+    var isLoading: Bool {
+        switch self {
+        case .idle, .loadingDubbers, .loadingSources, .loadingEpisodes, .resolvingStream, .preparing:
+            true
+        case .ready, .failed, .ended:
+            false
+        }
+    }
+
+    var loadingTitle: String? {
+        switch self {
+        case .idle: "Открываем плеер…"
+        case .loadingDubbers: "Загрузка озвучек…"
+        case .loadingSources: "Получение источников…"
+        case .loadingEpisodes: "Загрузка серий…"
+        case .resolvingStream: "Получаем ссылку на видео…"
+        case .preparing: "Подготовка видео…"
+        case .ready, .failed, .ended: nil
+        }
+    }
+
+    var failureMessage: String? {
+        if case .failed(let message) = self { return message }
+        return nil
+    }
+}
+
+/// Per-list state for the panels. A list can fail on its own without taking
+/// down the phase of the video that is already playing.
+enum LoadState: Equatable, Sendable {
+    case idle
+    case loading
+    case loaded
+    case empty
+    case failed(String)
+
+    var isLoading: Bool { self == .loading }
+
+    var failureMessage: String? {
+        if case .failed(let message) = self { return message }
+        return nil
+    }
+}
+
+enum PlayerPanel: String, Identifiable, CaseIterable, Sendable {
+    case episodes
+    case dubbers
+    case sources
+    case quality
+    case settings
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .episodes: "Серии"
+        case .dubbers: "Озвучка"
+        case .sources: "Источник"
+        case .quality: "Качество"
+        case .settings: "Настройки"
+        }
+    }
+}
+
+/// Values the timeline and the controls read. One value per tick keeps the
+/// SwiftUI update in step with what AVPlayer actually reports.
+struct PlaybackSnapshot: Equatable, Sendable {
+    var currentTime: Double = 0
+    var duration: Double = 0
+    var bufferedTime: Double = 0
+    var isPlaying: Bool = false
+    var isBuffering: Bool = false
+}
+
+enum PlayerTimelineMath {
+    static func fraction(current: Double, duration: Double) -> Double {
+        guard current.isFinite, duration.isFinite, duration > 0 else { return 0 }
+        return min(max(current / duration, 0), 1)
+    }
+
+    static func bufferedFraction(buffered: Double, duration: Double) -> Double {
+        guard buffered.isFinite, duration.isFinite, duration > 0 else { return 0 }
+        return min(max(buffered / duration, 0), 1)
+    }
+
+    static func seconds(at fraction: Double, duration: Double) -> Double {
+        guard duration.isFinite, duration > 0, fraction.isFinite else { return 0 }
+        return min(max(fraction, 0), 1) * duration
+    }
+}
+
+enum PlayerTimeFormatter {
+    static func string(from seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded(.down))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let remaining = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, remaining)
+        }
+        return String(format: "%d:%02d", minutes, remaining)
+    }
+}

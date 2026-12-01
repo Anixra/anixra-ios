@@ -32,13 +32,10 @@ struct ReleaseDetailView: View {
     let releaseID: Int
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ReleaseDetailViewModel?
-    @State private var selection: PlaybackSelectionViewModel?
     @State private var didAutoOpenPlayback = false
-    @State private var playerItem: PlaybackItem?
     @State private var descriptionExpanded = false
     @State private var titleExpanded = false
     @State private var bookmarkError: String?
-    @State private var pendingPlayback: PlaybackItem?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -68,27 +65,6 @@ struct ReleaseDetailView: View {
         // Keep the system back button, its Liquid Glass treatment and the
         // interactive edge-swipe pop gesture: no custom chevron, no extra circle.
         .navigationBarTitleDisplayMode(.inline)
-        // `sheet(item:)` presents exactly the model that is passed in. The old
-        // `isPresented` + optional model pair could render a nil body and leave
-        // a spinner on screen if the two state updates were split.
-        .sheet(item: $selection, onDismiss: {
-            if let pending = pendingPlayback {
-                pendingPlayback = nil
-                playerItem = pending
-            }
-        }) { playback in
-            PlaybackSelectionView(
-                model: playback,
-                onPlay: { item in
-                    pendingPlayback = item
-                    self.selection = nil
-                    Task { await environment.recordHistory(release: item.release, episode: item.episode) }
-                }
-            )
-        }
-        .fullScreenCover(item: $playerItem) { item in
-            NativePlayerView(item: item)
-        }
         .alert("Закладки", isPresented: Binding(
             get: { bookmarkError != nil },
             set: { if !$0 { bookmarkError = nil } }
@@ -99,19 +75,15 @@ struct ReleaseDetailView: View {
         }
     }
 
-    /// The model is created first and the sheet is driven by `item:`, so the
-    /// sheet can never be presented with a nil model.
-    private func openPlayback(_ release: AnimeRelease) {
+    /// The player opens immediately; dubber, source, episode and quality are
+    /// chosen inside it. No intermediate step-by-step sheet.
+    private func openPlayback(_ release: AnimeRelease, preferredEpisode: Int? = nil) {
         guard !release.isPlayDisabled else { return }
-        selection = PlaybackSelectionViewModel(
-            release: release,
-            api: environment.api,
-            library: environment.library
-        )
+        environment.playback.present(release: release, preferredEpisode: preferredEpisode)
     }
 
-    /// CI aid: `ANIXRA_OPEN_PLAYBACK=1` opens the selection sheet after the
-    /// release has loaded, so the screenshot job can capture a real stage.
+    /// CI aid: `ANIXRA_OPEN_PLAYBACK=1` opens the player after the release has
+    /// loaded, so the screenshot job can capture real player states.
     /// No effect in normal use.
     private func autoOpenPlaybackIfRequested() async {
         guard ProcessInfo.processInfo.environment["ANIXRA_OPEN_PLAYBACK"] == "1",
@@ -316,7 +288,7 @@ struct ReleaseDetailView: View {
                 ? min(1, max(0, record.position / record.duration))
                 : 0
             Button {
-                openPlayback(release)
+                openPlayback(release, preferredEpisode: record.episode.position)
             } label: {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {

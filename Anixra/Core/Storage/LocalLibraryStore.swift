@@ -85,6 +85,17 @@ final class LocalLibraryStore {
         positions["\(releaseId)/\(sourceId)/\(episode)"] ?? 0
     }
 
+    /// Progress follows the episode, not the source: switching dubber or source
+    /// must not lose the position already reached in this episode.
+    func position(releaseId: Int, episode: Int) -> Double {
+        if let exact = history.first(where: {
+            $0.release.id == releaseId && $0.episode.position == episode
+        }) {
+            return exact.position
+        }
+        return 0
+    }
+
     func saveProgress(release: AnimeRelease, episode: Episode, seconds: Double, duration: Double) {
         let key = "\(release.id)/\(episode.sourceId)/\(episode.position)"
         positions[key] = max(0, seconds)

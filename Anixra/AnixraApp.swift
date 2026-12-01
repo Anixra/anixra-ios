@@ -1,4 +1,33 @@
 import SwiftUI
+import UIKit
+
+@main
+struct AnixraApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var environment = AppEnvironment()
+
+    var body: some Scene {
+        WindowGroup {
+            RootTabView()
+                .environment(environment)
+                .environment(environment.library)
+                .environment(environment.session)
+                .tint(.indigo)
+        }
+    }
+}
+
+/// The app is portrait everywhere except the player, which needs landscape.
+/// This is the supported UIKit hook for that policy — no private APIs.
+@MainActor
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        OrientationController.shared.supportedOrientations
+    }
+}
 
 /// Every push in the app goes through one typed route, so a release, a profile
 /// and Settings can share a stack. Value links (`NavigationLink(value:)`) carry
@@ -28,21 +57,6 @@ extension View {
     }
 }
 
-@main
-struct AnixraApp: App {
-    @State private var environment = AppEnvironment()
-
-    var body: some Scene {
-        WindowGroup {
-            RootTabView()
-                .environment(environment)
-                .environment(environment.library)
-                .environment(environment.session)
-                .tint(.indigo)
-        }
-    }
-}
-
 struct RootTabView: View {
     @Environment(AppEnvironment.self) private var environment
 
@@ -55,6 +69,7 @@ struct RootTabView: View {
 
     var body: some View {
         @Bindable var router = environment.router
+        @Bindable var playback = environment.playback
         // The system TabView owns the floating Liquid Glass bar on iOS 26:
         // its shape, refraction, selection capsule, animations and the bottom
         // safe area are all native. Never wrap it in a custom container or
@@ -84,6 +99,11 @@ struct RootTabView: View {
             Tab("Поиск", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
                 SearchTabView()
             }
+        }
+        // The player lives at the root, not inside a detail screen: it survives
+        // a dismissed detail stack and Picture in Picture can restore it.
+        .fullScreenCover(item: $playback.presentedRequest) { request in
+            AnixraPlayerView(request: request)
         }
         .onOpenURL { url in
             guard url.scheme == "anixra", url.host == "tab",

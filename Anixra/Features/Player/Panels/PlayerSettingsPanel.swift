@@ -1,0 +1,115 @@
+import SwiftUI
+
+struct PlayerSettingsPanel: View {
+    let model: PlayerViewModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                section("Скорость") {
+                    LazyVStack(spacing: 2) {
+                        ForEach(PlaybackPreferences.rates, id: \.self) { rate in
+                            PlayerPanelRow(
+                                title: rateLabel(rate),
+                                isSelected: abs(model.preferences.rate - rate) < 0.001
+                            ) {
+                                model.setRate(rate)
+                            }
+                        }
+                    }
+                }
+
+                section("Поведение") {
+                    VStack(spacing: 0) {
+                        toggleRow(
+                            "Следующая серия автоматически",
+                            isOn: model.preferences.autoPlayNext
+                        ) {
+                            model.toggleAutoPlayNext()
+                        }
+                        toggleRow(
+                            "Картинка в картинке",
+                            isOn: model.preferences.autoPictureInPicture
+                        ) {
+                            model.toggleAutoPictureInPicture()
+                        }
+                        toggleRow(
+                            "Заполнить экран",
+                            isOn: model.preferences.fillsScreen
+                        ) {
+                            model.toggleFillsScreen()
+                        }
+                    }
+                }
+
+                section("Сейчас") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        infoRow("Озвучка", model.selectedDubber?.name)
+                        infoRow("Источник", model.selectedSource?.name)
+                        infoRow("Серия", model.selectedEpisode.map { "\($0.position)" })
+                        infoRow("Качество", model.selectedStream?.quality)
+                    }
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    private func section<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.55))
+                .textCase(.uppercase)
+            content()
+        }
+    }
+
+    private func toggleRow(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.system(size: 15))
+                    .foregroundStyle(.white)
+                Spacer()
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 18))
+                    .foregroundStyle(isOn ? Color.indigo : .white.opacity(0.35))
+            }
+            .padding(.horizontal, 4)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isOn ? "Включено" : "Выключено")
+    }
+
+    private func infoRow(_ title: String, _ value: String?) -> some View {
+        HStack(alignment: .top) {
+            Text(title)
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.6))
+                .frame(width: 84, alignment: .leading)
+            Text(value ?? "—")
+                .font(.system(size: 13))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func rateLabel(_ rate: Double) -> String {
+        switch rate {
+        case 0.5: "0.5×"
+        case 0.75: "0.75×"
+        case 1: "1×"
+        case 1.25: "1.25×"
+        case 1.5: "1.5×"
+        case 2: "2×"
+        default: "\(rate)×"
+        }
+    }
+}

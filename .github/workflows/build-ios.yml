@@ -348,15 +348,30 @@ jobs:
           launch_home_section completed
           snap 12-home-completed 3
 
-          # The playback sheet opens itself and loads the real dubber list for
-          # 20817, so the screenshot shows the first stage instead of a spinner.
-          xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
-          sleep 2
-          SIMCTL_CHILD_ANIXRA_INITIAL_RELEASE=20817 \
-          SIMCTL_CHILD_ANIXRA_OPEN_PLAYBACK=1 \
-            xcrun simctl launch "$UDID" app.anixra.ios
-          sleep 20
-          snap 13-playback-dubbers 2
+          # The player opens itself for 20817 and resolves a real stream, so the
+          # screenshots show the real controls and the real API lists — never a
+          # fake video or invented dubbers. Each launch is a fresh process.
+          launch_player() {
+            local name="$1" panel="$2" hide="$3" landscape="$4" keep="$5" settle="$6"
+            xcrun simctl ui "$UDID" appearance dark
+            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
+            sleep 2
+            SIMCTL_CHILD_ANIXRA_INITIAL_RELEASE=20817 \
+            SIMCTL_CHILD_ANIXRA_OPEN_PLAYBACK=1 \
+            SIMCTL_CHILD_ANIXRA_PLAYER_PANEL="$panel" \
+            SIMCTL_CHILD_ANIXRA_PLAYER_HIDE_CONTROLS="$hide" \
+            SIMCTL_CHILD_ANIXRA_PLAYER_KEEP_CONTROLS="$keep" \
+            SIMCTL_CHILD_ANIXRA_PLAYER_FORCE_LANDSCAPE="$landscape" \
+              xcrun simctl launch "$UDID" app.anixra.ios
+            sleep "$settle"
+            snap "$name" 2
+          }
+          launch_player 13-player-controls "" 0 0 1 18
+          launch_player 19-player-dubbers dubbers 0 0 1 22
+          launch_player 20-player-episodes episodes 0 0 1 22
+          launch_player 21-player-settings settings 0 0 1 22
+          launch_player 22-player-clean "" 1 0 0 20
+          launch_player 23-player-landscape "" 0 1 1 20
 
           xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
           # Capture the log while this device is still booted: the next step may

@@ -1,0 +1,811 @@
+import AVFoundation
+import Foundation
+import Observation
+
+struct WebFallback: Equatable, Sendable {
+    var url: URL?
+    var provider: String
+}
+
+private struct PlaybackConfiguration {
+    var dubber: Dubber
+    var source: VideoSource
+    var episodes: [Episode]
+    var episode: Episode
+    var streams: [VideoStream]
+    var stream: VideoStream
+}
+
+/// Coordinates the player: auto-selection, transactional switching, panels,
+/// controls visibility, history. It never touches SwiftUI and never performs a
+/// network request from a view.
+@Observable
+@MainActor
+final class PlayerViewModel {
+    let release: AnimeRelease
+    let preferences: PlaybackPreferences
+    let manager: any PlaybackEngine
+
+    private(set) var phase: PlayerPhase = .idle
+    private(set) var dubbers: [Dubber] = []
+    private(set) var sources: [VideoSource] = []
+    private(set) var episodes: [Episode] = []
+    private(set) var dubbersState: LoadState = .idle
+    private(set) var sourcesState: LoadState = .idle
+    private(set) var episodesState: LoadState = .idle
+    private(set) var selectedDubber: Dubber?
+    private(set) var selectedSource: VideoSource?
+    private(set) var selectedEpisode: Episode?
+    private(set) var selectedStream: VideoStream?
+    private(set) var streams: [VideoStream] = []
+    private(set) var webFallback: WebFallback?
+    private(set) var snapshot = PlaybackSnapshot()
+    private(set) var isSwitching = false
+    private(set) var notice: String?
+
+    var activePanel: PlayerPanel?
+    private(set) var controlsVisible = true
+    private(set) var controlsLocked = false
+    private(set) var isScrubbing = false
+    private(set) var scrubTime: Double = 0
+
+    var onRequestClose: (() -> Void)?
+    var onEpisodeStarted: ((AnimeRelease, Episode) -> Void)?
+
+    private let resolver: any PlaybackResolving
+    private let library: LocalLibraryStore
+    private let hidesControlsInitially: Bool
+    private let keepsControlsVisible: Bool
+
+    @ObservationIgnored private var loadingTask: Task<Void, Never>?
+    @ObservationIgnored private var hideControlsTask: Task<Void, Never>?
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private var operationID = UUID()
+    @ObservationIgnored private var pendingPanel: PlayerPanel?
+    @ObservationIgnored private var pendingEpisode: Int?
+    @ObservationIgnored private var didStart = false
+    @ObservationIgnored private var isShutDown = false
+
+    init(
+        release: AnimeRelease,
+        resolver: any PlaybackResolving,
+        library: LocalLibraryStore,
+        preferences: PlaybackPreferences,
+        engine: (any PlaybackEngine)? = nil,
+        initialPanel: PlayerPanel? = nil,
+        hidesControlsInitially: Bool = false,
+        keepsControlsVisible: Bool = false
+    ) {
+        self.release = release
+        self.resolver = resolver
+        self.library = library
+        self.preferences = preferences
+        self.manager = engine ?? PlayerManager()
+        self.pendingPanel = initialPanel
+        self.hidesControlsInitially = hidesControlsInitially
+        self.keepsControlsVisible = keepsControlsVisible
+        installEngineCallbacks()
+    }
+
+    // MARK: - Derived state
+
+    var avPlayer: AVPlayer? { manager.avPlayer }
+    var currentTime: Double { snapshot.currentTime }
+    var duration: Double { snapshot.duration }
+    var bufferedTime: Double { snapshot.bufferedTime }
+    var isPlaying: Bool { snapshot.isPlaying }
+    var isBuffering: Bool { snapshot.isBuffering }
+    var isSessionActive: Bool { !isShutDown }
+    var rate: Double { preferences.rate }
+
+    var videoGravity: AVLayerVideoGravity {
+        preferences.fillsScreen ? .resizeAspectFill : .resizeAspect
+    }
+
+    var episodeSubtitle: String? {
+        guard let episode = selectedEpisode else { return nil }
+        let name = episode.name.isEmpty ? "Серия \(episode.position)" : "Серия \(episode.position) · \(episode.name)"
+        return name
+    }
+
+    var nextEpisode: Episode? {
+        PlaybackSelectionPolicy.nextEpisode(after: selectedEpisode, in: episodes)
+    }
+
+    var hasNextEpisode: Bool { nextEpisode != nil }
+
+    /// The skip button exists only inside the real opening range.
+    var openingSkipTarget: Double? {
+        guard let opening = selectedStream?.opening,
+              let stop = opening.stop, stop.isFinite else { return nil }
+        let start = opening.start ?? 0
+        let now = snapshot.currentTime
+        guard now >= start, now < stop else { return nil }
+        return stop
+    }
+
+    var displayedTime: Double {
+        isScrubbing ? scrubTime : snapshot.currentTime
+    }
+
+    // MARK: - Startup
+
+    func start(preferredEpisode: Int?) async {
+        guard !didStart else { return }
+        didStart = true
+        pendingEpisode = preferredEpisode
+        await loadInitial(preferredEpisode: preferredEpisode)
+        if let panel = pendingPanel {
+            pendingPanel = nil
+            activePanel = panel
+            controlsVisible = true
+            hideControlsTask?.cancel()
+        }
+    }
+
+    private func loadInitial(preferredEpisode: Int?) async {
+        let releaseID = release.id
+        do {
+            phase = .loadingDubbers
+            dubbersState = .loading
+            let dubberList = try await resolver.dubbers(releaseId: releaseID)
+            try Task.checkCancellation()
+            dubbers = dubberList
+            dubbersState = dubberList.isEmpty ? .empty : .loaded
+            guard let dubber = PlaybackSelectionPolicy.dubber(
+                in: dubberList,
+                preferredID: preferences.preferredDubberID
+            ) else {
+                throw PlayerLoadError.noDubbers
+            }
+            selectedDubber = dubber
+
+            phase = .loadingSources
+            sourcesState = .loading
+            let sourceList = try await resolver.sources(releaseId: releaseID, typeId: dubber.id)
+            try Task.checkCancellation()
+            sources = sourceList
+            sourcesState = sourceList.isEmpty ? .empty : .loaded
+            guard let source = PlaybackSelectionPolicy.source(
+                in: sourceList,
+                preferredID: preferences.preferredSourceID
+            ) else {
+                throw PlayerLoadError.noSources
+            }
+            selectedSource = source
+
+            phase = .loadingEpisodes
+            episodesState = .loading
+            let episodeList = try await resolver.episodes(
+                releaseId: releaseID,
+                typeId: dubber.id,
+                sourceId: source.id
+            )
+            try Task.checkCancellation()
+            episodes = episodeList
+            episodesState = episodeList.isEmpty ? .empty : .loaded
+            let target = preferredEpisode ?? lastWatchedPosition()
+            guard let episode = PlaybackSelectionPolicy.episode(in: episodeList, matching: target)
+                    ?? PlaybackSelectionPolicy.first(in: episodeList) else {
+                throw PlayerLoadError.noEpisodes
+            }
+
+            let config = try await resolve(
+                dubber: dubber,
+                source: source,
+                episodes: episodeList,
+                episode: episode
+            )
+            try Task.checkCancellation()
+            try await apply(config, resumeAt: nil, shouldPlay: true)
+        } catch is CancellationError {
+            return
+        } catch {
+            present(error)
+        }
+    }
+
+    // MARK: - Switching (transactional)
+
+    func select(dubber: Dubber) {
+        activePanel = nil
+        guard dubber.id != selectedDubber?.id else { return }
+        let id = beginOperation()
+        let targetPosition = selectedEpisode?.position
+        let shouldPlay = snapshot.isPlaying
+        loadingTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let sourceList = try await self.resolver.sources(releaseId: self.release.id, typeId: dubber.id)
+                try Task.checkCancellation()
+                guard self.operationID == id else { return }
+                guard let source = PlaybackSelectionPolicy.source(
+                    in: sourceList,
+                    preferredID: self.preferences.preferredSourceID
+                ) else {
+                    throw PlayerLoadError.noSources
+                }
+                let episodeList = try await self.resolver.episodes(
+                    releaseId: self.release.id,
+                    typeId: dubber.id,
+                    sourceId: source.id
+                )
+                try Task.checkCancellation()
+                guard self.operationID == id else { return }
+                guard let episode = PlaybackSelectionPolicy.episode(in: episodeList, matching: targetPosition) else {
+                    throw PlayerLoadError.episodeUnavailable(
+                        position: targetPosition ?? 0,
+                        dubber: dubber.name
+                    )
+                }
+                let config = try await self.resolve(
+                    dubber: dubber,
+                    source: source,
+                    episodes: episodeList,
+                    episode: episode
+                )
+                guard self.operationID == id else { return }
+                try await self.apply(
+                    config,
+                    resumeAt: self.resumePosition(for: episode, preserving: true),
+                    shouldPlay: shouldPlay
+                )
+                guard self.operationID == id else { return }
+                self.sources = sourceList
+                self.sourcesState = sourceList.isEmpty ? .empty : .loaded
+                self.endOperation(id)
+            } catch is CancellationError {
+            } catch {
+                self.failOperation(id, error: error)
+            }
+        }
+    }
+
+    func select(source: VideoSource) {
+        activePanel = nil
+        guard let dubber = selectedDubber, source.id != selectedSource?.id else { return }
+        let id = beginOperation()
+        let targetPosition = selectedEpisode?.position
+        let shouldPlay = snapshot.isPlaying
+        loadingTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let episodeList = try await self.resolver.episodes(
+                    releaseId: self.release.id,
+                    typeId: dubber.id,
+                    sourceId: source.id
+                )
+                try Task.checkCancellation()
+                guard self.operationID == id else { return }
+                guard let episode = PlaybackSelectionPolicy.episode(in: episodeList, matching: targetPosition) else {
+                    throw PlayerLoadError.episodeUnavailable(
+                        position: targetPosition ?? 0,
+                        dubber: dubber.name
+                    )
+                }
+                let config = try await self.resolve(
+                    dubber: dubber,
+                    source: source,
+                    episodes: episodeList,
+                    episode: episode
+                )
+                guard self.operationID == id else { return }
+                try await self.apply(
+                    config,
+                    resumeAt: self.resumePosition(for: episode, preserving: true),
+                    shouldPlay: shouldPlay
+                )
+                guard self.operationID == id else { return }
+                self.endOperation(id)
+            } catch is CancellationError {
+            } catch {
+                self.failOperation(id, error: error)
+            }
+        }
+    }
+
+    func select(episode: Episode) {
+        activePanel = nil
+        guard episode.id != selectedEpisode?.id else { return }
+        guard let dubber = selectedDubber, let source = selectedSource else { return }
+        saveProgressNow()
+        let id = beginOperation()
+        let shouldPlay = snapshot.isPlaying
+        loadingTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let config = try await self.resolve(
+                    dubber: dubber,
+                    source: source,
+                    episodes: self.episodes,
+                    episode: episode
+                )
+                guard self.operationID == id else { return }
+                try await self.apply(
+                    config,
+                    resumeAt: self.library.position(releaseId: self.release.id, episode: episode.position),
+                    shouldPlay: shouldPlay
+                )
+                guard self.operationID == id else { return }
+                self.endOperation(id)
+            } catch is CancellationError {
+            } catch {
+                self.failOperation(id, error: error)
+            }
+        }
+    }
+
+    func select(stream: VideoStream) {
+        activePanel = nil
+        guard stream.id != selectedStream?.id,
+              let dubber = selectedDubber,
+              let source = selectedSource,
+              let episode = selectedEpisode else { return }
+        let id = beginOperation()
+        let position = snapshot.currentTime
+        let shouldPlay = snapshot.isPlaying
+        let config = PlaybackConfiguration(
+            dubber: dubber,
+            source: source,
+            episodes: episodes,
+            episode: episode,
+            streams: streams,
+            stream: stream
+        )
+        loadingTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.apply(config, resumeAt: position, shouldPlay: shouldPlay)
+                guard self.operationID == id else { return }
+                self.endOperation(id)
+            } catch is CancellationError {
+            } catch {
+                self.failOperation(id, error: error)
+            }
+        }
+    }
+
+    func retry() {
+        guard let dubber = selectedDubber, let source = selectedSource, let episode = selectedEpisode else {
+            loadingTask?.cancel()
+            let preferred = pendingEpisode
+            loadingTask = Task { @MainActor [weak self] in
+                await self?.loadInitial(preferredEpisode: preferred)
+            }
+            return
+        }
+        let id = beginOperation()
+        let shouldPlay = true
+        loadingTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let config = try await self.resolve(
+                    dubber: dubber,
+                    source: source,
+                    episodes: self.episodes,
+                    episode: episode
+                )
+                guard self.operationID == id else { return }
+                try await self.apply(
+                    config,
+                    resumeAt: self.library.position(releaseId: self.release.id, episode: episode.position),
+                    shouldPlay: shouldPlay
+                )
+                guard self.operationID == id else { return }
+                self.endOperation(id)
+            } catch is CancellationError {
+            } catch {
+                self.failOperation(id, error: error)
+            }
+        }
+    }
+
+    func playNext() {
+        guard let next = nextEpisode else { return }
+        select(episode: next)
+    }
+
+    func replay() {
+        manager.seek(to: 0)
+        manager.play()
+        phase = .ready
+        registerInteraction()
+    }
+
+    // MARK: - Resolution and preparation
+
+    private func resolve(
+        dubber: Dubber,
+        source: VideoSource,
+        episodes: [Episode],
+        episode: Episode
+    ) async throws -> PlaybackConfiguration {
+        phase = .resolvingStream
+        let set = try await resolver.streams(releaseId: release.id, source: source, episode: episode)
+        try Task.checkCancellation()
+        guard !set.direct.isEmpty else {
+            throw PlayerLoadError.webOnly(
+                provider: set.providerName ?? "Источник",
+                url: set.webURL
+            )
+        }
+        guard let stream = PlaybackSelectionPolicy.stream(
+            in: set.direct,
+            preferredQuality: preferences.preferredQuality
+        ) else {
+            throw PlayerLoadError.noStreams
+        }
+        return PlaybackConfiguration(
+            dubber: dubber,
+            source: source,
+            episodes: episodes,
+            episode: episode,
+            streams: set.direct,
+            stream: stream
+        )
+    }
+
+    private func apply(_ config: PlaybackConfiguration, resumeAt: Double?, shouldPlay: Bool) async throws {
+        let previous = currentConfiguration
+        let resume = resumeAt ?? library.position(releaseId: release.id, episode: config.episode.position)
+        phase = .preparing
+        do {
+            try await prepare(config, resumeAt: resume)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // Keep the working configuration alive: put the previous stream back.
+            if let previous, previous.stream.id != config.stream.id {
+                try? await prepare(previous, resumeAt: resume)
+                if shouldPlay { manager.play() }
+                phase = .ready
+            }
+            throw error
+        }
+        try Task.checkCancellation()
+        commit(config, shouldPlay: shouldPlay)
+    }
+
+    private func prepare(_ config: PlaybackConfiguration, resumeAt: Double) async throws {
+        let name = config.episode.name.isEmpty
+            ? "Серия \(config.episode.position)"
+            : "Серия \(config.episode.position) · \(config.episode.name)"
+        try await manager.prepare(
+            PlaybackSource(
+                url: config.stream.url,
+                headers: config.stream.headers,
+                title: release.title,
+                subtitle: name
+            ),
+            resumeAt: resumeAt
+        )
+    }
+
+    private func commit(_ config: PlaybackConfiguration, shouldPlay: Bool) {
+        selectedDubber = config.dubber
+        selectedSource = config.source
+        episodes = config.episodes
+        episodesState = config.episodes.isEmpty ? .empty : .loaded
+        selectedEpisode = config.episode
+        streams = config.streams
+        selectedStream = config.stream
+
+        preferences.setPreferredDubber(config.dubber.id)
+        preferences.setPreferredSource(config.source.id)
+        preferences.setPreferredQuality(config.stream.quality)
+
+        manager.setRate(preferences.rate)
+        if shouldPlay {
+            manager.play()
+        } else {
+            manager.pause()
+        }
+
+        phase = .ready
+        webFallback = nil
+        notice = nil
+        onEpisodeStarted?(release, config.episode)
+
+        if hidesControlsInitially {
+            controlsVisible = false
+        } else {
+            controlsVisible = true
+            scheduleControlsHide()
+        }
+    }
+
+    private var currentConfiguration: PlaybackConfiguration? {
+        guard let dubber = selectedDubber,
+              let source = selectedSource,
+              let episode = selectedEpisode,
+              let stream = selectedStream,
+              !streams.isEmpty else { return nil }
+        return PlaybackConfiguration(
+            dubber: dubber,
+            source: source,
+            episodes: episodes,
+            episode: episode,
+            streams: streams,
+            stream: stream
+        )
+    }
+
+    private func resumePosition(for episode: Episode, preserving: Bool) -> Double {
+        if preserving,
+           selectedEpisode?.position == episode.position,
+           snapshot.currentTime.isFinite,
+           snapshot.currentTime > 1 {
+            return snapshot.currentTime
+        }
+        return library.position(releaseId: release.id, episode: episode.position)
+    }
+
+    private func lastWatchedPosition() -> Int? {
+        library.history.first { $0.release.id == release.id }?.episode.position
+    }
+
+    private func present(_ error: Error) {
+        if let loadError = error as? PlayerLoadError,
+           case .webOnly(let provider, let url) = loadError {
+            webFallback = WebFallback(url: url, provider: provider)
+        }
+        phase = .failed(descriptiveMessage(for: error))
+    }
+
+    private func beginOperation() -> UUID {
+        loadingTask?.cancel()
+        let id = UUID()
+        operationID = id
+        isSwitching = true
+        return id
+    }
+
+    private func endOperation(_ id: UUID) {
+        guard operationID == id else { return }
+        isSwitching = false
+    }
+
+    private func failOperation(_ id: UUID, error: Error) {
+        guard operationID == id else { return }
+        isSwitching = false
+        if selectedEpisode == nil {
+            present(error)
+        } else {
+            notice = descriptiveMessage(for: error)
+            phase = selectedStream != nil ? .ready : .failed(descriptiveMessage(for: error))
+            scheduleNoticeDismiss()
+        }
+    }
+
+    // MARK: - Transport
+
+    func togglePlayPause() {
+        if snapshot.isPlaying {
+            manager.pause()
+        } else {
+            manager.play()
+        }
+        registerInteraction()
+    }
+
+    func seek(by seconds: Double) {
+        manager.seek(by: seconds)
+        registerInteraction()
+    }
+
+    func skipOpening() {
+        guard let target = openingSkipTarget else { return }
+        manager.seek(to: target)
+        registerInteraction()
+    }
+
+    func setRate(_ rate: Double) {
+        preferences.setRate(rate)
+        manager.setRate(rate)
+        registerInteraction()
+    }
+
+    func toggleAutoPlayNext() {
+        preferences.setAutoPlayNext(!preferences.autoPlayNext)
+    }
+
+    func toggleAutoPictureInPicture() {
+        preferences.setAutoPictureInPicture(!preferences.autoPictureInPicture)
+    }
+
+    func toggleFillsScreen() {
+        preferences.setFillsScreen(!preferences.fillsScreen)
+    }
+
+    // MARK: - Scrubbing
+
+    func beginScrubbing() {
+        guard !isScrubbing else { return }
+        isScrubbing = true
+        scrubTime = snapshot.currentTime
+        controlsVisible = true
+        hideControlsTask?.cancel()
+    }
+
+    func updateScrubbing(to fraction: Double) {
+        guard isScrubbing else { return }
+        scrubTime = PlayerTimelineMath.seconds(at: fraction, duration: snapshot.duration)
+    }
+
+    func endScrubbing() {
+        guard isScrubbing else { return }
+        let target = scrubTime
+        isScrubbing = false
+        manager.seek(to: target)
+        scheduleControlsHide()
+    }
+
+    // MARK: - Controls and panels
+
+    func toggleControls() {
+        guard !controlsLocked, activePanel == nil else { return }
+        controlsVisible.toggle()
+        if controlsVisible {
+            scheduleControlsHide()
+        } else {
+            hideControlsTask?.cancel()
+        }
+    }
+
+    func registerInteraction() {
+        if !controlsVisible { controlsVisible = true }
+        scheduleControlsHide()
+    }
+
+    func scheduleControlsHide() {
+        hideControlsTask?.cancel()
+        guard !keepsControlsVisible,
+              snapshot.isPlaying,
+              activePanel == nil,
+              !isScrubbing,
+              !snapshot.isBuffering,
+              phase == .ready,
+              !controlsLocked else { return }
+        hideControlsTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(3))
+            } catch {
+                return
+            }
+            guard let self,
+                  !Task.isCancelled,
+                  self.activePanel == nil,
+                  self.snapshot.isPlaying,
+                  !self.isScrubbing,
+                  !self.snapshot.isBuffering,
+                  self.phase == .ready else { return }
+            self.controlsVisible = false
+        }
+    }
+
+    func open(_ panel: PlayerPanel) {
+        activePanel = panel
+        controlsVisible = true
+        hideControlsTask?.cancel()
+    }
+
+    func closePanel() {
+        activePanel = nil
+        scheduleControlsHide()
+    }
+
+    func lockControls() {
+        controlsLocked = true
+        controlsVisible = true
+        hideControlsTask?.cancel()
+    }
+
+    func unlockControls() {
+        controlsLocked = false
+        scheduleControlsHide()
+    }
+
+    func requestClose() {
+        saveProgressNow()
+        hideControlsTask?.cancel()
+        onRequestClose?()
+    }
+
+    func dismissNotice() {
+        noticeTask?.cancel()
+        notice = nil
+    }
+
+    private func scheduleNoticeDismiss() {
+        noticeTask?.cancel()
+        noticeTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(5))
+            } catch {
+                return
+            }
+            self?.notice = nil
+        }
+    }
+
+    // MARK: - History
+
+    func saveProgressNow() {
+        guard let episode = selectedEpisode else { return }
+        let seconds = snapshot.currentTime
+        let duration = snapshot.duration
+        guard seconds > 0 || duration > 0 else { return }
+        library.saveProgress(release: release, episode: episode, seconds: seconds, duration: duration)
+    }
+
+    func isEpisodeWatched(_ episode: Episode) -> Bool {
+        if episode.isWatched { return true }
+        guard let record = historyRecord(for: episode), record.duration > 0 else { return false }
+        return record.position / record.duration >= 0.9
+    }
+
+    func progress(for episode: Episode) -> Double {
+        guard let record = historyRecord(for: episode), record.duration > 0 else { return 0 }
+        return min(max(record.position / record.duration, 0), 1)
+    }
+
+    private func historyRecord(for episode: Episode) -> WatchRecord? {
+        library.history.first {
+            $0.release.id == release.id && $0.episode.position == episode.position
+        }
+    }
+
+    // MARK: - Engine callbacks
+
+    private func installEngineCallbacks() {
+        manager.onSnapshot = { [weak self] snapshot in
+            self?.snapshot = snapshot
+        }
+        manager.onProgress = { [weak self] seconds, duration in
+            guard let self, let episode = self.selectedEpisode else { return }
+            self.library.saveProgress(
+                release: self.release,
+                episode: episode,
+                seconds: seconds,
+                duration: duration
+            )
+        }
+        manager.onEnded = { [weak self] in self?.handleEnded() }
+        manager.onFailure = { [weak self] message in self?.handleEngineFailure(message) }
+    }
+
+    private func handleEnded() {
+        saveProgressNow()
+        phase = .ended
+        hideControlsTask?.cancel()
+        controlsVisible = true
+        if preferences.autoPlayNext, let next = nextEpisode {
+            select(episode: next)
+        }
+    }
+
+    private func handleEngineFailure(_ message: String) {
+        guard selectedEpisode != nil else { return }
+        // During preparation the thrown error is the single source of truth;
+        // only a failure of an already running stream switches the phase here.
+        guard phase == .ready || phase == .ended else { return }
+        phase = .failed(message)
+        controlsVisible = true
+        hideControlsTask?.cancel()
+    }
+
+    func shutdown() {
+        guard !isShutDown else { return }
+        isShutDown = true
+        saveProgressNow()
+        loadingTask?.cancel()
+        hideControlsTask?.cancel()
+        noticeTask?.cancel()
+        manager.onSnapshot = nil
+        manager.onProgress = nil
+        manager.onEnded = nil
+        manager.onFailure = nil
+        manager.shutdown()
+        phase = .idle
+    }
+}

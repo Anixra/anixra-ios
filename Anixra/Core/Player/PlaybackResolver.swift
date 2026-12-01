@@ -1,0 +1,150 @@
+import Foundation
+
+/// What one episode resolves to: direct streams AVPlayer can play, or the URL
+/// of a provider that only offers an embedded web player.
+struct PlaybackStreamSet: Sendable {
+    var direct: [VideoStream]
+    var webURL: URL?
+    var providerName: String?
+}
+
+enum PlayerLoadError: LocalizedError, Sendable {
+    case noDubbers
+    case noSources
+    case noEpisodes
+    case noStreams
+    case webOnly(provider: String, url: URL?)
+    case episodeUnavailable(position: Int, dubber: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noDubbers:
+            "Для этого релиза нет доступных озвучек"
+        case .noSources:
+            "У этой озвучки нет видеоисточников"
+        case .noEpisodes:
+            "Источник пока не отдал ни одной серии"
+        case .noStreams:
+            "Для этой серии нет доступных потоков"
+        case .webOnly(let provider, _):
+            "\(provider) отдаёт только веб-плеер. AVPlayer не может показать HTML-страницу."
+        case .episodeUnavailable(let position, let dubber):
+            "У озвучки «\(dubber)» нет серии \(position). Выберите другую озвучку или серию."
+        }
+    }
+}
+
+protocol PlaybackResolving: Sendable {
+    func dubbers(releaseId: Int) async throws -> [Dubber]
+    func sources(releaseId: Int, typeId: Int) async throws -> [VideoSource]
+    func episodes(releaseId: Int, typeId: Int, sourceId: Int) async throws -> [Episode]
+    func streams(releaseId: Int, source: VideoSource, episode: Episode) async throws -> PlaybackStreamSet
+}
+
+/// Reuses the existing API client and extractor resolver. Every network step
+/// has a hard deadline, so a silent server can never leave the player spinning.
+struct PlaybackResolver: PlaybackResolving {
+    static let requestTimeout: Double = 30
+
+    private let api: any PlaybackAPI
+    private let extractor: any StreamResolving
+
+    init(api: any PlaybackAPI, extractor: any StreamResolving = VideoExtractorResolver()) {
+        self.api = api
+        self.extractor = extractor
+    }
+
+    func dubbers(releaseId: Int) async throws -> [Dubber] {
+        let api = self.api
+        return try await withTimeout(seconds: Self.requestTimeout) {
+            try await api.episodeTypes(releaseId: releaseId)
+        }
+    }
+
+    func sources(releaseId: Int, typeId: Int) async throws -> [VideoSource] {
+        let api = self.api
+        return try await withTimeout(seconds: Self.requestTimeout) {
+            try await api.episodeSources(releaseId: releaseId, typeId: typeId)
+        }
+    }
+
+    func episodes(releaseId: Int, typeId: Int, sourceId: Int) async throws -> [Episode] {
+        let api = self.api
+        return try await withTimeout(seconds: Self.requestTimeout) {
+            try await api.episodes(releaseId: releaseId, typeId: typeId, sourceId: sourceId)
+        }
+    }
+
+    func streams(releaseId: Int, source: VideoSource, episode: Episode) async throws -> PlaybackStreamSet {
+        let api = self.api
+        let extractor = self.extractor
+        // Always ask for a fresh signed target: the URL in the episode list expires.
+        let target = try await withTimeout(seconds: Self.requestTimeout) {
+            try await api.episodeTarget(
+                releaseId: releaseId,
+                sourceId: source.id,
+                position: episode.position
+            )
+        }
+        let raw = target.url.isEmpty ? episode.url : target.url
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            throw ExtractorError.invalidLink
+        }
+
+        let resolved = try await withTimeout(seconds: Self.requestTimeout) {
+            try await extractor.streams(for: url)
+        }
+        let direct = resolved.filter { $0.kind != .web }
+        if direct.isEmpty {
+            return PlaybackStreamSet(
+                direct: [],
+                webURL: url,
+                providerName: VideoProvider.displayName(for: url) ?? "Этот источник"
+            )
+        }
+        return PlaybackStreamSet(direct: direct, webURL: nil, providerName: nil)
+    }
+}
+
+/// Pure selection rules, so auto-selection is testable without networking.
+enum PlaybackSelectionPolicy {
+    static func dubber(in dubbers: [Dubber], preferredID: Int?) -> Dubber? {
+        if let preferredID, let match = dubbers.first(where: { $0.id == preferredID }) {
+            return match
+        }
+        return dubbers.first
+    }
+
+    static func source(in sources: [VideoSource], preferredID: Int?) -> VideoSource? {
+        if let preferredID, let match = sources.first(where: { $0.id == preferredID }) {
+            return match
+        }
+        return sources.first
+    }
+
+    static func episode(in episodes: [Episode], matching position: Int?) -> Episode? {
+        guard let position else { return nil }
+        return episodes.first { $0.position == position }
+    }
+
+    static func first(in episodes: [Episode]) -> Episode? {
+        episodes.min { $0.position < $1.position }
+    }
+
+    static func stream(in streams: [VideoStream], preferredQuality: String?) -> VideoStream? {
+        if let preferredQuality, let match = streams.first(where: { $0.quality == preferredQuality }) {
+            return match
+        }
+        return streams.first
+    }
+
+    static func nextEpisode(after episode: Episode?, in episodes: [Episode]) -> Episode? {
+        guard let episode else { return nil }
+        let ordered = episodes.sorted { $0.position < $1.position }
+        guard let index = ordered.firstIndex(where: { $0.position == episode.position }),
+              index + 1 < ordered.count else { return nil }
+        return ordered[index + 1]
+    }
+}
