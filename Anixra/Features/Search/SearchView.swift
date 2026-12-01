@@ -660,7 +660,7 @@ private struct FilterMenuRow<T: Hashable>: View {
                         .foregroundStyle(Color.secondary)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(Color.tertiary)
+                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
                 }
             }
         }
