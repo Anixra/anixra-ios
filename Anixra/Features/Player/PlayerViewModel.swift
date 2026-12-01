@@ -455,12 +455,19 @@ final class PlayerViewModel {
             throw CancellationError()
         } catch {
             // Keep the working configuration alive: put the previous stream back.
+            let failure = error
             if let previous, previous.stream.id != config.stream.id {
-                try? await prepare(previous, resumeAt: resume)
-                if shouldPlay { manager.play() }
-                phase = .ready
+                do {
+                    try await prepare(previous, resumeAt: resume)
+                    if shouldPlay { manager.play() }
+                    phase = .ready
+                } catch {
+                    // Both the new and the old stream are unusable: say so
+                    // instead of claiming the old one still plays.
+                    phase = .failed(descriptiveMessage(for: failure))
+                }
             }
-            throw error
+            throw failure
         }
         try Task.checkCancellation()
         commit(config, shouldPlay: shouldPlay)
@@ -572,7 +579,11 @@ final class PlayerViewModel {
             present(error)
         } else {
             notice = descriptiveMessage(for: error)
-            phase = selectedStream != nil ? .ready : .failed(descriptiveMessage(for: error))
+            // A failed restore already left an honest failure in place; never
+            // overwrite it with "ready".
+            if !phase.isFailure {
+                phase = selectedStream != nil ? .ready : .failed(descriptiveMessage(for: error))
+            }
             scheduleNoticeDismiss()
         }
     }

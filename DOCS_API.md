@@ -104,6 +104,8 @@
 
 Клиент делает каждый шаг отдельным состоянием с таймаутом и retry, а target-ссылку запрашивает заново при каждом запуске серии. Пустые массивы — явные empty-состояния; ошибка экстрактора не оставляет интерфейс в загрузке.
 
+Anixra Player 2.0 проходит эту цепочку автоматически: сохранённая озвучка → её первый/сохранённый источник → серия из истории (или первая по `position`) → свежий `episode/target` → поток из экстрактора по сохранённому качеству. Смена озвучки, источника, серии или качества — транзакция: новый вариант сначала резолвится и готовится в AVPlayer, и только после `readyToPlay` становится выбранным; при ошибке возвращается прежний рабочий поток. Предпочтения хранятся стабильными id (`typeId`, `sourceId`, `quality`), подписанные ссылки не сохраняются. Панель качества показывает только те потоки, которые вернул экстрактор; «Auto» не синтезируется.
+
 Dubber: `id,name,icon?,workers?,is_sub,channel_id?,episodes_count,view_count,pinned,quality`.
 Source: `id,type: Dubber,name,episodes_count,quality,is_download_disabled?,download_speed_limit?`.
 Episode: `releaseId/sourceId` **или** `release_id/source_id`, `position`, `name`, `url`, `iframe`, `addedDate` **или** `added_date`, `quality`, `is_filler`, `is_watched`, `playback_position?`; вложенные `release` и `source` необязательны для плеера.

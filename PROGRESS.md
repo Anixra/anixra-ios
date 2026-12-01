@@ -185,7 +185,7 @@
 - [x] Ориентация: iPhone в Info.plist получил landscape left/right; остальное приложение портретное через `supportedInterfaceOrientations` делегата, плеер просит поворот `requestGeometryUpdate`, при закрытии возвращается портрет. Без приватных API.
 - [x] История: сохранение каждые 5 с, перед сменой серии, при закрытии, в фон и по завершении; `LocalLibraryStore.position(releaseId:episode:)` переносит позицию между источниками одной серии. Автопереход и отметка просмотра по порогу 90%.
 - [x] Тесты: `PlayerCoreTests` — политика выбора (озвучка/источник/серия/качество/следующая), математика и формат шкалы, круговой рейс `PlaybackPreferences`, резолвер (web-only провайдер, свежий target, ошибка экстрактора), модель плеера (автовыбор, пустые озвучки, неудачное переключение с возвратом, гонка быстрых переключений, сохранение прогресса при смене серии и shutdown, автопереход).
-- [x] CI: вместо снимка старого шита — `13-player-controls`, `19-player-dubbers`, `20-player-episodes`, `21-player-settings`, `22-player-clean`, `23-player-landscape`; env `ANIXRA_PLAYER_PANEL`, `ANIXRA_PLAYER_HIDE_CONTROLS`, `ANIXRA_PLAYER_FORCE_LANDSCAPE`. Скачиваемые артефакты по-прежнему не коммитятся.
+- [x] CI: вместо снимка старого шита — `13-player-controls`, `19-player-dubbers`, `20-player-episodes`, `21-player-settings`, `22-player-clean`, `23-player-landscape`; env `ANIXRA_PLAYER_PANEL`, `ANIXRA_PLAYER_HIDE_CONTROLS`, `ANIXRA_PLAYER_KEEP_CONTROLS`, `ANIXRA_PLAYER_FORCE_LANDSCAPE`. Скачиваемые артефакты по-прежнему не коммитятся.
 
 
 
