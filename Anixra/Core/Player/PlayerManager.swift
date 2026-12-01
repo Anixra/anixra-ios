@@ -24,6 +24,7 @@ final class PlayerManager: PlaybackEngine {
     @ObservationIgnored private var itemNotifications: [NSObjectProtocol] = []
     @ObservationIgnored private var audioNotifications: [NSObjectProtocol] = []
     @ObservationIgnored private var readiness: CheckedContinuation<Void, Error>?
+    @ObservationIgnored private var readinessGeneration = 0
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var lastProgressTick: Double = 0
     @ObservationIgnored private var storedRate: Double = 1
@@ -46,6 +47,8 @@ final class PlayerManager: PlaybackEngine {
     func prepare(_ source: PlaybackSource, resumeAt: Double) async throws {
         // A previous wait must not survive the new item.
         finishReadiness(.failure(PlaybackEngineError.cancelled))
+        readinessGeneration &+= 1
+        let generation = readinessGeneration
         removeItemObservers()
         player.pause()
 
@@ -55,8 +58,8 @@ final class PlayerManager: PlaybackEngine {
 
         let item = makeItem(source)
         player.replaceCurrentItem(with: item)
-        observe(item: item)
-        try await waitUntilReady(item, timeout: 20)
+        observe(item: item, generation: generation)
+        try await waitUntilReady(item, timeout: 20, generation: generation)
 
         let readyDuration = item.duration.seconds
         if readyDuration.isFinite, readyDuration > 0 {
@@ -92,7 +95,7 @@ final class PlayerManager: PlaybackEngine {
         return item
     }
 
-    private func waitUntilReady(_ item: AVPlayerItem, timeout: Double) async throws {
+    private func waitUntilReady(_ item: AVPlayerItem, timeout: Double, generation: Int) async throws {
         switch item.status {
         case .readyToPlay:
             return
@@ -110,7 +113,7 @@ final class PlayerManager: PlaybackEngine {
             } catch {
                 return
             }
-            self?.finishReadiness(.failure(PlaybackEngineError.timedOut))
+            self?.finishReadiness(.failure(PlaybackEngineError.timedOut), generation: generation)
         }
         defer { timeoutTask.cancel() }
 
@@ -124,21 +127,22 @@ final class PlayerManager: PlaybackEngine {
                 // The item can become ready between the check above and this
                 // line; re-check so the continuation is never left hanging.
                 if item.status == .readyToPlay {
-                    finishReadiness(.success(()))
+                    finishReadiness(.success(()), generation: generation)
                 } else if item.status == .failed {
                     finishReadiness(.failure(PlaybackEngineError.failed(
                         item.error?.localizedDescription ?? "Не удалось подготовить видеопоток"
-                    )))
+                    )), generation: generation)
                 }
             }
         } onCancel: {
             Task { @MainActor [weak self] in
-                self?.finishReadiness(.failure(PlaybackEngineError.cancelled))
+                self?.finishReadiness(.failure(PlaybackEngineError.cancelled), generation: generation)
             }
         }
     }
 
-    private func finishReadiness(_ result: Result<Void, Error>) {
+    private func finishReadiness(_ result: Result<Void, Error>, generation: Int? = nil) {
+        if let generation, generation != readinessGeneration { return }
         guard let continuation = readiness else { return }
         readiness = nil
         continuation.resume(with: result)
@@ -197,6 +201,7 @@ final class PlayerManager: PlaybackEngine {
 
     func shutdown() {
         finishReadiness(.failure(PlaybackEngineError.cancelled))
+        readinessGeneration &+= 1
         player.pause()
         removeItemObservers()
         player.replaceCurrentItem(with: nil)
@@ -226,20 +231,21 @@ final class PlayerManager: PlaybackEngine {
         })
     }
 
-    private func observe(item: AVPlayerItem) {
+    private func observe(item: AVPlayerItem, generation: Int) {
         itemObservations.append(item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             switch item.status {
             case .unknown:
                 break
             case .readyToPlay:
                 Task { @MainActor [weak self] in
-                    self?.finishReadiness(.success(()))
+                    self?.finishReadiness(.success(()), generation: generation)
                 }
             case .failed:
                 let message = item.error?.localizedDescription ?? "Не удалось подготовить видеопоток"
                 Task { @MainActor [weak self] in
-                    self?.finishReadiness(.failure(PlaybackEngineError.failed(message)))
-                    self?.onFailure?(message)
+                    guard let self, generation == self.readinessGeneration else { return }
+                    self.finishReadiness(.failure(PlaybackEngineError.failed(message)), generation: generation)
+                    self.onFailure?(message)
                 }
             @unknown default:
                 break
