@@ -81,33 +81,49 @@ final class PictureInPictureManager: NSObject, AVPictureInPictureControllerDeleg
 
     // MARK: - AVPictureInPictureControllerDelegate
 
-    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-        isActive = true
-        lastError = nil
+    // AVKit delivers these callbacks on the main thread but declares the
+    // requirements as nonisolated. `assumeIsolated` states that fact instead of
+    // hopping and capturing the non-Sendable completion handler in a Task.
+    nonisolated func pictureInPictureControllerDidStartPictureInPicture(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) {
+        MainActor.assumeIsolated {
+            isActive = true
+            lastError = nil
+        }
     }
 
-    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-        isActive = false
-        onStopped?()
+    nonisolated func pictureInPictureControllerDidStopPictureInPicture(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) {
+        MainActor.assumeIsolated {
+            isActive = false
+            onStopped?()
+        }
     }
 
-    func pictureInPictureController(
+    nonisolated func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,
         failedToStartPictureInPictureWithError error: Error
     ) {
-        isActive = false
-        lastError = error.localizedDescription
+        let message = error.localizedDescription
+        MainActor.assumeIsolated {
+            isActive = false
+            lastError = message
+        }
     }
 
-    func pictureInPictureController(
+    nonisolated func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
     ) {
-        guard let onRestoreInterface else {
-            completionHandler(false)
-            return
+        MainActor.assumeIsolated {
+            guard let onRestoreInterface else {
+                completionHandler(false)
+                return
+            }
+            onRestoreInterface()
+            completionHandler(true)
         }
-        onRestoreInterface()
-        completionHandler(true)
     }
 }
