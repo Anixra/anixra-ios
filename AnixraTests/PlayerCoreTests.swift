@@ -187,6 +187,9 @@ private final class StubEngine: PlaybackEngine {
     }
 
     func finish() {
+        // AVPlayer reports `.paused` once the item reaches its end.
+        snapshot.isPlaying = false
+        onSnapshot?(snapshot)
         onEnded?()
     }
 }
