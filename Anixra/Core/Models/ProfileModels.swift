@@ -5,7 +5,7 @@ import Foundation
 /// `GET profile/{id}` returns the profile together with a flag that says
 /// whether the token belongs to it. Guest requests work for any id; the
 /// private fields simply stay empty.
-struct ProfileDetailResponse: Codable, Sendable {
+struct ProfileDetailResponse: Decodable, Sendable {
     var code: Int = 0
     var profile: ProfileDetail?
     var isMyProfile = false
