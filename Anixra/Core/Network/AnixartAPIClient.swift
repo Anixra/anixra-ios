@@ -139,6 +139,14 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "schedule"))
     }
 
+    func discoverHub() async throws -> DiscoverHub {
+        try await send(Endpoint(path: "discover/hub"))
+    }
+
+    func profileDetail(id: Int) async throws -> ProfileDetailResponse {
+        try await send(Endpoint(path: "profile/\(id)"))
+    }
+
     func dubberDirectory() async throws -> [Dubber] {
         let response: DubberListResponse = try await send(Endpoint(path: "type/all"))
         return response.types

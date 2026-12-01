@@ -367,6 +367,12 @@ struct HomeView: View {
         // glass surface owns the whole screen.
         .toolbar(showSearch ? .hidden : .visible, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink(value: AppRoute.profile(nil)) {
+                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
+                }
+                .accessibilityLabel("Профиль")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showSearch = true
@@ -406,7 +412,7 @@ struct HomeView: View {
             Text("Продолжить просмотр")
                 .font(.headline)
                 .padding(.horizontal)
-            NavigationLink(value: record.release.id) {
+            NavigationLink(value: AppRoute.release(record.release.id)) {
                 HStack(spacing: 12) {
                     PosterImage(url: record.release.imageURL)
                         .frame(width: 92, height: 128)

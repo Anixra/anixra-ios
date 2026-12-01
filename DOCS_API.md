@@ -185,3 +185,37 @@ APK называет класс AniLibriaParser, UI/API ветка 11 — AniLib
 ## 11. Проверенные fixture-файлы
 
 Сырые ответы: `_refs/fixtures/` (gitignored). В test bundle включены уменьшенные, но не изменённые по схеме копии filter/detail/types/sources/episodes/config/schedule. Подписанный target с IP и query-секретами в репозиторий не копируется; extractor tests используют синтетический Kodik response по реальной схеме и публичный исходный URL.
+
+## 12. Профиль
+
+`GET profile/{id}` — работает гостем (HTTP 200, `code = 0`), токен опционален. Ответ:
+
+- `profile` — объект, `is_my_profile` — bool.
+- Поля профиля (snake_case): `id`, `login`, `avatar`, `status`, `rating_score`, `register_date`, `is_verified`, `is_sponsor`, `is_online`, `is_private`, `is_counts_hidden`.
+- Счётчики: `watching_count`, `plan_count`, `completed_count`, `hold_on_count`, `dropped_count`, `favorite_count`, `collection_count`, `friend_count`, `comment_count`, `video_count`, `watched_episode_count`, `badge_count`.
+- Коллекции внутри профиля: `badges_preview[]`, `friends_preview[]`, `collections_preview[]`, `history[]` (полные `Release`), `preferred_genres[]` / `preferred_audiences[]` / `preferred_themes[]` вида `{name, percentage}`.
+- `badges_preview[]`: `id`, `name`, `description`, `rarity`, `image_url`, `image_small_url`, `image_preview_url` (PNG предпросмотр декодируется стабильнее WebP).
+- `friends_preview[]`: `id`, `login`, `avatar`, `friend_count`, `is_online`, `is_verified`.
+- `collections_preview[]`: `id`, `title`, `description`, `image`, `release_count`, `favorites_count`, `comment_count`, `creator`, `releases_preview[]`.
+
+`GET profile/info` и `GET profile/social/{id}` гостем отвечают `code = 401`; свои настройки и соцсети не показываются без токена.
+
+Живая проверка 26.11.2026: `profile/1` (официальный аккаунт, `is_counts_hidden = true`) и `profile/1599555` (обычный пользователь: 610 просмотрено, 8 значков, 3 друга, 3 коллекции, 5 тайтлов истории, жанры с процентами) — оба 200.
+
+## 13. Обзор (Discover)
+
+`GET discover/hub` — работает гостем (HTTP 200, `code = 0`), один запрос на весь экран:
+
+- `watching[]` — 25 `Release`.
+- `recommendations[]` — для гостя пустой; заполняется только с токеном.
+- `discussing[]` — 5 `Release`.
+- `interesting[]` — баннеры `{id, title, description, image, image_animation, type, action, is_hidden}`; `type = 1` кладёт id релиза в `action`.
+- `collections[]` — 11 коллекций с `releases_preview[]`, `release_count`, `favorites_count`, `comment_count`, `creator`.
+- `comments[]` — 10 последних комментариев: `{id, message, timestamp, profile, release}`, где `release` — полный объект релиза.
+- `recommendations_page`, `collections_page`, `collections_page_count`.
+
+Дополнительно проверено: `POST discover/watching/{page}` с телом `{}` — 200 гостем; `POST discover/recommendations/{page}` — `code = 401` гостем.
+
+`feed/latest`, `feed/latest/all/{page}`, `feed/all/{page}` — `code = 401` без токена. Статьи (`Article`) несут блочный `payload` (`blocks`), поэтому лента не реализуется до проверки с реальным токеном.
+
+`GET type/all` — 402 озвучки; экран выбора строится лениво (`List`), а не 402 `Toggle` сразу.

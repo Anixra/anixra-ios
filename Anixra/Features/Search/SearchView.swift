@@ -340,7 +340,7 @@ private struct FiltersView: View {
     let apply: () -> Void
     @State private var showYears = false
     @State private var showGenres = false
-    @State private var showDubbers = false
+    @State private var showDubberPicker = false
 
     var body: some View {
         NavigationStack {
@@ -365,7 +365,23 @@ private struct FiltersView: View {
                     Button("Применить", action: apply)
                 }
             }
-            .task { await model.loadDirectory() }
+            .task {
+                await model.loadDirectory()
+                // CI aid: capture the lazy voice picker itself.
+                if ProcessInfo.processInfo.environment["ANIXRA_OPEN_DUBBERS"] == "1" {
+                    try? await Task.sleep(for: .milliseconds(900))
+                    showDubberPicker = true
+                }
+            }
+            .sheet(isPresented: $showDubberPicker) {
+                DubberPickerView(
+                    dubbers: model.dubbers,
+                    isLoading: model.dubbersLoading,
+                    error: model.dubbersError,
+                    selection: $model.filter.types,
+                    retry: { Task { await model.loadDirectory() } }
+                )
+            }
         }
         .presentationDetents([.large])
     }
@@ -501,45 +517,38 @@ private struct FiltersView: View {
     }
 
     private var dubbersCard: some View {
-        FilterDisclosureCard(
-            title: "Озвучки",
-            summary: dubbersSummary,
-            isExpanded: $showDubbers
-        ) {
-            dubbersContent
+        FilterCard(title: "Озвучки") {
+            Button {
+                showDubberPicker = true
+            } label: {
+                HStack(spacing: 12) {
+                    Text(dubbersButtonTitle)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.primary)
+                    Spacer(minLength: 8)
+                    if !model.filter.types.isEmpty {
+                        Text("\(model.filter.types.count)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(.indigo))
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 
-    @ViewBuilder
-    private var dubbersContent: some View {
-        if model.dubbersLoading {
-            HStack(spacing: 8) {
-                ProgressView()
-                Text("Загрузка").foregroundStyle(.secondary)
-            }
-        } else if let error = model.dubbersError, model.dubbers.isEmpty {
-            Text(error).font(.footnote).foregroundStyle(.secondary)
-            Button("Повторить") { Task { await model.loadDirectory() } }
-        } else if model.dubbers.isEmpty {
-            Text("Список озвучек пуст").font(.footnote).foregroundStyle(.secondary)
-        } else {
-            VStack(spacing: 0) {
-                ForEach(model.dubbers) { dubber in
-                    Toggle(dubber.name, isOn: Binding(
-                        get: { model.filter.types.contains(dubber.id) },
-                        set: { selected in
-                            if selected {
-                                model.filter.types.append(dubber.id)
-                            } else {
-                                model.filter.types.removeAll { $0 == dubber.id }
-                            }
-                            model.filter.types = Array(Set(model.filter.types)).sorted()
-                        }
-                    ))
-                    .font(.subheadline)
-                }
-            }
-        }
+    private var dubbersButtonTitle: String {
+        if model.dubbersLoading, model.dubbers.isEmpty { return "Загрузка списка…" }
+        if let error = model.dubbersError, model.dubbers.isEmpty { return error }
+        return "Выбрать из \(model.dubbers.count) озвучек"
     }
 
     private var yearSummary: String {
@@ -555,10 +564,6 @@ private struct FiltersView: View {
 
     private var genresSummary: String {
         model.filter.genres.isEmpty ? "" : "\(model.filter.genres.count) выбрано"
-    }
-
-    private var dubbersSummary: String {
-        model.filter.types.isEmpty ? "" : "\(model.filter.types.count) выбрано"
     }
 
     private var startYearText: Binding<String> {

@@ -1,5 +1,33 @@
 import SwiftUI
 
+/// Every push in the app goes through one typed route, so a release, a profile
+/// and Settings can share a stack. Value links (`NavigationLink(value:)`) carry
+/// `AppRoute` instead of a bare release id for that reason.
+enum AppRoute: Hashable {
+    case release(Int)
+    /// `nil` means the signed-in user's own profile; a guest with no id gets
+    /// the guest card.
+    case profile(Int?)
+    case settings
+}
+
+extension View {
+    /// The single place that maps a route to a screen. Used by the main stack
+    /// and by sheets that host their own `NavigationStack` (collections).
+    func appRouteDestinations() -> some View {
+        navigationDestination(for: AppRoute.self) { route in
+            switch route {
+            case .release(let id):
+                ReleaseDetailView(releaseID: id)
+            case .profile(let id):
+                ProfileView(profileID: id)
+            case .settings:
+                SettingsView()
+            }
+        }
+    }
+}
+
 @main
 struct AnixraApp: App {
     @State private var environment = AppEnvironment()
@@ -17,7 +45,7 @@ struct AnixraApp: App {
 
 struct RootTabView: View {
     enum Tab: String, Hashable, CaseIterable {
-        case home, bookmarks, settings
+        case home, discover, bookmarks
     }
 
     @State private var selection: Tab = .home
@@ -35,16 +63,22 @@ struct RootTabView: View {
         // safe area are all native. Never wrap it in a custom container or
         // override UITabBarAppearance/toolbarBackground here — doing so turns
         // the bar into an opaque rectangle with extra height.
+        //
+        // Profile is not a tab: like the official app, the avatar in the top
+        // bar opens it, and Settings lives inside the profile page.
         TabView(selection: $selection) {
-            AppNavigation(initialRelease: initialReleaseID) { HomeView() }
+            AppNavigation(
+                initialRelease: initialReleaseID,
+                automation: true
+            ) { HomeView() }
                 .tabItem { Label("Главная", systemImage: "house.fill") }
                 .tag(Tab.home)
+            AppNavigation { DiscoverView() }
+                .tabItem { Label("Обзор", systemImage: "safari.fill") }
+                .tag(Tab.discover)
             AppNavigation { BookmarksView() }
                 .tabItem { Label("Закладки", systemImage: "bookmark.fill") }
                 .tag(Tab.bookmarks)
-            AppNavigation { SettingsView() }
-                .tabItem { Label("Настройки", systemImage: "gearshape.fill") }
-                .tag(Tab.settings)
         }
         .onOpenURL { url in
             guard url.scheme == "anixra", url.host == "tab",
@@ -66,22 +100,39 @@ struct RootTabView: View {
 
 struct AppNavigation<Content: View>: View {
     var initialRelease: Int? = nil
+    /// Only the Home stack reacts to the screenshot-only route variables, so
+    /// the other tabs never push a screen the user cannot see.
+    var automation = false
     @ViewBuilder var content: Content
-    @State private var path: [Int] = []
+    @State private var path: [AppRoute] = []
 
     var body: some View {
         // A bound path keeps regular pushes working exactly as before and lets
-        // the CI screenshot job pre-push a release detail (see RootTabView).
+        // the CI screenshot job pre-push a screen (see RootTabView).
         NavigationStack(path: $path) {
             content
-                .navigationDestination(for: Int.self) { id in
-                    ReleaseDetailView(releaseID: id)
-                }
+                .appRouteDestinations()
         }
         .task {
-            guard let initialRelease, path.isEmpty else { return }
+            guard automation, path.isEmpty else { return }
+            var routes: [AppRoute] = []
+            if let initialRelease { routes.append(.release(initialRelease)) }
+            let environment = ProcessInfo.processInfo.environment
+            if let raw = environment["ANIXRA_PROFILE_ID"], let id = Int(raw) {
+                routes.append(.profile(id))
+            }
+            if environment["ANIXRA_OPEN_PROFILE"] == "1" {
+                routes.append(.profile(nil))
+            }
+            if environment["ANIXRA_OPEN_SETTINGS"] == "1" {
+                if !routes.contains(where: { if case .profile = $0 { return true } else { return false } }) {
+                    routes.append(.profile(nil))
+                }
+                routes.append(.settings)
+            }
+            guard !routes.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(400))
-            path = [initialRelease]
+            path = routes
         }
     }
 }

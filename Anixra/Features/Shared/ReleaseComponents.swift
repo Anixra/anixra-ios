@@ -44,7 +44,7 @@ struct ReleaseCard: View {
     let release: AnimeRelease
 
     var body: some View {
-        NavigationLink(value: release.id) {
+        NavigationLink(value: AppRoute.release(release.id)) {
             // The cell supplies the width; the card derives its height from a
             // fixed 2:3 poster ratio. A transparent sizing view (not the image)
             // owns the geometry, so the bitmap's intrinsic size can never
@@ -144,6 +144,31 @@ struct SectionTitle: View {
             .font(.title3.weight(.bold))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
+    }
+}
+
+/// The signed-in avatar, or a neutral person glyph for a guest. Used in the
+/// navigation bar, where it is the only entry to the profile page.
+struct ProfileAvatar: View {
+    let url: URL?
+    var size: CGFloat = 32
+
+    var body: some View {
+        ZStack {
+            Circle().fill(.ultraThinMaterial)
+            if let url {
+                PosterImage(url: url)
+            } else {
+                Image(systemName: "person.fill")
+                    .font(.system(size: size * 0.46, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay {
+            Circle().stroke(.white.opacity(0.22), lineWidth: 0.5)
+        }
     }
 }
 

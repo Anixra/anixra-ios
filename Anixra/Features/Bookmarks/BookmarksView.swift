@@ -55,8 +55,9 @@ struct BookmarksView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                // Account management lives in Settings. This tab is only the
-                // user's local lists, so no profile/auth card takes space here.
+                // Account management lives in the profile page now. This tab is
+                // only the user's local lists, so no profile/auth card takes
+                // space here.
                 picker
                     .padding(.horizontal)
                 if let model {
@@ -131,7 +132,7 @@ struct BookmarksView: View {
     }
 
     private func historyRow(_ record: WatchRecord) -> some View {
-        NavigationLink(value: record.release.id) {
+        NavigationLink(value: AppRoute.release(record.release.id)) {
             HStack(spacing: 12) {
                 PosterImage(url: record.release.imageURL)
                     .frame(width: 74, height: 104)

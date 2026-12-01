@@ -242,6 +242,34 @@ jobs:
           #
           # Each brace is on its OWN line: `} snap() {` on one line is a bash
           # syntax error and fails the whole job before a single screenshot.
+          launch_search() {
+            local appearance="$1" filters="$2" dubbers="$3"
+            xcrun simctl ui "$UDID" appearance "$appearance"
+            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
+            sleep 2
+            SIMCTL_CHILD_ANIXRA_INITIAL_TAB=home \
+            SIMCTL_CHILD_ANIXRA_OPEN_SEARCH=1 \
+            SIMCTL_CHILD_ANIXRA_OPEN_FILTERS="$filters" \
+            SIMCTL_CHILD_ANIXRA_OPEN_DUBBERS="$dubbers" \
+              xcrun simctl launch "$UDID" app.anixra.ios
+            sleep 14
+          }
+
+          # The profile is not a tab: it opens from the avatar in the header,
+          # so the job pre-pushes it on the Home stack. 1599555 is a public
+          # profile with badges, friends, collections and history.
+          launch_profile() {
+            local appearance="$1" settings="$2"
+            xcrun simctl ui "$UDID" appearance "$appearance"
+            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
+            sleep 2
+            SIMCTL_CHILD_ANIXRA_INITIAL_TAB=home \
+            SIMCTL_CHILD_ANIXRA_PROFILE_ID=1599555 \
+            SIMCTL_CHILD_ANIXRA_OPEN_SETTINGS="$settings" \
+              xcrun simctl launch "$UDID" app.anixra.ios
+            sleep 14
+          }
+
           launch_tab() {
             local appearance="$1" tab="$2"
             xcrun simctl ui "$UDID" appearance "$appearance"
@@ -260,29 +288,24 @@ jobs:
 
           # Search now lives on Home as a glass hover. ANIXRA_OPEN_SEARCH opens
           # that overlay on launch; ANIXRA_OPEN_FILTERS then opens the rebuilt
-          # filters sheet on top so its block/collapsible layout is captured.
-          launch_search() {
-            local appearance="$1" filters="$2"
-            xcrun simctl ui "$UDID" appearance "$appearance"
-            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
-            sleep 2
-            SIMCTL_CHILD_ANIXRA_INITIAL_TAB=home \
-            SIMCTL_CHILD_ANIXRA_OPEN_SEARCH=1 \
-            SIMCTL_CHILD_ANIXRA_OPEN_FILTERS="$filters" \
-              xcrun simctl launch "$UDID" app.anixra.ios
-            sleep 14
-          }
-
+          # filters sheet on top, and ANIXRA_OPEN_DUBBERS opens the lazy voice
+          # picker inside it.
           launch_tab dark home
           snap 01-home-dark 6
-          launch_search dark 0
+          launch_search dark 0 0
           snap 03-search-dark 3
-          launch_search dark 1
+          launch_search dark 1 0
           snap 14-filters-dark 3
+          launch_search dark 0 1
+          snap 17-dubbers-dark 3
+          launch_tab dark discover
+          snap 15-discover-dark 6
+          launch_profile dark 0
+          snap 16-profile-dark 4
+          launch_profile dark 1
+          snap 05-settings-dark 4
           launch_tab dark bookmarks
           snap 04-bookmarks-dark 6
-          launch_tab dark settings
-          snap 05-settings-dark 6
 
           launch_tab light home
           snap 02-home-light 6

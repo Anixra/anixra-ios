@@ -1,0 +1,328 @@
+import SwiftUI
+import UIKit
+
+@Observable
+@MainActor
+final class DiscoverViewModel {
+    enum Phase: Equatable {
+        case idle
+        case loading
+        case loaded
+        case failed(String)
+    }
+
+    private static let requestTimeout: Double = 30
+
+    private(set) var hub: DiscoverHub?
+    private(set) var phase: Phase = .idle
+    private let api: AnixartAPIClient
+
+    init(api: AnixartAPIClient) { self.api = api }
+
+    func load(refresh: Bool = false) async {
+        if phase == .loading, !refresh { return }
+        phase = .loading
+        let api = self.api
+        do {
+            let response = try await withTimeout(seconds: Self.requestTimeout) {
+                try await api.discoverHub()
+            }
+            hub = response
+            phase = .loaded
+        } catch {
+            if error is CancellationError || Task.isCancelled {
+                phase = hub == nil ? .idle : .loaded
+                return
+            }
+            phase = .failed(descriptiveMessage(for: error))
+        }
+    }
+}
+
+/// The official "Обзор" tab. Everything comes from one guest-safe request,
+/// `discover/hub`: watching now, recommendations, editorial banners, weekly
+/// collections, discussed titles and recent comments.
+struct DiscoverView: View {
+    @Environment(AppEnvironment.self) private var environment
+    @State private var model: DiscoverViewModel?
+    @State private var showSearch = false
+    @State private var authMode: AuthMode?
+    @State private var selectedCollection: DiscoverCollection?
+
+    var body: some View {
+        ZStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 26) {
+                    if let hub = model?.hub {
+                        content(hub)
+                    } else if let phase = model?.phase, case .failed(let message) = phase {
+                        ErrorRetryView(message: message) {
+                            Task { await model?.load(refresh: true) }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 320)
+                    } else {
+                        ProgressView("Загрузка обзора")
+                            .frame(maxWidth: .infinity, minHeight: 320)
+                    }
+                }
+                .padding(.bottom, 24)
+            }
+            .refreshable { await model?.load(refresh: true) }
+
+            if showSearch {
+                SearchOverlay(api: environment.api) {
+                    showSearch = false
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                .zIndex(1)
+            }
+        }
+        .animation(.snappy(duration: 0.28), value: showSearch)
+        .task {
+            if model == nil { model = DiscoverViewModel(api: environment.api) }
+            await model?.load()
+        }
+        .navigationTitle("Обзор")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar(showSearch ? .hidden : .visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink(value: AppRoute.profile(nil)) {
+                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
+                }
+                .accessibilityLabel("Профиль")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showSearch = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .accessibilityLabel("Поиск")
+            }
+        }
+        .sheet(item: $authMode) { mode in
+            AuthView(initialMode: mode)
+                .environment(environment)
+                .environment(environment.session)
+        }
+        .sheet(item: $selectedCollection) { collection in
+            CollectionDetailView(
+                title: collection.title,
+                details: collection.details,
+                image: collection.imageURL,
+                releases: collection.releasesPreview
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ hub: DiscoverHub) -> some View {
+        if !hub.watching.isEmpty {
+            releaseRail(title: "Смотрят сейчас", releases: hub.watching)
+        }
+        if environment.session.isSignedIn {
+            if !hub.recommendations.isEmpty {
+                releaseRail(title: "Рекомендации", releases: hub.recommendations)
+            }
+        } else {
+            recommendationsPrompt
+        }
+        if !hub.interesting.isEmpty {
+            interestingRail(hub.interesting)
+        }
+        if !hub.collections.isEmpty {
+            collectionsRail(hub.collections)
+        }
+        if !hub.discussing.isEmpty {
+            releaseRail(title: "Обсуждают", releases: hub.discussing)
+        }
+        if !hub.comments.isEmpty {
+            commentsSection(hub.comments)
+        }
+    }
+
+    private func releaseRail(title: String, releases: [AnimeRelease]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(releases) { release in
+                        ReleaseCard(release: release)
+                            .frame(width: 132)
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+    }
+
+    private var recommendationsPrompt: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "sparkles")
+                .font(.title3)
+                .foregroundStyle(.indigo)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Рекомендации по вашему вкусу")
+                    .font(.subheadline.weight(.semibold))
+                Text("Anixart подбирает их по вашим спискам и оценкам. Войдите, чтобы увидеть подборку.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Войти") { authMode = .password }
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 16)
+    }
+
+    private func interestingRail(_ items: [DiscoverInteresting]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Интересное")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(items.filter { !$0.isHidden }) { item in
+                        if let releaseID = item.releaseID {
+                            NavigationLink(value: AppRoute.release(releaseID)) {
+                                InterestingCard(item: item)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            InterestingCard(item: item)
+                        }
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+    }
+
+    private func collectionsRail(_ collections: [DiscoverCollection]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Коллекции недели")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(collections) { collection in
+                        Button {
+                            selectedCollection = collection
+                        } label: {
+                            CollectionCard(
+                                title: collection.title,
+                                image: collection.imageURL,
+                                releaseCount: collection.releaseCount
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+    }
+
+    private func commentsSection(_ comments: [ReleaseComment]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Свежие комментарии")
+            VStack(spacing: 10) {
+                ForEach(comments.prefix(4)) { comment in
+                    if let release = comment.release {
+                        NavigationLink(value: AppRoute.release(release.id)) {
+                            CommentCard(comment: comment)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        CommentCard(comment: comment)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+}
+
+// MARK: - Pieces
+
+private struct InterestingCard: View {
+    let item: DiscoverInteresting
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Color.clear
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .overlay { PosterImage(url: item.imageURL) }
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.72)],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                        if !item.details.isEmpty {
+                            Text(item.details)
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.78))
+                                .lineLimit(2)
+                        }
+                    }
+                    .padding(12)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .frame(width: 290, alignment: .leading)
+    }
+}
+
+private struct CommentCard: View {
+    let comment: ReleaseComment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ProfileAvatar(url: comment.profile?.avatarURL, size: 28)
+                Text(comment.profile?.login ?? "Пользователь")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text(Self.relative(comment.timestamp))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            Text(comment.message)
+                .font(.subheadline)
+                .lineLimit(4)
+                .multilineTextAlignment(.leading)
+            if let release = comment.release {
+                Label(release.title, systemImage: "play.rectangle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
+    }
+
+    private static func relative(_ timestamp: Int) -> String {
+        guard timestamp > 0 else { return "" }
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+}

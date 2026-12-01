@@ -1,0 +1,528 @@
+import SwiftUI
+import UIKit
+
+@Observable
+@MainActor
+final class ProfileViewModel {
+    enum Phase: Equatable {
+        case idle
+        case loading
+        case loaded
+        case failed(String)
+    }
+
+    private static let requestTimeout: Double = 30
+
+    let profileID: Int
+    private(set) var detail: ProfileDetail?
+    private(set) var phase: Phase = .idle
+    private let api: AnixartAPIClient
+
+    init(profileID: Int, api: AnixartAPIClient) {
+        self.profileID = profileID
+        self.api = api
+    }
+
+    func load(refresh: Bool = false) async {
+        if phase == .loading, !refresh { return }
+        phase = .loading
+        let api = self.api
+        let profileID = self.profileID
+        do {
+            let response = try await withTimeout(seconds: Self.requestTimeout) {
+                try await api.profileDetail(id: profileID)
+            }
+            guard let profile = response.profile else {
+                throw AnixartError.missingData("profile")
+            }
+            detail = profile
+            phase = .loaded
+        } catch {
+            if error is CancellationError || Task.isCancelled {
+                phase = detail == nil ? .idle : .loaded
+                return
+            }
+            phase = .failed(descriptiveMessage(for: error))
+        }
+    }
+}
+
+/// The profile screen from the official app: cover wash, avatar in a ring,
+/// login with the verified seal, counters, badges, friends, collections and
+/// watch history. Guests get their own card with local statistics and both
+/// sign-in paths, and Settings is one tap away for everyone.
+struct ProfileView: View {
+    let profileID: Int?
+
+    @Environment(AppEnvironment.self) private var environment
+    @State private var model: ProfileViewModel?
+    @State private var authMode: AuthMode?
+    @State private var selectedCollection: ProfileCollection?
+
+    private var targetID: Int? { profileID ?? environment.session.profile?.id }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 24) {
+                if let targetID {
+                    loadedContent(targetID)
+                } else {
+                    guestContent
+                }
+            }
+            .padding(.bottom, 32)
+        }
+        .background(Color(uiColor: .systemBackground))
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: AppRoute.settings) {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("Настройки")
+            }
+        }
+        .task(id: targetID) {
+            guard let id = targetID else {
+                model = nil
+                return
+            }
+            if model?.profileID != id {
+                model = ProfileViewModel(profileID: id, api: environment.api)
+            }
+            await model?.load()
+        }
+        .refreshable {
+            await model?.load(refresh: true)
+        }
+        .sheet(item: $authMode) { mode in
+            AuthView(initialMode: mode)
+                .environment(environment)
+                .environment(environment.session)
+        }
+        .sheet(item: $selectedCollection) { collection in
+            CollectionDetailView(
+                title: collection.title,
+                details: collection.details,
+                image: collection.imageURL,
+                releases: collection.releasesPreview
+            )
+        }
+    }
+
+    // MARK: - Loaded profile
+
+    @ViewBuilder
+    private func loadedContent(_ id: Int) -> some View {
+        if let detail = model?.detail {
+            hero(detail)
+            if detail.isCountsHidden {
+                hiddenCounts
+            } else {
+                counters(detail)
+            }
+            if !detail.badgesPreview.isEmpty {
+                badges(detail.badgesPreview)
+            }
+            if !detail.friendsPreview.isEmpty {
+                friends(detail.friendsPreview)
+            }
+            if !detail.collectionsPreview.isEmpty {
+                collections(detail.collectionsPreview)
+            }
+            if !detail.history.isEmpty {
+                history(detail.history)
+            }
+            if !detail.preferredGenres.isEmpty {
+                preferences(detail.preferredGenres)
+            }
+        } else if let phase = model?.phase, case .failed(let message) = phase {
+            ErrorRetryView(message: message) {
+                Task { await model?.load(refresh: true) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 320)
+        } else {
+            ProgressView("Загрузка профиля")
+                .frame(maxWidth: .infinity, minHeight: 320)
+        }
+    }
+
+    private func hero(_ detail: ProfileDetail) -> some View {
+        VStack(spacing: 12) {
+            ZStack {
+                PosterImage(url: detail.avatarURL)
+                    .frame(height: 190)
+                    .blur(radius: 40)
+                    .opacity(0.55)
+                    .overlay {
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.indigo.opacity(0.42), location: 0.0),
+                                .init(color: Color.purple.opacity(0.16), location: 0.45),
+                                .init(color: Color(uiColor: .systemBackground), location: 0.92),
+                                .init(color: Color(uiColor: .systemBackground), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                    .clipped()
+                avatar(detail)
+                    .padding(.top, 8)
+            }
+            .frame(height: 190)
+
+            VStack(spacing: 6) {
+                HStack(spacing: 5) {
+                    Text(detail.login)
+                        .font(.title2.weight(.bold))
+                    if detail.isVerified {
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(.blue)
+                            .font(.subheadline)
+                    }
+                    if detail.isSponsor {
+                        Image(systemName: "star.circle.fill")
+                            .foregroundStyle(.yellow)
+                            .font(.subheadline)
+                    }
+                }
+                if !detail.status.isEmpty {
+                    Text(detail.status)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                HStack(spacing: 8) {
+                    if detail.ratingScore > 0 {
+                        Label("Рейтинг \(detail.ratingScore)", systemImage: "star.fill")
+                            .foregroundStyle(.yellow)
+                    }
+                    if detail.isOnline {
+                        Label("В сети", systemImage: "circle.fill")
+                            .foregroundStyle(.green)
+                    }
+                    if detail.registerDate > 0 {
+                        Text(registeredSince(detail.registerDate))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption.weight(.medium))
+                .labelStyle(.titleAndIcon)
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func avatar(_ detail: ProfileDetail) -> some View {
+        ProfileAvatar(url: detail.avatarURL, size: 108)
+            .overlay {
+                Circle()
+                    .stroke(
+                        LinearGradient(
+                            colors: [.indigo, .purple.opacity(0.6)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 3
+                    )
+                    .padding(-5)
+            }
+            .shadow(color: .black.opacity(0.22), radius: 18, y: 10)
+    }
+
+    private func registeredSince(_ timestamp: Int) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let year = Calendar.current.component(.year, from: date)
+        return "с \(year)"
+    }
+
+    private func counters(_ detail: ProfileDetail) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Статистика")
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 96), spacing: 10)],
+                spacing: 10
+            ) {
+                ForEach(detail.listCounts, id: \.title) { item in
+                    StatTile(title: item.title, value: item.value)
+                }
+                StatTile(title: "Избранное", value: detail.favoriteCount)
+                StatTile(title: "Коллекции", value: detail.collectionCount)
+                StatTile(title: "Друзья", value: detail.friendCount)
+                StatTile(title: "Комментарии", value: detail.commentCount)
+            }
+            .padding(.horizontal, 16)
+            if detail.watchedEpisodeCount > 0 {
+                Text("Просмотрено серий: \(detail.watchedEpisodeCount)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private var hiddenCounts: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "eye.slash")
+                .foregroundStyle(.secondary)
+            Text("Пользователь скрыл статистику")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .padding(.horizontal, 16)
+    }
+
+    private func badges(_ badges: [ProfileBadge]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Значки")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(badges) { badge in
+                        VStack(spacing: 6) {
+                            PosterImage(url: badge.artworkURL)
+                                .frame(width: 72, height: 72)
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .stroke(.white.opacity(0.10))
+                                }
+                            Text(badge.name)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .frame(width: 78)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(badge.name)
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+    }
+
+    private func friends(_ friends: [ProfileFriend]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Друзья")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(friends) { friend in
+                        NavigationLink(value: AppRoute.profile(friend.id)) {
+                            VStack(spacing: 6) {
+                                ProfileAvatar(url: friend.avatarURL, size: 64)
+                                    .overlay(alignment: .bottomTrailing) {
+                                        if friend.isOnline {
+                                            Circle()
+                                                .fill(.green)
+                                                .frame(width: 12, height: 12)
+                                                .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
+                                        }
+                                    }
+                                Text(friend.login)
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                    .frame(width: 76)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+    }
+
+    private func collections(_ collections: [ProfileCollection]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Коллекции")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(collections) { collection in
+                        Button {
+                            selectedCollection = collection
+                        } label: {
+                            CollectionCard(
+                                title: collection.title,
+                                image: collection.imageURL,
+                                releaseCount: collection.releaseCount
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+    }
+
+    private func history(_ releases: [AnimeRelease]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "История")
+            ReleaseGrid(releases: releases)
+        }
+    }
+
+    private func preferences(_ genres: [ProfilePreference]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Любимые жанры")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(genres) { genre in
+                        HStack(spacing: 6) {
+                            Text(genre.name)
+                            Text("\(genre.percentage)%")
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(.ultraThinMaterial, in: Capsule())
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+    }
+
+    // MARK: - Guest
+
+    private var guestContent: some View {
+        VStack(spacing: 22) {
+            ZStack {
+                LinearGradient(
+                    colors: [Color.indigo.opacity(0.38), Color.purple.opacity(0.14), Color(uiColor: .systemBackground)],
+                    startPoint: .topLeading,
+                    endPoint: .bottom
+                )
+                VStack(spacing: 12) {
+                    ProfileAvatar(url: nil, size: 96)
+                        .overlay {
+                            Circle()
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [.indigo.opacity(0.8), .purple.opacity(0.4)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 2
+                                )
+                                .padding(-5)
+                        }
+                    Text("Гостевой режим")
+                        .font(.title2.weight(.bold))
+                    Text("Каталог, поиск и закладки доступны без входа")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.vertical, 32)
+                .padding(.horizontal, 24)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(.horizontal, 16)
+
+            VStack(spacing: 10) {
+                Button {
+                    authMode = .password
+                } label: {
+                    Label("Войти по логину и паролю", systemImage: "person.badge.key")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                Button {
+                    authMode = .qr
+                } label: {
+                    Label("Войти по QR-коду", systemImage: "qrcode")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .controlSize(.large)
+            .padding(.horizontal, 16)
+
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "На этом устройстве")
+                HStack(spacing: 10) {
+                    StatTile(title: "Закладки", value: environment.library.bookmarks.count)
+                    StatTile(title: "История", value: environment.library.history.count)
+                }
+                .padding(.horizontal, 16)
+            }
+
+            Text("Войдите, чтобы синхронизировать списки, историю и рекомендации между устройствами.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+        }
+        .padding(.top, 8)
+    }
+}
+
+// MARK: - Pieces
+
+struct StatTile: View {
+    let title: String
+    let value: Int
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Text(value.formatted())
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 4)
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+    }
+}
+
+/// A wide collection tile: 16:9 cover, title and the number of titles inside.
+struct CollectionCard: View {
+    let title: String
+    let image: URL?
+    let releaseCount: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Color.clear
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .overlay { PosterImage(url: image) }
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.45)],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Text("\(releaseCount) тайтлов")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .frame(width: 180, alignment: .leading)
+    }
+}
