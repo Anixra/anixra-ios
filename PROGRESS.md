@@ -76,6 +76,9 @@
 - [x] Home/Search/Bookmarks/Settings используют `.toolbarTitleDisplayMode(.inlineLarge)`: крупный заголовок в тулбаре iOS 26 без tall large-title полосы, единые верхние отступы.
 - [x] Переключатели категорий Home прокручиваются edge-to-edge через `contentMargins(.horizontal, 16, for: .scrollContent)` вместо paddings на самом ScrollView.
 - [x] Info.plist не содержит `UIDesignRequiresCompatibility` и переопределений `UIUserInterfaceStyle`; нативное оформление не отключается.
+- [x] В CI добавлены снимки `ReleaseDetail` (тёмная/светлая тема) через `ANIXRA_INITIAL_RELEASE` и запуск на втором размере экрана (`08-home-compact`, `09-release-compact`); `Capture on a second screen size` не валит workflow, если второго симулятора нет.
+- [x] Прогон `46590060560` зелёный целиком (resolve/build/screenshots/release), 9 тестов в 2 suites pass. Сверка снимков: панель совпадает с эталоном нативного Liquid Glass (плавающая капсула, стекло, контент под ним); карточки равные, 2:3, постеры обрезаны, длинные названия в 2 строки; на детальной странице фон непрерывный, без стыка и полосы, кнопка «Назад» — одна системная стеклянная; верхние отступы Home/Search уменьшены на высоту tall large-title.
+- [ ] Не проверено автоматически: жест возврата свайпом и поведение при прокрутке (снимки статические, `simctl` не умеет свайпы). Оба поведения системные — кастомных перехватов нет.
 
 
 ## Ограничения

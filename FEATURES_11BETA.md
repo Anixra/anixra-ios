@@ -80,6 +80,7 @@ APK использует `StartActivity` → `MainActivity`, плавающий 
 - Карточки аниме: `Color.clear.aspectRatio(2:3)` задаёт геометрию, постер `scaledToFill` + `clipped`, название в две строки; intrinsic-размер изображения не меняет сетку. Адаптивные колонки 150…220 pt.
 - ReleaseDetail: один непрерывный размытый фон, уходящий в `systemBackground` и под navigation bar; системная кнопка «Назад» с Liquid Glass и свайп-жестом, без кастомных кругов.
 - Дополнительные панели используют `.ultraThinMaterial` только там, где внутри нет других кнопок.
+- CI-скриншоты: четыре вкладки, Home в тёмной/светлой теме, ReleaseDetail в тёмной/светлой теме и повтор Home/ReleaseDetail на втором размере экрана (`ANIXRA_INITIAL_TAB`, `ANIXRA_INITIAL_RELEASE`).
 
 ## 4. Backlog v1.1+
 
