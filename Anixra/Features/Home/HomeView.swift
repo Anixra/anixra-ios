@@ -367,12 +367,10 @@ struct HomeView: View {
         // glass surface owns the whole screen.
         .toolbar(showSearch ? .hidden : .visible, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationLink(value: AppRoute.profile(nil)) {
-                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
-                }
-                .accessibilityLabel("Профиль")
-            }
+            // Both items sit on the trailing side on purpose: with
+            // `.inlineLarge` the title owns the leading slot on iOS 26, so a
+            // leading toolbar item is demoted into the "…" overflow menu and
+            // the profile avatar disappears behind it.
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showSearch = true
@@ -380,6 +378,12 @@ struct HomeView: View {
                     Image(systemName: "magnifyingglass")
                 }
                 .accessibilityLabel("Поиск")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: AppRoute.profile(nil)) {
+                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
+                }
+                .accessibilityLabel("Профиль")
             }
         }
     }

@@ -102,12 +102,8 @@ struct DiscoverView: View {
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar(showSearch ? .hidden : .visible, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationLink(value: AppRoute.profile(nil)) {
-                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
-                }
-                .accessibilityLabel("Профиль")
-            }
+            // Trailing only: a leading item is swallowed by the "…" overflow
+            // once the inline-large title takes that slot on iOS 26.
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showSearch = true
@@ -115,6 +111,12 @@ struct DiscoverView: View {
                     Image(systemName: "magnifyingglass")
                 }
                 .accessibilityLabel("Поиск")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: AppRoute.profile(nil)) {
+                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
+                }
+                .accessibilityLabel("Профиль")
             }
         }
         .sheet(item: $sheet) { item in
