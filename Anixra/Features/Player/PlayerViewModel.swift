@@ -581,7 +581,7 @@ final class PlayerViewModel {
             notice = descriptiveMessage(for: error)
             // A failed restore already left an honest failure in place; never
             // overwrite it with "ready".
-            if !phase.isFailure {
+            if phase.failureMessage == nil {
                 phase = selectedStream != nil ? .ready : .failed(descriptiveMessage(for: error))
             }
             scheduleNoticeDismiss()
