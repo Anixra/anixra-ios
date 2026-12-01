@@ -643,7 +643,7 @@ final class PlayerViewModel {
     // MARK: - Controls and panels
 
     func toggleControls() {
-        guard !controlsLocked, activePanel == nil else { return }
+        guard !controlsLocked, activePanel == nil, !phase.isLoading else { return }
         controlsVisible.toggle()
         if controlsVisible {
             scheduleControlsHide()

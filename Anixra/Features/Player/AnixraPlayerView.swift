@@ -67,6 +67,7 @@ private struct PlayerStage: View {
                     // Registering the PiP controller mutates observable state;
                     // do it after the view update, never during it.
                     Task { @MainActor in
+                        guard environment.playback.viewModel === model else { return }
                         environment.playback.pictureInPicture.configure(layer: layer)
                     }
                 }
