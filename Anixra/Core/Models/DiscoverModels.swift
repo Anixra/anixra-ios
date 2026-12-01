@@ -25,12 +25,12 @@ struct DiscoverHub: Codable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         code = c.decodeLossyInt(forKey: .code)
-        interesting = c.decodeDefault([DiscoverInteresting].self, forKey: .interesting, default: [])
-        recommendations = c.decodeDefault([AnimeRelease].self, forKey: .recommendations, default: [])
-        watching = c.decodeDefault([AnimeRelease].self, forKey: .watching, default: [])
-        discussing = c.decodeDefault([AnimeRelease].self, forKey: .discussing, default: [])
-        collections = c.decodeDefault([DiscoverCollection].self, forKey: .collections, default: [])
-        comments = c.decodeDefault([ReleaseComment].self, forKey: .comments, default: [])
+        interesting = c.decodeLossyArray(DiscoverInteresting.self, forKey: .interesting)
+        recommendations = c.decodeLossyArray(AnimeRelease.self, forKey: .recommendations)
+        watching = c.decodeLossyArray(AnimeRelease.self, forKey: .watching)
+        discussing = c.decodeLossyArray(AnimeRelease.self, forKey: .discussing)
+        collections = c.decodeLossyArray(DiscoverCollection.self, forKey: .collections)
+        comments = c.decodeLossyArray(ReleaseComment.self, forKey: .comments)
         recommendationsPage = c.decodeLossyInt(forKey: .recommendationsPage)
         collectionsPage = c.decodeLossyInt(forKey: .collectionsPage)
         collectionsPageCount = c.decodeLossyInt(forKey: .collectionsPageCount)
@@ -104,7 +104,7 @@ struct DiscoverCollection: Codable, Sendable, Identifiable, Hashable {
         commentCount = c.decodeLossyInt(forKey: .commentCount)
         isPrivate = c.decodeDefault(Bool.self, forKey: .isPrivate, default: false)
         creator = try? c.decodeIfPresent(ProfileSnippet.self, forKey: .creator)
-        releasesPreview = c.decodeDefault([AnimeRelease].self, forKey: .releasesPreview, default: [])
+        releasesPreview = c.decodeLossyArray(AnimeRelease.self, forKey: .releasesPreview)
     }
 }
 

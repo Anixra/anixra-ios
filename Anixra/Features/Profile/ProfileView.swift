@@ -162,9 +162,13 @@ struct ProfileView: View {
     }
 
     private func hero(_ detail: ProfileDetail) -> some View {
-        VStack(spacing: 12) {
+        // The official profile has a cover behind the avatar. A watch-history
+        // poster makes the best cover; without one the avatar itself is washed
+        // out behind the gradient.
+        let cover = detail.history.first?.imageURL ?? detail.avatarURL
+        return VStack(spacing: 12) {
             ZStack {
-                PosterImage(url: detail.avatarURL)
+                PosterImage(url: cover)
                     .frame(height: 190)
                     .blur(radius: 40)
                     .opacity(0.55)
@@ -532,10 +536,21 @@ struct CollectionCard: View {
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
-            Text("\(releaseCount) тайтлов")
+            Text(releaseCount > 0 ? "\(releaseCount) \(Self.titlesWord(releaseCount))" : "Коллекция")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
         .frame(width: 180, alignment: .leading)
+    }
+
+    private static func titlesWord(_ count: Int) -> String {
+        let remainder100 = count % 100
+        let remainder10 = count % 10
+        if (11...14).contains(remainder100) { return "тайтлов" }
+        switch remainder10 {
+        case 1: return "тайтл"
+        case 2...4: return "тайтла"
+        default: return "тайтлов"
+        }
     }
 }

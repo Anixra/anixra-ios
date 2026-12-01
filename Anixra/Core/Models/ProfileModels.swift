@@ -129,13 +129,13 @@ struct ProfileDetail: Codable, Sendable, Identifiable {
         badgeCount = c.decodeLossyInt(forKey: .badgeCount)
 
         badge = try? c.decodeIfPresent(ProfileBadge.self, forKey: .badge)
-        badgesPreview = c.decodeDefault([ProfileBadge].self, forKey: .badgesPreview, default: [])
-        friendsPreview = c.decodeDefault([ProfileFriend].self, forKey: .friendsPreview, default: [])
-        collectionsPreview = c.decodeDefault([ProfileCollection].self, forKey: .collectionsPreview, default: [])
-        history = c.decodeDefault([AnimeRelease].self, forKey: .history, default: [])
-        preferredGenres = c.decodeDefault([ProfilePreference].self, forKey: .preferredGenres, default: [])
-        preferredAudiences = c.decodeDefault([ProfilePreference].self, forKey: .preferredAudiences, default: [])
-        preferredThemes = c.decodeDefault([ProfilePreference].self, forKey: .preferredThemes, default: [])
+        badgesPreview = c.decodeLossyArray(ProfileBadge.self, forKey: .badgesPreview)
+        friendsPreview = c.decodeLossyArray(ProfileFriend.self, forKey: .friendsPreview)
+        collectionsPreview = c.decodeLossyArray(ProfileCollection.self, forKey: .collectionsPreview)
+        history = c.decodeLossyArray(AnimeRelease.self, forKey: .history)
+        preferredGenres = c.decodeLossyArray(ProfilePreference.self, forKey: .preferredGenres)
+        preferredAudiences = c.decodeLossyArray(ProfilePreference.self, forKey: .preferredAudiences)
+        preferredThemes = c.decodeLossyArray(ProfilePreference.self, forKey: .preferredThemes)
     }
 }
 
@@ -234,7 +234,7 @@ struct ProfileCollection: Codable, Sendable, Identifiable, Hashable {
     var imageURL: URL? { URL(string: image) }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, image, creator
+        case id, title, image, creator, releases
         case details = "description"
         case releaseCount = "release_count"
         case favoritesCount = "favorites_count"
@@ -248,11 +248,17 @@ struct ProfileCollection: Codable, Sendable, Identifiable, Hashable {
         title = c.decodeLossyString(forKey: .title)
         details = c.decodeLossyString(forKey: .details)
         image = c.decodeLossyString(forKey: .image)
-        releaseCount = c.decodeLossyInt(forKey: .releaseCount)
         favoritesCount = c.decodeLossyInt(forKey: .favoritesCount)
         commentCount = c.decodeLossyInt(forKey: .commentCount)
         creator = try? c.decodeIfPresent(ProfileSnippet.self, forKey: .creator)
-        releasesPreview = c.decodeDefault([AnimeRelease].self, forKey: .releasesPreview, default: [])
+        // `collections_preview` carries no `release_count` and may put bare
+        // release ids into `releases`; only real objects survive the lossy
+        // decode. A preview from either key is better than an empty card.
+        let preview = c.decodeLossyArray(AnimeRelease.self, forKey: .releasesPreview)
+        let full = c.decodeLossyArray(AnimeRelease.self, forKey: .releases)
+        let chosen = preview.isEmpty ? full : preview
+        releasesPreview = chosen
+        releaseCount = max(c.decodeLossyInt(forKey: .releaseCount), chosen.count)
     }
 }
 

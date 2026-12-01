@@ -58,7 +58,9 @@ struct ProfileAndDiscoverTests {
         #expect(!profile.isCountsHidden)
         #expect(!profile.badgesPreview.isEmpty)
         #expect(!profile.friendsPreview.isEmpty)
-        #expect(!profile.collectionsPreview.isEmpty)
+        // `collections_preview` mixes collection objects with bare ids (25, 26
+        // in the live payload); only the real object must survive.
+        #expect(profile.collectionsPreview.count == 1)
         #expect(!profile.history.isEmpty)
         #expect(!profile.preferredGenres.isEmpty)
         // Badge artwork resolves through the PNG preview first.
