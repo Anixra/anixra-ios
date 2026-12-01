@@ -202,7 +202,11 @@ struct SearchOverlay: View {
         }
         .task {
             if model == nil { model = SearchViewModel(api: api) }
-            isFocused = true
+            // Focusing raises the simulator keyboard, which covers the whole
+            // result grid in the CI capture. Skip it only for that capture.
+            if ProcessInfo.processInfo.environment["ANIXRA_OPEN_SEARCH"] != "1" {
+                isFocused = true
+            }
             // CI aid: open the filters sheet straight away for a screenshot.
             if ProcessInfo.processInfo.environment["ANIXRA_OPEN_FILTERS"] == "1" {
                 try? await Task.sleep(for: .milliseconds(600))
@@ -368,28 +372,76 @@ private struct FiltersView: View {
 
     private var basicsCard: some View {
         FilterCard(title: "Основное") {
-            VStack(spacing: 12) {
-                Picker("Статус", selection: $model.filter.statusId) {
-                    Text("Любой").tag(Int?.none)
-                    Text("Выходит").tag(Int?.some(1))
-                    Text("Завершён").tag(Int?.some(2))
-                    Text("Анонс").tag(Int?.some(3))
-                }
-                Picker("Тип", selection: $model.filter.categoryId) {
-                    Text("Любой").tag(Int?.none)
-                    Text("Сериал").tag(Int?.some(1))
-                    Text("Фильм").tag(Int?.some(2))
-                    Text("OVA").tag(Int?.some(3))
-                    Text("Спешл").tag(Int?.some(4))
-                }
-                Picker("Сортировка", selection: $model.filter.sort) {
-                    Text("По популярности").tag(0)
-                    Text("По дате").tag(1)
-                    Text("По оценке").tag(2)
-                    Text("По алфавиту").tag(3)
-                }
+            VStack(spacing: 0) {
+                FilterMenuRow(
+                    title: "Статус",
+                    selection: $model.filter.statusId,
+                    display: statusLabel,
+                    options: [
+                        ("Любой", nil),
+                        ("Выходит", 1),
+                        ("Завершён", 2),
+                        ("Анонс", 3)
+                    ]
+                )
+                rowDivider
+                FilterMenuRow(
+                    title: "Тип",
+                    selection: $model.filter.categoryId,
+                    display: typeLabel,
+                    options: [
+                        ("Любой", nil),
+                        ("Сериал", 1),
+                        ("Фильм", 2),
+                        ("OVA", 3),
+                        ("Спешл", 4)
+                    ]
+                )
+                rowDivider
+                FilterMenuRow(
+                    title: "Сортировка",
+                    selection: $model.filter.sort,
+                    display: sortLabel,
+                    options: [
+                        ("По популярности", 0),
+                        ("По дате", 1),
+                        ("По оценке", 2),
+                        ("По алфавиту", 3)
+                    ]
+                )
             }
-            .pickerStyle(.menu)
+        }
+    }
+
+    private var rowDivider: some View {
+        Divider().opacity(0.5)
+    }
+
+    private var statusLabel: String {
+        switch model.filter.statusId {
+        case 1: return "Выходит"
+        case 2: return "Завершён"
+        case 3: return "Анонс"
+        default: return "Любой"
+        }
+    }
+
+    private var typeLabel: String {
+        switch model.filter.categoryId {
+        case 1: return "Сериал"
+        case 2: return "Фильм"
+        case 3: return "OVA"
+        case 4: return "Спешл"
+        default: return "Любой"
+        }
+    }
+
+    private var sortLabel: String {
+        switch model.filter.sort {
+        case 1: return "По дате"
+        case 2: return "По оценке"
+        case 3: return "По алфавиту"
+        default: return "По популярности"
         }
     }
 
@@ -544,6 +596,7 @@ private struct FilterDisclosureCard<Content: View>: View {
             HStack(spacing: 8) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                 Spacer(minLength: 0)
                 if !summary.isEmpty {
                     Text(summary)
@@ -559,6 +612,45 @@ private struct FilterDisclosureCard<Content: View>: View {
             Color(uiColor: .secondarySystemGroupedBackground),
             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
         )
+    }
+}
+
+private struct FilterMenuRow<T: Hashable>: View {
+    let title: String
+    @Binding var selection: T
+    let display: String
+    let options: [(label: String, value: T)]
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .font(.subheadline)
+            Spacer(minLength: 8)
+            Menu {
+                ForEach(options.indices, id: \.self) { index in
+                    let option = options[index]
+                    Button {
+                        selection = option.value
+                    } label: {
+                        if option.value == selection {
+                            Label(option.label, systemImage: "checkmark")
+                        } else {
+                            Text(option.label)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(display)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .padding(.vertical, 10)
     }
 }
 
