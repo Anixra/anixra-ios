@@ -17,7 +17,7 @@ struct AnixraApp: App {
 
 struct RootTabView: View {
     enum Tab: String, Hashable, CaseIterable {
-        case home, search, bookmarks, settings
+        case home, bookmarks, settings
     }
 
     @State private var selection: Tab = .home
@@ -39,9 +39,6 @@ struct RootTabView: View {
             AppNavigation(initialRelease: initialReleaseID) { HomeView() }
                 .tabItem { Label("Главная", systemImage: "house.fill") }
                 .tag(Tab.home)
-            AppNavigation { SearchView() }
-                .tabItem { Label("Поиск", systemImage: "magnifyingglass") }
-                .tag(Tab.search)
             AppNavigation { BookmarksView() }
                 .tabItem { Label("Закладки", systemImage: "bookmark.fill") }
                 .tag(Tab.bookmarks)

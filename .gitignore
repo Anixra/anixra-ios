@@ -12,6 +12,7 @@ screenshots-new.zip
 dist_site/
 dist_release/
 dist_version/
+dist_screens/
 dist/
 Anixra.xcodeproj/
 __pycache__/

@@ -305,45 +305,77 @@ struct HomeView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: HomeViewModel?
     @State private var visibleRelease: Int?
+    @State private var showSearch = false
 
     private var initialSection: HomeSection {
         ProcessInfo.processInfo.environment["ANIXRA_INITIAL_SECTION"]
             .flatMap(HomeSection.init(rawValue:)) ?? .latest
     }
 
+    private var initialSearch: Bool {
+        ProcessInfo.processInfo.environment["ANIXRA_OPEN_SEARCH"] == "1"
+    }
+
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                if let record = continueWatching {
-                    continueCarousel(record)
+        ZStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    if let record = continueWatching {
+                        continueCarousel(record)
+                    }
+                    sectionPicker
+                    if let model {
+                        content(model)
+                    } else {
+                        feedLoading
+                    }
                 }
-                sectionPicker
-                if let model {
-                    content(model)
-                } else {
-                    feedLoading
-                }
+                .padding(.bottom, 20)
             }
-            .padding(.bottom, 20)
+            // Tracks the release at the top. Writing the bound id restores a
+            // visited section to its saved position once its cached items are
+            // laid out. A ScrollViewProxy is deliberately not used: it is not
+            // Sendable, so capturing it in the `Task` used for a delayed scroll
+            // is a Swift 6 strict-concurrency error.
+            .scrollPosition(id: $visibleRelease)
+            .refreshable { await model?.refresh() }
+
+            // Search lives on Home now: the glass hover covers the feed,
+            // dimmed behind an ultra-thin material.
+            if showSearch {
+                SearchOverlay(api: environment.api) {
+                    showSearch = false
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                .zIndex(1)
+            }
         }
-        // Tracks the release at the top. Writing the bound id restores a visited
-        // section to its saved position once its cached items are laid out. A
-        // ScrollViewProxy is deliberately not used: it is not Sendable, so
-        // capturing it in the `Task` used for a delayed scroll is a Swift 6
-        // strict-concurrency error.
-        .scrollPosition(id: $visibleRelease)
-        .refreshable { await model?.refresh() }
+        .animation(.snappy(duration: 0.28), value: showSearch)
         .task {
             if model == nil {
                 model = HomeViewModel(api: environment.api, initialSection: initialSection)
             }
             await model?.ensureLoaded()
+            if initialSearch { showSearch = true }
         }
         .navigationTitle("Anixra")
         // iOS 26's inline-large title keeps the prominent title in the toolbar
         // instead of reserving the tall legacy large-title band, so the feed
         // starts right under the status area and stays consistent with Search.
         .toolbarTitleDisplayMode(.inlineLarge)
+        // While the search hover is open the navigation bar steps aside so the
+        // glass surface owns the whole screen.
+        .toolbar(showSearch ? .hidden : .visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showSearch = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .accessibilityLabel("Поиск")
+            }
+        }
     }
 
     private func select(_ section: HomeSection) {

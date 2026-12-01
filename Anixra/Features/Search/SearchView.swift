@@ -150,38 +150,46 @@ final class SearchViewModel {
     }
 }
 
-struct SearchView: View {
-    @Environment(AppEnvironment.self) private var environment
+struct SearchOverlay: View {
+    let api: AnixartAPIClient
+    let onClose: () -> Void
+
     @State private var model: SearchViewModel?
     @State private var showFilters = false
+    @FocusState private var isFocused: Bool
+
+    init(api: AnixartAPIClient, onClose: @escaping () -> Void) {
+        self.api = api
+        self.onClose = onClose
+    }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 18) {
-                if let model {
-                    content(model)
-                } else {
-                    ProgressView("Загрузка каталога…")
-                        .frame(maxWidth: .infinity, minHeight: 240)
+        ZStack(alignment: .top) {
+            // The glass hover: the Home feed stays visible, blurred behind an
+            // ultra-thin material, so search is one tap away without a tab.
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+
+            VStack(spacing: 0) {
+                searchBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 10)
+
+                ScrollView {
+                    LazyVStack(spacing: 18) {
+                        if let model {
+                            results(model)
+                        } else {
+                            ProgressView()
+                                .frame(maxWidth: .infinity, minHeight: 200)
+                        }
+                    }
+                    .padding(.bottom, 32)
                 }
-            }
-            .padding(.bottom, 20)
-        }
-        .navigationTitle("Поиск")
-        // Match Home: the title sits in the toolbar (iOS 26 inline-large)
-        // instead of the tall large-title band. The trailing filter button and
-        // the system search field keep their native Liquid Glass styling.
-        .toolbarTitleDisplayMode(.inlineLarge)
-        .searchable(text: queryBinding, prompt: "Название аниме")
-        .onSubmit(of: .search) { Task { await model?.search() } }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showFilters = true
-                } label: {
-                    Image(systemName: model?.activeFilterCount ?? 0 > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                }
-                .accessibilityLabel("Фильтры")
+                .scrollDismissesKeyboard(.interactively)
             }
         }
         .sheet(isPresented: $showFilters) {
@@ -192,37 +200,97 @@ struct SearchView: View {
                 }
             }
         }
-        .task(id: model?.query) {
-            guard let model else {
-                self.model = SearchViewModel(api: environment.api)
-                return
+        .task {
+            if model == nil { model = SearchViewModel(api: api) }
+            isFocused = true
+            // CI aid: open the filters sheet straight away for a screenshot.
+            if ProcessInfo.processInfo.environment["ANIXRA_OPEN_FILTERS"] == "1" {
+                try? await Task.sleep(for: .milliseconds(600))
+                showFilters = true
             }
+        }
+        .task(id: model?.query) {
+            guard let model else { return }
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
             await model.search()
         }
     }
 
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Поиск аниме", text: queryBinding)
+                    .focused($isFocused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .onSubmit { Task { await model?.search() } }
+                if model?.query.isEmpty == false {
+                    Button {
+                        model?.query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(.regularMaterial, in: Capsule())
+
+            Button {
+                showFilters = true
+            } label: {
+                Image(systemName: (model?.activeFilterCount ?? 0) > 0
+                      ? "line.3.horizontal.decrease.circle.fill"
+                      : "line.3.horizontal.decrease.circle")
+                    .font(.title3)
+                    .frame(width: 44, height: 44)
+                    .background(.regularMaterial, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Фильтры")
+
+            Button {
+                onClose()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.headline)
+                    .frame(width: 44, height: 44)
+                    .background(.regularMaterial, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Закрыть")
+        }
+    }
+
     @ViewBuilder
-    private func content(_ model: SearchViewModel) -> some View {
+    private func results(_ model: SearchViewModel) -> some View {
         if model.isLoading, model.releases.isEmpty {
-            ProgressView("Поиск…")
+            ProgressView("Поиск")
                 .frame(maxWidth: .infinity, minHeight: 240)
+                .padding(.horizontal, 16)
         } else if let message = model.errorMessage, model.releases.isEmpty {
             ErrorRetryView(message: message) { Task { await model.search() } }
+                .padding(.horizontal, 16)
         } else if !model.isLoading, model.releases.isEmpty {
             ContentUnavailableView(
                 "Ничего не найдено",
                 systemImage: "magnifyingglass",
-                description: Text("Измените запрос или фильтры")
+                description: Text("Попробуйте изменить фильтры")
             )
             .frame(maxWidth: .infinity, minHeight: 260)
+            .padding(.horizontal, 16)
         } else {
             ReleaseGrid(releases: model.releases)
             if model.isLoadingMore {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Загружаем ещё…").font(.footnote).foregroundStyle(.secondary)
+                    Text("Загрузка ещё").font(.footnote).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -250,93 +318,44 @@ struct SearchView: View {
         Binding(
             get: { model?.query ?? "" },
             set: { newValue in
-                if model == nil { model = SearchViewModel(api: environment.api) }
+                if model == nil { model = SearchViewModel(api: api) }
                 model?.query = newValue
             }
         )
     }
 }
 
+// MARK: - Filters
+
+/// Reorganized from one long scroll of every control into compact blocks:
+/// the essentials are always visible, and the heavy lists (years, the ~90
+/// genres, the dubber directory) live in collapsible disclosures so the sheet
+/// no longer overflows.
 private struct FiltersView: View {
     @Bindable var model: SearchViewModel
     let apply: () -> Void
-    @Environment(\.dismiss) private var dismiss
+    @State private var showYears = false
+    @State private var showGenres = false
+    @State private var showDubbers = false
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Основное") {
-                    Picker("Статус", selection: $model.filter.statusId) {
-                        Text("Любой").tag(Int?.none)
-                        Text("Завершён").tag(Int?.some(1))
-                        Text("Онгоинг").tag(Int?.some(2))
-                        Text("Анонс").tag(Int?.some(3))
-                    }
-                    Picker("Категория", selection: $model.filter.categoryId) {
-                        Text("Любая").tag(Int?.none)
-                        Text("Сериал").tag(Int?.some(1))
-                        Text("Фильм").tag(Int?.some(2))
-                        Text("OVA").tag(Int?.some(3))
-                        Text("Дорама").tag(Int?.some(4))
-                    }
-                    Picker("Сортировка", selection: $model.filter.sort) {
-                        Text("По обновлению").tag(0)
-                        Text("По рейтингу").tag(1)
-                        Text("По году").tag(2)
-                        Text("По популярности").tag(3)
-                    }
-                    TextField("Год от", text: startYearText)
-                        .keyboardType(.numberPad)
-                    TextField("Год до", text: endYearText)
-                        .keyboardType(.numberPad)
-                    Picker("Сезон", selection: $model.filter.season) {
-                        Text("Любой").tag(Int?.none)
-                        Text("Зима").tag(Int?.some(1))
-                        Text("Весна").tag(Int?.some(2))
-                        Text("Лето").tag(Int?.some(3))
-                        Text("Осень").tag(Int?.some(4))
-                    }
+            ScrollView {
+                VStack(spacing: 14) {
+                    basicsCard
+                    yearsCard
+                    genresCard
+                    dubbersCard
                 }
-
-                Section {
-                    Toggle("Исключить выбранные жанры", isOn: $model.filter.isGenresExcludeModeEnabled)
-                    GenreSelector(selected: $model.filter.genres)
-                } header: {
-                    Text("Жанры")
-                }
-
-                Section("Озвучки") {
-                    if model.dubbersLoading {
-                        HStack { ProgressView(); Text("Загрузка…").foregroundStyle(.secondary) }
-                    } else if let error = model.dubbersError, model.dubbers.isEmpty {
-                        Text(error).font(.footnote).foregroundStyle(.secondary)
-                        Button("Повторить") { Task { await model.loadDirectory() } }
-                    } else if model.dubbers.isEmpty {
-                        Text("Справочник озвучек пуст").font(.footnote).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(model.dubbers) { dubber in
-                            Toggle(dubber.name, isOn: Binding(
-                                get: { model.filter.types.contains(dubber.id) },
-                                set: { selected in
-                                    if selected {
-                                        model.filter.types.append(dubber.id)
-                                    } else {
-                                        model.filter.types.removeAll { $0 == dubber.id }
-                                    }
-                                    model.filter.types = Array(Set(model.filter.types)).sorted()
-                                }
-                            ))
-                        }
-                    }
-                }
+                .padding(16)
             }
+            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Фильтры")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Сбросить") {
-                        model.filter = FilterRequest()
-                    }
+                    Button("Сбросить") { model.filter = FilterRequest() }
+                        .disabled(model.activeFilterCount == 0)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Применить", action: apply)
@@ -345,6 +364,135 @@ private struct FiltersView: View {
             .task { await model.loadDirectory() }
         }
         .presentationDetents([.large])
+    }
+
+    private var basicsCard: some View {
+        FilterCard(title: "Основное") {
+            VStack(spacing: 12) {
+                Picker("Статус", selection: $model.filter.statusId) {
+                    Text("Любой").tag(Int?.none)
+                    Text("Выходит").tag(Int?.some(1))
+                    Text("Завершён").tag(Int?.some(2))
+                    Text("Анонс").tag(Int?.some(3))
+                }
+                Picker("Тип", selection: $model.filter.categoryId) {
+                    Text("Любой").tag(Int?.none)
+                    Text("Сериал").tag(Int?.some(1))
+                    Text("Фильм").tag(Int?.some(2))
+                    Text("OVA").tag(Int?.some(3))
+                    Text("Спешл").tag(Int?.some(4))
+                }
+                Picker("Сортировка", selection: $model.filter.sort) {
+                    Text("По популярности").tag(0)
+                    Text("По дате").tag(1)
+                    Text("По оценке").tag(2)
+                    Text("По алфавиту").tag(3)
+                }
+            }
+            .pickerStyle(.menu)
+        }
+    }
+
+    private var yearsCard: some View {
+        FilterDisclosureCard(
+            title: "Годы и сезон",
+            summary: yearSummary,
+            isExpanded: $showYears
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    TextField("Год от", text: startYearText)
+                        .keyboardType(.numberPad)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Год до", text: endYearText)
+                        .keyboardType(.numberPad)
+                        .textFieldStyle(.roundedBorder)
+                }
+                Picker("Сезон", selection: $model.filter.season) {
+                    Text("Любой").tag(Int?.none)
+                    Text("Зима").tag(Int?.some(1))
+                    Text("Весна").tag(Int?.some(2))
+                    Text("Лето").tag(Int?.some(3))
+                    Text("Осень").tag(Int?.some(4))
+                }
+                .pickerStyle(.menu)
+            }
+        }
+    }
+
+    private var genresCard: some View {
+        FilterDisclosureCard(
+            title: "Жанры",
+            summary: genresSummary,
+            isExpanded: $showGenres
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle("Исключить выбранные", isOn: $model.filter.isGenresExcludeModeEnabled)
+                    .font(.subheadline)
+                GenreSelector(selected: $model.filter.genres)
+            }
+        }
+    }
+
+    private var dubbersCard: some View {
+        FilterDisclosureCard(
+            title: "Озвучки",
+            summary: dubbersSummary,
+            isExpanded: $showDubbers
+        ) {
+            dubbersContent
+        }
+    }
+
+    @ViewBuilder
+    private var dubbersContent: some View {
+        if model.dubbersLoading {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Загрузка").foregroundStyle(.secondary)
+            }
+        } else if let error = model.dubbersError, model.dubbers.isEmpty {
+            Text(error).font(.footnote).foregroundStyle(.secondary)
+            Button("Повторить") { Task { await model.loadDirectory() } }
+        } else if model.dubbers.isEmpty {
+            Text("Список озвучек пуст").font(.footnote).foregroundStyle(.secondary)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(model.dubbers) { dubber in
+                    Toggle(dubber.name, isOn: Binding(
+                        get: { model.filter.types.contains(dubber.id) },
+                        set: { selected in
+                            if selected {
+                                model.filter.types.append(dubber.id)
+                            } else {
+                                model.filter.types.removeAll { $0 == dubber.id }
+                            }
+                            model.filter.types = Array(Set(model.filter.types)).sorted()
+                        }
+                    ))
+                    .font(.subheadline)
+                }
+            }
+        }
+    }
+
+    private var yearSummary: String {
+        let from = model.filter.startYear.map(String.init)
+        let to = model.filter.endYear.map(String.init)
+        switch (from, to) {
+        case let (f?, t?): return "\(f)–\(t)"
+        case let (f?, nil): return "с \(f)"
+        case let (nil, t?): return "до \(t)"
+        default: return ""
+        }
+    }
+
+    private var genresSummary: String {
+        model.filter.genres.isEmpty ? "" : "\(model.filter.genres.count) выбрано"
+    }
+
+    private var dubbersSummary: String {
+        model.filter.types.isEmpty ? "" : "\(model.filter.types.count) выбрано"
     }
 
     private var startYearText: Binding<String> {
@@ -358,6 +506,58 @@ private struct FiltersView: View {
         Binding(
             get: { model.filter.endYear.map(String.init) ?? "" },
             set: { model.filter.endYear = Int($0.trimmingCharacters(in: .whitespaces)) }
+        )
+    }
+}
+
+private struct FilterCard<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            content
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
+    }
+}
+
+private struct FilterDisclosureCard<Content: View>: View {
+    let title: String
+    let summary: String
+    @Binding var isExpanded: Bool
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isExpanded) {
+            content
+                .padding(.top, 12)
+        } label: {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                Spacer(minLength: 0)
+                if !summary.isEmpty {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .tint(.indigo)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
         )
     }
 }

@@ -258,10 +258,27 @@ jobs:
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
 
+          # Search now lives on Home as a glass hover. ANIXRA_OPEN_SEARCH opens
+          # that overlay on launch; ANIXRA_OPEN_FILTERS then opens the rebuilt
+          # filters sheet on top so its block/collapsible layout is captured.
+          launch_search() {
+            local appearance="$1" filters="$2"
+            xcrun simctl ui "$UDID" appearance "$appearance"
+            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
+            sleep 2
+            SIMCTL_CHILD_ANIXRA_INITIAL_TAB=home \
+            SIMCTL_CHILD_ANIXRA_OPEN_SEARCH=1 \
+            SIMCTL_CHILD_ANIXRA_OPEN_FILTERS="$filters" \
+              xcrun simctl launch "$UDID" app.anixra.ios
+            sleep 14
+          }
+
           launch_tab dark home
           snap 01-home-dark 6
-          launch_tab dark search
-          snap 03-search-dark 6
+          launch_search dark 0
+          snap 03-search-dark 3
+          launch_search dark 1
+          snap 14-filters-dark 3
           launch_tab dark bookmarks
           snap 04-bookmarks-dark 6
           launch_tab dark settings
