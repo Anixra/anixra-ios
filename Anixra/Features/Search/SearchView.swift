@@ -99,6 +99,10 @@ struct SearchView: View {
             .padding(.bottom, 20)
         }
         .navigationTitle("Поиск")
+        // Match Home: the title sits in the toolbar (iOS 26 inline-large)
+        // instead of the tall large-title band. The trailing filter button and
+        // the system search field keep their native Liquid Glass styling.
+        .toolbarTitleDisplayMode(.inlineLarge)
         .searchable(text: queryBinding, prompt: "Название аниме")
         .onSubmit(of: .search) { Task { await model?.search() } }
         .toolbar {

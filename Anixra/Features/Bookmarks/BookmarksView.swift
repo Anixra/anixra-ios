@@ -77,6 +77,7 @@ struct BookmarksView: View {
             .padding(.bottom, 20)
         }
         .navigationTitle("Закладки")
+        .toolbarTitleDisplayMode(.inlineLarge)
         .refreshable { await model?.synchronize(environment) }
         .sheet(isPresented: $showAuth) {
             AuthView()

@@ -270,14 +270,130 @@ jobs:
           launch_tab light home
           snap 02-home-light 6
 
+          # Release detail: the CI comment above the tab launch explains why this
+          # needs its own process (`ANIXRA_INITIAL_RELEASE` pre-pushes the screen).
+          # 20817 is a live release with screenshots and related titles.
+          launch_release() {
+            local appearance="$1"
+            xcrun simctl ui "$UDID" appearance "$appearance"
+            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
+            sleep 2
+            SIMCTL_CHILD_ANIXRA_INITIAL_RELEASE=20817 \
+              xcrun simctl launch "$UDID" app.anixra.ios
+            # The detail screen fetches the release over the network; give it time.
+            sleep 16
+          }
+          launch_release dark
+          snap 06-release-dark 4
+          launch_release light
+          snap 07-release-light 4
+
           xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
+          # Capture the log while this device is still booted: the next step may
+          # shut it down to free the slot for the second phone model.
+          xcrun simctl spawn "$UDID" log show --last 10m \
+            --predicate 'process == "Anixra"' --style compact \
+            > screenshots/app.log 2>&1 || true
+
+      - name: Capture on a second screen size
+        continue-on-error: true
+        run: |
+          UDID="${{ steps.sim.outputs.udid }}"
+          # A second phone model proves the grid and the hero do not depend on one
+          # screen width. Best effort: the primary captures are what the release
+          # job needs, so this step must never fail the workflow by itself.
+          xcrun simctl list devices available --json > /tmp/devices.json
+          SECOND=$(python3 - "$UDID" /tmp/devices.json <<'PY'
+          import json, sys
+          primary, path = sys.argv[1], sys.argv[2]
+          devices = json.load(open(path))["devices"]
+
+          def score(name):
+              if "mini" in name or name.endswith("e"):
+                  return 0
+              if "Max" in name or "Plus" in name:
+                  return 3
+              if "Pro" in name:
+                  return 2
+              return 1
+
+          phones = [d for items in devices.values() for d in items
+                    if d.get("name", "").startswith("iPhone") and d.get("isAvailable")]
+          if not phones:
+              sys.exit(1)
+          primary_score = next((score(d["name"]) for d in phones if d["udid"] == primary), 1)
+          others = [d for d in phones if d["udid"] != primary]
+          if not others:
+              sys.exit(1)
+          others.sort(key=lambda d: score(d["name"]))
+          pick = others[0] if score(others[0]["name"]) != primary_score else others[-1]
+          print(pick["udid"])
+          print(pick["name"], file=sys.stderr)
+          PY
+          ) || SECOND=""
+          if [ -z "$SECOND" ]; then
+            echo "::warning::no second iPhone simulator available; skipped compact screenshots"
+            exit 0
+          fi
+
+          xcrun simctl shutdown "$UDID" 2>/dev/null || true
+          xcrun simctl boot "$SECOND" 2>/dev/null || true
+          BOOTED=1
+          python3 - "$SECOND" <<'PY' || BOOTED=0
+          import json, subprocess, sys, time
+          udid = sys.argv[1]
+          deadline = time.monotonic() + 180
+          while time.monotonic() < deadline:
+              out = subprocess.run(
+                  ["xcrun", "simctl", "list", "devices", "available", "--json"],
+                  capture_output=True, text=True, check=False).stdout
+              try:
+                  devices = json.loads(out)["devices"]
+              except Exception:
+                  devices = {}
+              if any(d.get("udid") == udid and d.get("state") == "Booted"
+                     for items in devices.values() for d in items):
+                  sys.exit(0)
+              time.sleep(3)
+          sys.exit(1)
+          PY
+          if [ "$BOOTED" != "1" ]; then
+            echo "::warning::second simulator did not boot; skipped compact screenshots"
+            exit 0
+          fi
+
+          xcrun simctl status_bar "$SECOND" override \
+            --time "9:41" --batteryState charged --batteryLevel 100 \
+            --cellularMode active --cellularBars 4 --wifiMode active --wifiBars 3
+          xcrun simctl install "$SECOND" "$SIM_APP"
+
+          SIMCTL_CHILD_ANIXRA_INITIAL_TAB=home \
+            xcrun simctl launch "$SECOND" app.anixra.ios
+          sleep 12
+          xcrun simctl io "$SECOND" screenshot "screenshots/08-home-compact.png"
+
+          xcrun simctl terminate "$SECOND" app.anixra.ios 2>/dev/null || true
+          sleep 2
+          SIMCTL_CHILD_ANIXRA_INITIAL_RELEASE=20817 \
+            xcrun simctl launch "$SECOND" app.anixra.ios
+          sleep 16
+          xcrun simctl io "$SECOND" screenshot "screenshots/09-release-compact.png"
 
       - name: Collect app logs
         if: always()
         run: |
           UDID="${{ steps.sim.outputs.udid }}"
           mkdir -p screenshots
-          xcrun simctl spawn "$UDID" log show --last 5m --predicate 'process == "Anixra"' --style compact > screenshots/app.log 2>&1 || true
+          # The primary device may already be shut down by the second-size step;
+          # never replace a captured log with the failure text of `simctl spawn`.
+          if xcrun simctl spawn "$UDID" log show --last 5m \
+               --predicate 'process == "Anixra"' --style compact > /tmp/app.log 2>&1 \
+             && [ -s /tmp/app.log ]; then
+            cp /tmp/app.log screenshots/app.log
+          else
+            echo "primary simulator not booted; keeping the log captured during screenshots" \
+              >> screenshots/app.log
+          fi
 
       - uses: actions/upload-artifact@v4
         if: always()

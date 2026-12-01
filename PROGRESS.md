@@ -54,17 +54,28 @@
 - [x] `tools/make_appicon.py`: детерминированная генерация `AppIcon-1024.png` и `docs/appicon.png` (AI-генерация недоступна в этом окружении — `Invalid credential`).
 - [x] gh-pages деплой через `peaceiris/actions-gh-pages@v4` с `keep_files: true` — источник `https://raw.githubusercontent.com/Anixra/anixra-ios/gh-pages/apps.json`.
 - [x] Прогон `46134639560` зелёный целиком: resolve/build/screenshots/release. Rolling preview создан, gh-pages задеплоен, `apps.json` доступен по `https://raw.githubusercontent.com/Anixra/anixra-ios/gh-pages/apps.json`. Причина предыдущего 422 — короткий SHA в `--target`: `versioning.resolve()` теперь отдаёт `full_sha`.
-- [x] Визуальные баги карточки аниме по скрину пользователя: устранены прочерки в facts (скрываются строки без данных), единая кнопка «Другие названия» (original + alt), fallback кадров через `screenshots` (ids → URL), убран висячий Divider в «О релизе», добавлен `.safeAreaPadding(.bottom, 64)` чтобы кнопки не уходили под стеклянный tab bar.
+- [x] Визуальные баги карточки аниме по скрину пользователя: устранены прочерки в facts (скрываются строки без данных), единая кнопка «Другие названия» (original + alt), fallback кадров через `screenshots` (ids → URL), убран висячий Divider в «О релизе». Нижний отступ под плавающий tab bar теперь даёт системный `TabView`, ручной `.safeAreaPadding` не нужен.
 - [x] Пустой sheet «Смотреть»: модель создаётся до `showSelection = true`; контент sheet имеет fallback `ProgressView`; выдвижка показывает «ШАГ 1/2/3 ИЗ 3» и `ContentUnavailableView` с повтором вместо пустоты.
 
 ## Фаза 6 — Визуальный аудит (по фидбеку пользователя)
 
-- [x] Устранено вложенное стекло: вместо стокового `TabView` iOS 26 с капсулой выбранного таба внутри стеклянного бара — один плоский стеклянный бар `RootTabView` с обычными кнопками; активный таб помечается цветом и начертанием, а не вторым слоем материала.
 - [x] Карточка гостевого режима в `BookmarksView` больше не стеклянная (заменена на `secondarySystemFill`) — внутри неё есть кнопка «Войти».
 - [x] Верхняя панель плеера: кнопки переведены на `.plain` с белым цветом вместо `.bordered` внутри стеклянного контейнера.
 - [x] Оверлей загрузки в шите «Смотреть» больше не стеклянный на весь экран — полупрозрачный фон системы.
-- [x] Удален устаревший `.safeAreaPadding(.bottom, 64)` в `ReleaseDetailView`: кастомный таб-бар больше не перекрывает контент.
 - [x] Deep-link `anixra://tab/<...>` сохранён для реальных пользователей. Для снимков CI выяснилось, что iOS 26 показывает системный диалог «Open in “Anixra”?» вместо доставки URL: переключение табов возвращено через `SIMCTL_CHILD_ANIXRA_INITIAL_TAB` при каждом запуске (с увеличенной задержкой на «усадку» SpringBoard).
+
+## Фаза 7 — Возврат нативного Liquid Glass и починка вёрстки
+
+Первопричины регрессий: кастомный `VStack`-бар из фазы 6 заменил системный `TabView` (непрозрачный прямоугольник и лишняя высота); `ReleaseCard` держал геометрию на intrinsic-размере `LazyImage`; `ReleaseDetailView` использовал кастомную кнопку `chevron.left` в `Circle` и фиксированный `frame(height: 500)` с `ignoresSafeArea`; Home/Search держали стандартный tall large-title.
+
+- [x] `RootTabView` снова использует системный `TabView(selection:)` с `.tabItem`: плавающий Liquid Glass-бар, капсула активной вкладки, анимации и нижняя safe area — нативные. Никаких `UITabBarAppearance`, `toolbarBackground` и самодельных контейнеров. Старт всегда с Home, затем `ANIXRA_INITIAL_TAB` в `.task` (обход пустой страницы iOS 26).
+- [x] `PosterImage` всегда заполняет предложенную область: `frame(maxWidth/maxHeight) + scaledToFill + clipped`, поэтому intrinsic-размер постера больше не влияет на вёрстку.
+- [x] `ReleaseCard`: геометрию задаёт `Color.clear.aspectRatio(2:3)`, поверх — постер, градиент и текст; название `lineLimit(2)`, метаданные внутри карточки, единые отступы. `ReleaseGrid` — адаптивные колонки 150…220 pt с шагом 14/16.
+- [x] `ReleaseDetailView`: один непрерывный `ambientBackground` (размытый постер → `systemBackground`), который уходит под navigation bar и не имеет второго градиента/полосы. Hero больше не имеет `frame(height: 500)` и `ignoresSafeArea`, поэтому пустота над постером убрана.
+- [x] Возвращена системная кнопка «Назад»: удалены `navigationBarBackButtonHidden`, кастомный `ToolbarItem` и `chevron.left` внутри `Circle`; системный шеврон, Liquid Glass и свайп-жест работают штатно.
+- [x] Home/Search/Bookmarks/Settings используют `.toolbarTitleDisplayMode(.inlineLarge)`: крупный заголовок в тулбаре iOS 26 без tall large-title полосы, единые верхние отступы.
+- [x] Переключатели категорий Home прокручиваются edge-to-edge через `contentMargins(.horizontal, 16, for: .scrollContent)` вместо paddings на самом ScrollView.
+- [x] Info.plist не содержит `UIDesignRequiresCompatibility` и переопределений `UIUserInterfaceStyle`; нативное оформление не отключается.
 
 
 ## Ограничения

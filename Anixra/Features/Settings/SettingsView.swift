@@ -76,6 +76,7 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Настройки")
+        .toolbarTitleDisplayMode(.inlineLarge)
         .task { await refresh() }
         .onChange(of: selectedMirror) { _, newValue in
             Task { await environment.api.selectMirror(newValue) }

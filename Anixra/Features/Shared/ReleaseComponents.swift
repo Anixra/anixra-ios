@@ -1,8 +1,15 @@
 import NukeUI
 import SwiftUI
 
+/// A remote image that always fills the space its parent gives it.
+///
+/// The loaded image is `scaledToFill` inside a frame that the parent proposes,
+/// then clipped. Without that frame a `LazyImage` reports the bitmap's own
+/// intrinsic size, which leaks into card layout and makes cells grow or
+/// overflow depending on the poster's aspect ratio.
 struct PosterImage: View {
     let url: URL?
+
     var body: some View {
         LazyImage(url: url) { state in
             if let image = state.image {
@@ -10,20 +17,26 @@ struct PosterImage: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                ZStack {
-                    Color.indigo.opacity(0.16)
-                    if state.isLoading {
-                        ProgressView()
-                    } else {
-                        Image(systemName: "photo")
-                            .font(.title)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                placeholder(isLoading: state.isLoading)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.quaternary)
         .clipped()
+    }
+
+    private func placeholder(isLoading: Bool) -> some View {
+        ZStack {
+            Color.indigo.opacity(0.16)
+            if isLoading {
+                ProgressView()
+            } else {
+                Image(systemName: "photo")
+                    .font(.title)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -32,38 +45,53 @@ struct ReleaseCard: View {
 
     var body: some View {
         NavigationLink(value: release.id) {
-            ZStack(alignment: .bottomLeading) {
-                PosterImage(url: release.imageURL)
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.12), .black.opacity(0.88)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                VStack(alignment: .leading, spacing: 5) {
-                    if release.grade > 0 {
-                        Label(release.grade.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+            // The cell supplies the width; the card derives its height from a
+            // fixed 2:3 poster ratio. A transparent sizing view (not the image)
+            // owns the geometry, so the bitmap's intrinsic size can never
+            // change the row height or overlap neighbouring cards.
+            Color.clear
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay {
+                    PosterImage(url: release.imageURL)
+                }
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.10), .black.opacity(0.88)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        if release.grade > 0 {
+                            Label(
+                                release.grade.formatted(.number.precision(.fractionLength(1))),
+                                systemImage: "star.fill"
+                            )
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.yellow)
+                        }
+                        Text(release.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text([release.year, release.category?.name].compactMap { $0 }.joined(separator: " • "))
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.76))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Text(release.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text([release.year, release.category?.name].compactMap { $0 }.joined(separator: " • "))
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.76))
-                        .lineLimit(1)
+                    .padding(11)
                 }
-                .padding(11)
-            }
-            .aspectRatio(2 / 3, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(.white.opacity(0.09))
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(.white.opacity(0.09))
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(release.title)
@@ -72,13 +100,20 @@ struct ReleaseCard: View {
 
 struct ReleaseGrid: View {
     let releases: [AnimeRelease]
+
+    /// Adaptive columns that stay two-up on a phone and never exceed a
+    /// comfortable poster width on wider screens.
+    private let columns = [
+        GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 14, alignment: .top)
+    ]
+
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 14)], spacing: 16) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
             ForEach(releases) { release in
                 ReleaseCard(release: release)
             }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 16)
     }
 }
 

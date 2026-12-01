@@ -97,7 +97,6 @@ struct HomeView: View {
                     continueCarousel(record)
                 }
                 sectionPicker
-                    .padding(.horizontal)
                 if let model {
                     content(model)
                 } else {
@@ -107,6 +106,10 @@ struct HomeView: View {
             .padding(.bottom, 20)
         }
         .navigationTitle("Anixra")
+        // iOS 26's inline-large title keeps the prominent title in the toolbar
+        // instead of reserving the tall legacy large-title band, so the feed
+        // starts right under the status area and stays consistent with Search.
+        .toolbarTitleDisplayMode(.inlineLarge)
         .refreshable { await model?.load() }
         .task {
             guard model == nil else { return }
@@ -187,6 +190,9 @@ struct HomeView: View {
                 }
             }
         }
+        // Inset the scrollable content instead of the ScrollView itself: the
+        // chips scroll edge-to-edge and keep the same 16pt gutter as the grid.
+        .contentMargins(.horizontal, 16, for: .scrollContent)
     }
 
     @ViewBuilder

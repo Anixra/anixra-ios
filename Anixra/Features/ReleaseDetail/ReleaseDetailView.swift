@@ -31,7 +31,6 @@ final class ReleaseDetailViewModel {
 struct ReleaseDetailView: View {
     let releaseID: Int
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.dismiss) private var dismiss
     @State private var model: ReleaseDetailViewModel?
     @State private var selection: PlaybackSelectionViewModel?
     @State private var showSelection = false
@@ -42,9 +41,12 @@ struct ReleaseDetailView: View {
     @State private var pendingPlayback: PlaybackItem?
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             Color(uiColor: .systemBackground).ignoresSafeArea()
             if let release = model?.release {
+                // One continuous wash behind the navigation bar and the scroll
+                // content, so there is no seam where the hero used to start.
+                ambientBackground(release)
                 releaseContent(release)
             } else if model?.isLoading == true {
                 ProgressView()
@@ -61,20 +63,9 @@ struct ReleaseDetailView: View {
             model = ReleaseDetailViewModel(releaseID: releaseID, api: environment.api)
             await model?.load()
         }
+        // Keep the system back button, its Liquid Glass treatment and the
+        // interactive edge-swipe pop gesture: no custom chevron, no extra circle.
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.body.weight(.semibold))
-                        .padding(9)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
-                .accessibilityLabel("Назад")
-            }
-        }
         .sheet(isPresented: $showSelection, onDismiss: {
             selection = nil
             if let pending = pendingPlayback {
@@ -138,75 +129,89 @@ struct ReleaseDetailView: View {
         .refreshable { await model?.load() }
     }
 
+    /// A single ambient wash: one blurred copy of the poster ends in the same
+    /// `systemBackground` the page uses, spread over one continuous gradient.
+    /// There is no second gradient, no band that ends early and no rear layer
+    /// that can pop back into view underneath the title.
+    private func ambientBackground(_ release: AnimeRelease) -> some View {
+        let background = Color(uiColor: .systemBackground)
+        return PosterImage(url: release.imageURL)
+            .frame(height: 520)
+            .blur(radius: 32)
+            .overlay {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.26), location: 0.00),
+                        .init(color: .black.opacity(0.10), location: 0.22),
+                        .init(color: background.opacity(0.70), location: 0.48),
+                        .init(color: background.opacity(0.94), location: 0.66),
+                        .init(color: background, location: 0.80),
+                        .init(color: background, location: 1.00),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .ignoresSafeArea(edges: .top)
+    }
+
     @ViewBuilder
     private func hero(_ release: AnimeRelease) -> some View {
-        ZStack(alignment: .bottom) {
-            // A blurred copy of the poster as ambience; keep it behind a strong
-            // scrim so the foreground poster and the title stay readable.
+        // No fixed 500pt frame and no `.ignoresSafeArea` here: the hero is a
+        // normal scroll item that starts right below the navigation bar. The
+        // ambient wash above provides the background continuity.
+        VStack(spacing: 14) {
             PosterImage(url: release.imageURL)
-                .frame(height: 430)
-                .blur(radius: 22)
+                .frame(width: 200, height: 300)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .overlay {
-                    LinearGradient(
-                        colors: [
-                            Color.black.opacity(0.35),
-                            Color(uiColor: .systemBackground).opacity(0.75),
-                            Color(uiColor: .systemBackground)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .stroke(.white.opacity(0.16))
                 }
-            VStack(spacing: 14) {
-                PosterImage(url: release.imageURL)
-                    .frame(width: 200, height: 300)
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .stroke(.white.opacity(0.16))
-                    }
-                    .shadow(radius: 24, y: 12)
-                VStack(spacing: 6) {
-                    Text(release.title)
-                        .font(.title2.weight(.bold))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(3)
-                    // Android hides the original/alternative titles behind a tap
-                    // so the poster stays the focus; one button reveals both.
-                    let alternateTitles = [release.titleOriginal, release.titleAlt]
-                        .compactMap { $0 }
-                        .filter { !$0.isEmpty && $0 != release.title }
-                    if !alternateTitles.isEmpty {
-                        Button {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
-                                titleExpanded.toggle()
-                            }
-                        } label: {
-                            VStack(spacing: 3) {
-                                Text(alternateTitles.first ?? "")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(titleExpanded ? nil : 1)
-                                if titleExpanded && alternateTitles.count > 1 {
-                                    Text(alternateTitles.dropFirst().joined(separator: "\n"))
-                                        .font(.footnote)
-                                        .foregroundStyle(.tertiary)
-                                        .multilineTextAlignment(.center)
-                                }
-                                Image(systemName: titleExpanded ? "chevron.up" : "chevron.down")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
+                .shadow(radius: 24, y: 12)
+            VStack(spacing: 6) {
+                Text(release.title)
+                    .font(.title2.weight(.bold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                // Android hides the original/alternative titles behind a tap
+                // so the poster stays the focus; one button reveals both.
+                let alternateTitles = [release.titleOriginal, release.titleAlt]
+                    .compactMap { $0 }
+                    .filter { !$0.isEmpty && $0 != release.title }
+                if !alternateTitles.isEmpty {
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+                            titleExpanded.toggle()
                         }
-                        .buttonStyle(.plain)
+                    } label: {
+                        VStack(spacing: 3) {
+                            Text(alternateTitles.first ?? "")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(titleExpanded ? nil : 1)
+                            if titleExpanded && alternateTitles.count > 1 {
+                                Text(alternateTitles.dropFirst().joined(separator: "\n"))
+                                    .font(.footnote)
+                                    .foregroundStyle(.tertiary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            Image(systemName: titleExpanded ? "chevron.up" : "chevron.down")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal)
             }
         }
-        .frame(height: 500)
-        .ignoresSafeArea(edges: .top)
+        .padding(.horizontal)
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
