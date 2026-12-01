@@ -247,8 +247,7 @@ jobs:
             xcrun simctl ui "$UDID" appearance "$appearance"
             xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
             sleep 2
-            SIMCTL_CHILD_ANIXRA_INITIAL_TAB=home \
-            SIMCTL_CHILD_ANIXRA_OPEN_SEARCH=1 \
+            SIMCTL_CHILD_ANIXRA_INITIAL_TAB=search \
             SIMCTL_CHILD_ANIXRA_OPEN_FILTERS="$filters" \
             SIMCTL_CHILD_ANIXRA_OPEN_DUBBERS="$dubbers" \
               xcrun simctl launch "$UDID" app.anixra.ios
@@ -286,10 +285,9 @@ jobs:
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
 
-          # Search now lives on Home as a glass hover. ANIXRA_OPEN_SEARCH opens
-          # that overlay on launch; ANIXRA_OPEN_FILTERS then opens the rebuilt
-          # filters sheet on top, and ANIXRA_OPEN_DUBBERS opens the lazy voice
-          # picker inside it.
+          # Search is a tab with `role: .search`: iOS 26 expands it from the dock
+          # into a search field. ANIXRA_OPEN_FILTERS opens the filters sheet on
+          # launch, and ANIXRA_OPEN_DUBBERS opens the lazy voice picker inside it.
           launch_tab dark home
           snap 01-home-dark 6
           launch_search dark 0 0
@@ -300,6 +298,8 @@ jobs:
           snap 17-dubbers-dark 6
           launch_tab dark discover
           snap 15-discover-dark 6
+          launch_tab dark community
+          snap 18-community-dark 6
           launch_profile dark 0
           snap 16-profile-dark 4
           launch_profile dark 1

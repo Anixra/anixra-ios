@@ -305,67 +305,46 @@ struct HomeView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: HomeViewModel?
     @State private var visibleRelease: Int?
-    @State private var showSearch = false
+    @State private var showFilters = false
 
     private var initialSection: HomeSection {
         ProcessInfo.processInfo.environment["ANIXRA_INITIAL_SECTION"]
             .flatMap(HomeSection.init(rawValue:)) ?? .latest
     }
 
-    private var initialSearch: Bool {
-        ProcessInfo.processInfo.environment["ANIXRA_OPEN_SEARCH"] == "1"
-    }
-
     var body: some View {
-        ZStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    if let record = continueWatching {
-                        continueCarousel(record)
-                    }
-                    sectionPicker
-                    if let model {
-                        content(model)
-                    } else {
-                        feedLoading
-                    }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 20) {
+                if let record = continueWatching {
+                    continueCarousel(record)
                 }
-                .padding(.bottom, 20)
-            }
-            // Tracks the release at the top. Writing the bound id restores a
-            // visited section to its saved position once its cached items are
-            // laid out. A ScrollViewProxy is deliberately not used: it is not
-            // Sendable, so capturing it in the `Task` used for a delayed scroll
-            // is a Swift 6 strict-concurrency error.
-            .scrollPosition(id: $visibleRelease)
-            .refreshable { await model?.refresh() }
-
-            // Search lives on Home now: the glass hover covers the feed,
-            // dimmed behind an ultra-thin material.
-            if showSearch {
-                SearchOverlay(api: environment.api) {
-                    showSearch = false
+                sectionPicker
+                if let model {
+                    content(model)
+                } else {
+                    feedLoading
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                .zIndex(1)
             }
+            .padding(.bottom, 20)
         }
-        .animation(.snappy(duration: 0.28), value: showSearch)
+        // Tracks the release at the top. Writing the bound id restores a
+        // visited section to its saved position once its cached items are
+        // laid out. A ScrollViewProxy is deliberately not used: it is not
+        // Sendable, so capturing it in the `Task` used for a delayed scroll
+        // is a Swift 6 strict-concurrency error.
+        .scrollPosition(id: $visibleRelease)
+        .refreshable { await model?.refresh() }
         .task {
             if model == nil {
                 model = HomeViewModel(api: environment.api, initialSection: initialSection)
             }
             await model?.ensureLoaded()
-            if initialSearch { showSearch = true }
         }
         .navigationTitle("Anixra")
         // iOS 26's inline-large title keeps the prominent title in the toolbar
         // instead of reserving the tall legacy large-title band, so the feed
         // starts right under the status area and stays consistent with Search.
         .toolbarTitleDisplayMode(.inlineLarge)
-        // While the search hover is open the navigation bar steps aside so the
-        // glass surface owns the whole screen.
-        .toolbar(showSearch ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             // Both items sit on the trailing side on purpose: with
             // `.inlineLarge` the title owns the leading slot on iOS 26, so a
@@ -373,17 +352,26 @@ struct HomeView: View {
             // the profile avatar disappears behind it.
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    showSearch = true
+                    showFilters = true
                 } label: {
-                    Image(systemName: "magnifyingglass")
+                    Image(systemName: environment.search.activeFilterCount > 0
+                          ? "line.3.horizontal.decrease.circle.fill"
+                          : "line.3.horizontal.decrease.circle")
                 }
-                .accessibilityLabel("Поиск")
+                .accessibilityLabel("Фильтры")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.profile(nil)) {
                     ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
                 }
                 .accessibilityLabel("Профиль")
+            }
+        }
+        .sheet(isPresented: $showFilters) {
+            FiltersView(model: environment.search) {
+                showFilters = false
+                environment.router.tab = .search
+                Task { await environment.search.search() }
             }
         }
     }

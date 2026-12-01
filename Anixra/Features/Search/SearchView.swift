@@ -150,125 +150,67 @@ final class SearchViewModel {
     }
 }
 
-struct SearchOverlay: View {
-    let api: AnixartAPIClient
-    let onClose: () -> Void
-
-    @State private var model: SearchViewModel?
+/// The search tab. iOS 26 gives a tab with `role: .search` a search field that
+/// expands from the dock, so this screen only provides the results and the
+/// filter entry; the field itself is the system one bound by `.searchable`.
+struct SearchTabView: View {
+    @Environment(AppEnvironment.self) private var environment
     @State private var showFilters = false
-    @FocusState private var isFocused: Bool
-
-    init(api: AnixartAPIClient, onClose: @escaping () -> Void) {
-        self.api = api
-        self.onClose = onClose
-    }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            // The glass hover: the Home feed stays visible, blurred behind an
-            // ultra-thin material, so search is one tap away without a tab.
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-
-            VStack(spacing: 0) {
-                searchBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 10)
-
-                ScrollView {
-                    LazyVStack(spacing: 18) {
-                        if let model {
-                            results(model)
-                        } else {
-                            ProgressView()
-                                .frame(maxWidth: .infinity, minHeight: 200)
-                        }
-                    }
-                    .padding(.bottom, 32)
+        @Bindable var search = environment.search
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 18) {
+                    results(environment.search)
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .padding(.top, 4)
+                .padding(.bottom, 32)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Поиск")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .searchable(
+                text: $search.query,
+                prompt: "Аниме, жанр, студия"
+            )
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showFilters = true
+                    } label: {
+                        Image(systemName: environment.search.activeFilterCount > 0
+                              ? "line.3.horizontal.decrease.circle.fill"
+                              : "line.3.horizontal.decrease.circle")
+                    }
+                    .accessibilityLabel("Фильтры")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: AppRoute.profile(nil)) {
+                        ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
+                    }
+                    .accessibilityLabel("Профиль")
+                }
+            }
+            .appRouteDestinations()
         }
         .sheet(isPresented: $showFilters) {
-            if let model {
-                FiltersView(model: model) {
-                    showFilters = false
-                    Task { await model.search() }
-                }
+            FiltersView(model: environment.search) {
+                showFilters = false
+                Task { await environment.search.search() }
             }
         }
         .task {
-            if model == nil { model = SearchViewModel(api: api) }
-            // Focusing raises the simulator keyboard, which covers the whole
-            // result grid in the CI capture. Skip it only for that capture.
-            if ProcessInfo.processInfo.environment["ANIXRA_OPEN_SEARCH"] != "1" {
-                isFocused = true
-            }
             // CI aid: open the filters sheet straight away for a screenshot.
             if ProcessInfo.processInfo.environment["ANIXRA_OPEN_FILTERS"] == "1" {
                 try? await Task.sleep(for: .milliseconds(600))
                 showFilters = true
             }
         }
-        .task(id: model?.query) {
-            guard let model else { return }
+        .task(id: environment.search.query) {
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
-            await model.search()
-        }
-    }
-
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                TextField("Поиск аниме", text: queryBinding)
-                    .focused($isFocused)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .onSubmit { Task { await model?.search() } }
-                if model?.query.isEmpty == false {
-                    Button {
-                        model?.query = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(.regularMaterial, in: Capsule())
-
-            Button {
-                showFilters = true
-            } label: {
-                Image(systemName: (model?.activeFilterCount ?? 0) > 0
-                      ? "line.3.horizontal.decrease.circle.fill"
-                      : "line.3.horizontal.decrease.circle")
-                    .font(.title3)
-                    .frame(width: 44, height: 44)
-                    .background(.regularMaterial, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Фильтры")
-
-            Button {
-                onClose()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.headline)
-                    .frame(width: 44, height: 44)
-                    .background(.regularMaterial, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Закрыть")
+            await environment.search.search()
         }
     }
 
@@ -317,16 +259,6 @@ struct SearchOverlay: View {
             }
         }
     }
-
-    private var queryBinding: Binding<String> {
-        Binding(
-            get: { model?.query ?? "" },
-            set: { newValue in
-                if model == nil { model = SearchViewModel(api: api) }
-                model?.query = newValue
-            }
-        )
-    }
 }
 
 // MARK: - Filters
@@ -335,7 +267,7 @@ struct SearchOverlay: View {
 /// the essentials are always visible, and the heavy lists (years, the ~90
 /// genres, the dubber directory) live in collapsible disclosures so the sheet
 /// no longer overflows.
-private struct FiltersView: View {
+struct FiltersView: View {
     @Bindable var model: SearchViewModel
     let apply: () -> Void
     @State private var showYears = false

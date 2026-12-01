@@ -57,38 +57,28 @@ struct DiscoverView: View {
 
     @Environment(AppEnvironment.self) private var environment
     @State private var model: DiscoverViewModel?
-    @State private var showSearch = false
+    @State private var showFilters = false
     @State private var sheet: Sheet?
+    @State private var banner: DiscoverInteresting?
 
     var body: some View {
-        ZStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 26) {
-                    if let hub = model?.hub {
-                        content(hub)
-                    } else if let phase = model?.phase, case .failed(let message) = phase {
-                        ErrorRetryView(message: message) {
-                            Task { await model?.load(refresh: true) }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 320)
-                    } else {
-                        ProgressView("Загрузка обзора")
-                            .frame(maxWidth: .infinity, minHeight: 320)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 26) {
+                if let hub = model?.hub {
+                    content(hub)
+                } else if let phase = model?.phase, case .failed(let message) = phase {
+                    ErrorRetryView(message: message) {
+                        Task { await model?.load(refresh: true) }
                     }
+                    .frame(maxWidth: .infinity, minHeight: 320)
+                } else {
+                    ProgressView("Загрузка обзора")
+                        .frame(maxWidth: .infinity, minHeight: 320)
                 }
-                .padding(.bottom, 24)
             }
-            .refreshable { await model?.load(refresh: true) }
-
-            if showSearch {
-                SearchOverlay(api: environment.api) {
-                    showSearch = false
-                }
-                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                .zIndex(1)
-            }
+            .padding(.bottom, 24)
         }
-        .animation(.snappy(duration: 0.28), value: showSearch)
+        .refreshable { await model?.load(refresh: true) }
         .task {
             if model == nil { model = DiscoverViewModel(api: environment.api) }
             await model?.load()
@@ -100,23 +90,31 @@ struct DiscoverView: View {
         }
         .navigationTitle("Обзор")
         .toolbarTitleDisplayMode(.inlineLarge)
-        .toolbar(showSearch ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             // Trailing only: a leading item is swallowed by the "…" overflow
             // once the inline-large title takes that slot on iOS 26.
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    showSearch = true
+                    showFilters = true
                 } label: {
-                    Image(systemName: "magnifyingglass")
+                    Image(systemName: environment.search.activeFilterCount > 0
+                          ? "line.3.horizontal.decrease.circle.fill"
+                          : "line.3.horizontal.decrease.circle")
                 }
-                .accessibilityLabel("Поиск")
+                .accessibilityLabel("Фильтры")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.profile(nil)) {
                     ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
                 }
                 .accessibilityLabel("Профиль")
+            }
+        }
+        .sheet(isPresented: $showFilters) {
+            FiltersView(model: environment.search) {
+                showFilters = false
+                environment.router.tab = .search
+                Task { await environment.search.search() }
             }
         }
         .sheet(item: $sheet) { item in
@@ -133,6 +131,9 @@ struct DiscoverView: View {
                     releases: collection.releasesPreview
                 )
             }
+        }
+        .sheet(item: $banner) { item in
+            BannerSheet(item: item)
         }
     }
 
@@ -212,7 +213,12 @@ struct DiscoverView: View {
                             }
                             .buttonStyle(.plain)
                         } else {
-                            InterestingCard(item: item)
+                            Button {
+                                banner = item
+                            } label: {
+                                InterestingCard(item: item)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -344,5 +350,42 @@ private struct CommentCard: View {
         formatter.locale = Locale(identifier: "ru_RU")
         formatter.unitsStyle = .short
         return formatter.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+/// An editorial banner that carries no release id: it has no screen of its own
+/// in the app, so the card opens the text it was published with instead of
+/// doing nothing when tapped.
+private struct BannerSheet: View {
+    let item: DiscoverInteresting
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Color.clear
+                        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                        .overlay { PosterImage(url: item.imageURL) }
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    Text(item.title)
+                        .font(.title3.weight(.bold))
+                    if !item.details.isEmpty {
+                        Text(item.details)
+                            .font(.body)
+                            .textSelection(.enabled)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+            }
+            .navigationTitle("Интересное")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+        }
     }
 }

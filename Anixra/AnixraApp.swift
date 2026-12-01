@@ -44,11 +44,7 @@ struct AnixraApp: App {
 }
 
 struct RootTabView: View {
-    enum Tab: String, Hashable, CaseIterable {
-        case home, discover, bookmarks
-    }
-
-    @State private var selection: Tab = .home
+    @Environment(AppEnvironment.self) private var environment
 
     /// CI aid: `ANIXRA_INITIAL_RELEASE=<id>` opens the Home tab with that
     /// release's detail page already pushed, so the screenshot job can verify
@@ -58,6 +54,7 @@ struct RootTabView: View {
     }
 
     var body: some View {
+        @Bindable var environment = environment
         // The system TabView owns the floating Liquid Glass bar on iOS 26:
         // its shape, refraction, selection capsule, animations and the bottom
         // safe area are all native. Never wrap it in a custom container or
@@ -65,35 +62,43 @@ struct RootTabView: View {
         // the bar into an opaque rectangle with extra height.
         //
         // Profile is not a tab: like the official app, the avatar in the top
-        // bar opens it, and Settings lives inside the profile page.
-        TabView(selection: $selection) {
-            AppNavigation(
-                initialRelease: initialReleaseID,
-                automation: true
-            ) { HomeView() }
-                .tabItem { Label("Главная", systemImage: "house.fill") }
-                .tag(Tab.home)
-            AppNavigation { DiscoverView() }
-                .tabItem { Label("Обзор", systemImage: "safari.fill") }
-                .tag(Tab.discover)
-            AppNavigation { BookmarksView() }
-                .tabItem { Label("Закладки", systemImage: "bookmark.fill") }
-                .tag(Tab.bookmarks)
+        // bar opens it, and Settings lives inside the profile page. Search is
+        // a tab with `role: .search`, which iOS 26 turns into the dock item
+        // that expands into a search field instead of a button in every bar.
+        TabView(selection: $environment.router.tab) {
+            Tab("Главная", systemImage: "house.fill", value: AppTab.home) {
+                AppNavigation(
+                    initialRelease: initialReleaseID,
+                    automation: true
+                ) { HomeView() }
+            }
+            Tab("Обзор", systemImage: "safari.fill", value: AppTab.discover) {
+                AppNavigation { DiscoverView() }
+            }
+            Tab("Сообщество", systemImage: "person.3.fill", value: AppTab.community) {
+                AppNavigation { CommunityView() }
+            }
+            Tab("Закладки", systemImage: "bookmark.fill", value: AppTab.bookmarks) {
+                AppNavigation { BookmarksView() }
+            }
+            Tab("Поиск", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
+                SearchTabView()
+            }
         }
         .onOpenURL { url in
             guard url.scheme == "anixra", url.host == "tab",
                   let name = url.pathComponents.dropFirst().first,
-                  let tab = Tab(rawValue: name) else { return }
-            selection = tab
+                  let tab = AppTab(rawValue: name) else { return }
+            environment.router.tab = tab
         }
         .task {
             // Starting on a non-first tab made TabView render an empty page on
             // iOS 26: it never realized the other tabs. Start on Home, then
             // switch on the next run loop. Used by the CI screenshot job.
             guard let raw = ProcessInfo.processInfo.environment["ANIXRA_INITIAL_TAB"],
-                  let tab = Tab(rawValue: raw), tab != .home else { return }
+                  let tab = AppTab(rawValue: raw), tab != .home else { return }
             try? await Task.sleep(for: .milliseconds(300))
-            selection = tab
+            environment.router.tab = tab
         }
     }
 }

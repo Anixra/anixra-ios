@@ -143,6 +143,12 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "discover/hub"))
     }
 
+    /// `feed/latest` answers `{"code": 401}` for a guest, so the community tab
+    /// only calls it for a signed-in session.
+    func communityFeed() async throws -> CommunityFeedResponse {
+        try await send(Endpoint(path: "feed/latest"))
+    }
+
     func profileDetail(id: Int) async throws -> ProfileDetailResponse {
         try await send(Endpoint(path: "profile/\(id)"))
     }

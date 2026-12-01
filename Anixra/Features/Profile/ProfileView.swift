@@ -148,7 +148,13 @@ struct ProfileView: View {
                 history(detail.history)
             }
             if !detail.preferredGenres.isEmpty {
-                preferences(detail.preferredGenres)
+                preferences("Любимые жанры", detail.preferredGenres)
+            }
+            if !detail.preferredAudiences.isEmpty {
+                preferences("Аудитории", detail.preferredAudiences)
+            }
+            if !detail.preferredThemes.isEmpty {
+                preferences("Темы", detail.preferredThemes)
             }
         } else if let phase = model?.phase, case .failed(let message) = phase {
             ErrorRetryView(message: message) {
@@ -166,19 +172,25 @@ struct ProfileView: View {
         // poster makes the best cover; without one the avatar itself is washed
         // out behind the gradient.
         let cover = detail.history.first?.imageURL ?? detail.avatarURL
+        let background = Color(uiColor: .systemBackground)
         return VStack(spacing: 12) {
             ZStack {
                 PosterImage(url: cover)
-                    .frame(height: 190)
+                    .frame(height: 210)
                     .blur(radius: 40)
                     .opacity(0.55)
                     .overlay {
+                        // The band starts under the transparent navigation bar,
+                        // so its top fades into the background instead of
+                        // ending on a straight cut.
                         LinearGradient(
                             stops: [
-                                .init(color: Color.indigo.opacity(0.42), location: 0.0),
-                                .init(color: Color.purple.opacity(0.16), location: 0.45),
-                                .init(color: Color(uiColor: .systemBackground), location: 0.92),
-                                .init(color: Color(uiColor: .systemBackground), location: 1.0),
+                                .init(color: background, location: 0.0),
+                                .init(color: background.opacity(0.0), location: 0.16),
+                                .init(color: Color.indigo.opacity(0.34), location: 0.38),
+                                .init(color: Color.purple.opacity(0.14), location: 0.64),
+                                .init(color: background, location: 0.94),
+                                .init(color: background, location: 1.0),
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -186,9 +198,9 @@ struct ProfileView: View {
                     }
                     .clipped()
                 avatar(detail)
-                    .padding(.top, 8)
+                    .padding(.top, 10)
             }
-            .frame(height: 190)
+            .frame(height: 210)
 
             VStack(spacing: 6) {
                 HStack(spacing: 5) {
@@ -269,6 +281,9 @@ struct ProfileView: View {
                 StatTile(title: "Коллекции", value: detail.collectionCount)
                 StatTile(title: "Друзья", value: detail.friendCount)
                 StatTile(title: "Комментарии", value: detail.commentCount)
+                if detail.videoCount > 0 {
+                    StatTile(title: "Видео", value: detail.videoCount)
+                }
             }
             .padding(.horizontal, 16)
             if detail.watchedEpisodeCount > 0 {
@@ -388,15 +403,15 @@ struct ProfileView: View {
         }
     }
 
-    private func preferences(_ genres: [ProfilePreference]) -> some View {
+    private func preferences(_ title: String, _ items: [ProfilePreference]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Любимые жанры")
+            SectionTitle(title: title)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(genres) { genre in
+                    ForEach(items) { item in
                         HStack(spacing: 6) {
-                            Text(genre.name)
-                            Text("\(genre.percentage)%")
+                            Text(item.name)
+                            Text("\(item.percentage)%")
                                 .foregroundStyle(.secondary)
                         }
                         .font(.caption.weight(.medium))

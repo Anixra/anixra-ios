@@ -68,12 +68,17 @@ final class AppEnvironment {
     let api: AnixartAPIClient
     let library: LocalLibraryStore
     let session: SessionStore
+    /// One search state for the whole app: the search tab, and the filter
+    /// sheets opened from the feeds, all read and write the same query/filter.
+    let search: SearchViewModel
+    let router = AppRouter()
 
     init() {
         let api = AnixartAPIClient()
         self.api = api
         self.library = LocalLibraryStore()
         self.session = SessionStore(api: api)
+        self.search = SearchViewModel(api: api)
         Task { try? await api.refreshMirrors() }
     }
 
