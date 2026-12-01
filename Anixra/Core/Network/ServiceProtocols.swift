@@ -1,0 +1,47 @@
+import Foundation
+
+/// Small seams that keep view models testable without a second networking
+/// stack. `AnixartAPIClient` and `VideoExtractorResolver` remain the only live
+/// implementations; tests inject stubs.
+protocol CatalogAPI: Sendable {
+    func filter(_ filter: FilterRequest, page: Int) async throws -> Page<AnimeRelease>
+    func schedule() async throws -> ScheduleResponse
+}
+
+protocol PlaybackAPI: Sendable {
+    func episodeTypes(releaseId: Int) async throws -> [Dubber]
+    func episodeSources(releaseId: Int, typeId: Int) async throws -> [VideoSource]
+    func episodes(releaseId: Int, typeId: Int, sourceId: Int) async throws -> [Episode]
+    func episodeTarget(releaseId: Int, sourceId: Int, position: Int) async throws -> Episode
+}
+
+protocol StreamResolving: Sendable {
+    func streams(for url: URL) async throws -> [VideoStream]
+}
+
+extension AnixartAPIClient: CatalogAPI, PlaybackAPI {}
+extension VideoExtractorResolver: StreamResolving {}
+
+/// Human readable names for providers that only offer an embedded web player.
+/// They must never be handed to AVPlayer: AVPlayer cannot render an HTML page.
+enum VideoProvider {
+    static func displayName(for url: URL) -> String? {
+        let host = url.host?.lowercased() ?? ""
+        let names: [(String, String)] = [
+            ("sibnet.ru", "Sibnet"),
+            ("vk.com", "VK"),
+            ("vkvideo.ru", "VK"),
+            ("rutube.ru", "RuTube"),
+            ("ok.ru", "OK"),
+            ("mail.ru", "Mail.ru"),
+            ("dailymotion.com", "Dailymotion"),
+            ("youtube.com", "YouTube"),
+            ("youtu.be", "YouTube"),
+        ]
+        return names.first { host == $0.0 || host.hasSuffix("." + $0.0) }?.1
+    }
+
+    static func isKnownWebOnly(_ url: URL) -> Bool {
+        displayName(for: url) != nil
+    }
+}

@@ -1,9 +1,10 @@
 import SwiftUI
-import UIKit
 
 enum HomeSection: String, CaseIterable, Identifiable {
     case latest, ongoing, announced, completed, schedule
+
     var id: String { rawValue }
+
     var title: String {
         switch self {
         case .latest: "Последнее"
@@ -13,6 +14,9 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .schedule: "Расписание"
         }
     }
+
+    /// Anixart `status_id` values. They are filter values, not category ids:
+    /// 1 = completed, 2 = ongoing, 3 = announced. `nil` + sort 0 = latest.
     var statusId: Int? {
         switch self {
         case .completed: 1
@@ -23,72 +27,289 @@ enum HomeSection: String, CaseIterable, Identifiable {
     }
 }
 
+enum FeedPhase: Equatable, Sendable {
+    case idle
+    case loading
+    case loaded
+    case empty
+    case failed(String)
+}
+
+struct FeedSnapshot: Sendable {
+    var releases: [AnimeRelease] = []
+    var phase: FeedPhase = .idle
+    var nextPage = 0
+    var hasMore = true
+    var isLoadingMore = false
+    var loadMoreError: String?
+    var anchor: Int?
+    var generation = 0
+}
+
 @Observable
 @MainActor
 final class HomeViewModel {
-    var section: HomeSection = .latest
-    private(set) var releases: [AnimeRelease] = []
+    /// A verified page of `/filter/{page}` holds 25 releases.
+    static let pageSize = 25
+    private static let requestTimeout: Double = 30
+
+    var section: HomeSection
+    private(set) var feeds: [HomeSection: FeedSnapshot] = [:]
     private(set) var schedule: ScheduleResponse?
-    private(set) var isLoading = false
-    private(set) var isLoadingMore = false
-    var errorMessage: String?
+    private(set) var schedulePhase: FeedPhase = .idle
 
-    private let api: AnixartAPIClient
-    private var page = 0
-    private var totalPages = 1
+    private let api: any CatalogAPI
 
-    init(api: AnixartAPIClient) { self.api = api }
+    init(api: any CatalogAPI, initialSection: HomeSection = .latest) {
+        self.api = api
+        self.section = initialSection
+    }
 
-    func load() async {
-        guard !isLoading else { return }
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-        do {
-            if section == .schedule {
-                schedule = try await api.schedule()
-            } else {
-                page = 0
-                var filter = FilterRequest()
-                filter.statusId = section.statusId
-                let result = try await api.filter(filter, page: page)
-                releases = result.content
-                totalPages = result.totalPageCount
-            }
-        } catch {
-            errorMessage = error.localizedDescription
+    // MARK: - Reads for the view
+
+    func releases(for section: HomeSection) -> [AnimeRelease] {
+        feeds[section]?.releases ?? []
+    }
+
+    func phase(for section: HomeSection) -> FeedPhase {
+        if section == .schedule { return schedulePhase }
+        return feeds[section]?.phase ?? .idle
+    }
+
+    func hasMore(for section: HomeSection) -> Bool {
+        feeds[section]?.hasMore ?? false
+    }
+
+    func isLoadingMore(for section: HomeSection) -> Bool {
+        feeds[section]?.isLoadingMore ?? false
+    }
+
+    func loadMoreError(for section: HomeSection) -> String? {
+        feeds[section]?.loadMoreError
+    }
+
+    func anchor(for section: HomeSection) -> Int? {
+        feeds[section]?.anchor
+    }
+
+    func setAnchor(_ id: Int?, for section: HomeSection) {
+        guard feeds[section] != nil else { return }
+        feeds[section]?.anchor = id
+    }
+
+    // MARK: - Loading
+
+    /// Called on first appearance and whenever a section becomes active. It only
+    /// starts a request for an untouched section, so a SwiftUI re-render never
+    /// reloads data the user has already scrolled through.
+    func ensureLoaded() async {
+        if section == .schedule {
+            if schedulePhase == .idle { await loadSchedule() }
+            return
+        }
+        if phase(for: section) == .idle {
+            await load()
         }
     }
 
-    func select(_ newSection: HomeSection) async {
-        guard section != newSection else { return }
-        section = newSection
-        releases = []
-        schedule = nil
-        errorMessage = nil
-        await load()
+    /// Loads page 0 of the active section. `refresh` mirrors pull-to-refresh:
+    /// old items are dropped and the first page is fetched again.
+    func load(refresh: Bool = false) async {
+        if section == .schedule {
+            await loadSchedule(refresh: refresh)
+            return
+        }
+
+        let target = section
+        var feed = feeds[target] ?? FeedSnapshot()
+        if feed.phase == .loading && !refresh { return }
+
+        // Bumping the generation makes every older in-flight response a no-op.
+        feed.generation += 1
+        let generation = feed.generation
+        feed.phase = .loading
+        // Pull-to-refresh keeps the current items on screen until the fresh
+        // first page arrives; a cold load starts from an empty grid.
+        if !refresh { feed.releases = [] }
+        feed.nextPage = 0
+        feed.hasMore = true
+        feed.isLoadingMore = false
+        feed.loadMoreError = nil
+        feeds[target] = feed
+
+        let request = Self.filter(for: target)
+        let api = self.api
+        let startedAt = Date()
+        do {
+            let result = try await withTimeout(seconds: Self.requestTimeout) {
+                try await api.filter(request, page: 0)
+            }
+            guard feeds[target]?.generation == generation else {
+                AnixraLog.catalog.debug("feed section=\(target.rawValue, privacy: .public) page=0 stale")
+                return
+            }
+            let unique = Self.unique(result.content)
+            var current = feeds[target] ?? FeedSnapshot()
+            current.releases = unique
+            current.nextPage = 1
+            current.hasMore = Self.hasMore(
+                received: result.content.count,
+                added: unique.count,
+                nextPage: 1,
+                totalPageCount: result.totalPageCount,
+                totalCount: result.totalCount
+            )
+            current.phase = unique.isEmpty ? .empty : .loaded
+            feeds[target] = current
+            AnixraLog.catalog.debug("""
+            feed section=\(target.rawValue, privacy: .public) page=0 \
+            status_id=\(target.statusId ?? -1, privacy: .public) \
+            count=\(result.content.count, privacy: .public) unique=\(unique.count, privacy: .public) \
+            total=\(result.totalCount, privacy: .public) pages=\(result.totalPageCount, privacy: .public) \
+            current=\(result.currentPage, privacy: .public) has_more=\(current.hasMore, privacy: .public) \
+            ms=\(Int(Date().timeIntervalSince(startedAt) * 1000), privacy: .public)
+            """)
+        } catch {
+            guard feeds[target]?.generation == generation else { return }
+            if error is CancellationError || Task.isCancelled {
+                feeds[target]?.phase = .idle
+                return
+            }
+            let message = descriptiveMessage(for: error)
+            if let existing = feeds[target], !existing.releases.isEmpty {
+                feeds[target]?.phase = .loaded
+                feeds[target]?.loadMoreError = message
+            } else {
+                feeds[target]?.phase = .failed(message)
+            }
+            AnixraLog.catalog.error("feed section=\(target.rawValue, privacy: .public) page=0 failed error=\(String(describing: type(of: error)), privacy: .public)")
+        }
     }
 
     func loadMore() async {
-        guard !isLoadingMore, !isLoading, section != .schedule, page + 1 < totalPages else { return }
-        isLoadingMore = true
-        defer { isLoadingMore = false }
+        let target = section
+        guard target != .schedule,
+              var feed = feeds[target],
+              feed.phase == .loaded,
+              feed.hasMore,
+              !feed.isLoadingMore else { return }
+
+        let generation = feed.generation
+        let page = feed.nextPage
+        feed.isLoadingMore = true
+        feed.loadMoreError = nil
+        feeds[target] = feed
+
+        let request = Self.filter(for: target)
+        let api = self.api
+        let startedAt = Date()
         do {
-            var filter = FilterRequest()
-            filter.statusId = section.statusId
-            let result = try await api.filter(filter, page: page + 1)
-            page += 1
-            releases.append(contentsOf: result.content)
-            totalPages = result.totalPageCount
+            let result = try await withTimeout(seconds: Self.requestTimeout) {
+                try await api.filter(request, page: page)
+            }
+            guard feeds[target]?.generation == generation else {
+                AnixraLog.catalog.debug("feed section=\(target.rawValue, privacy: .public) page=\(page, privacy: .public) stale")
+                return
+            }
+            var current = feeds[target] ?? FeedSnapshot()
+            let existing = Set(current.releases.map(\.id))
+            let fresh = result.content.filter { !existing.contains($0.id) }
+            current.releases.append(contentsOf: fresh)
+            current.nextPage = page + 1
+            current.isLoadingMore = false
+            current.hasMore = Self.hasMore(
+                received: result.content.count,
+                added: fresh.count,
+                nextPage: page + 1,
+                totalPageCount: result.totalPageCount,
+                totalCount: result.totalCount
+            )
+            feeds[target] = current
+            AnixraLog.catalog.debug("""
+            feed-more section=\(target.rawValue, privacy: .public) page=\(page, privacy: .public) \
+            count=\(result.content.count, privacy: .public) added=\(fresh.count, privacy: .public) \
+            total_items=\(current.releases.count, privacy: .public) has_more=\(current.hasMore, privacy: .public) \
+            ms=\(Int(Date().timeIntervalSince(startedAt) * 1000), privacy: .public)
+            """)
         } catch {
-            errorMessage = error.localizedDescription
+            guard feeds[target]?.generation == generation else { return }
+            feeds[target]?.isLoadingMore = false
+            if error is CancellationError || Task.isCancelled { return }
+            feeds[target]?.loadMoreError = descriptiveMessage(for: error)
+            AnixraLog.catalog.error("feed-more section=\(target.rawValue, privacy: .public) page=\(page, privacy: .public) failed error=\(String(describing: type(of: error)), privacy: .public)")
         }
+    }
+
+    func refresh() async {
+        await load(refresh: true)
+    }
+
+    private func loadSchedule(refresh: Bool = false) async {
+        if schedulePhase == .loading && !refresh { return }
+        if refresh { schedule = nil }
+        schedulePhase = .loading
+        let startedAt = Date()
+        let api = self.api
+        do {
+            let result = try await withTimeout(seconds: Self.requestTimeout) {
+                try await api.schedule()
+            }
+            schedule = result
+            schedulePhase = .loaded
+            AnixraLog.catalog.debug("schedule loaded ms=\(Int(Date().timeIntervalSince(startedAt) * 1000), privacy: .public)")
+        } catch {
+            if error is CancellationError || Task.isCancelled {
+                schedulePhase = .idle
+                return
+            }
+            schedulePhase = .failed(descriptiveMessage(for: error))
+            AnixraLog.catalog.error("schedule failed error=\(String(describing: type(of: error)), privacy: .public)")
+        }
+    }
+
+    // MARK: - Pure rules (unit tested)
+
+    static func filter(for section: HomeSection) -> FilterRequest {
+        var filter = FilterRequest()
+        filter.statusId = section.statusId
+        filter.sort = 0
+        return filter
+    }
+
+    static func unique(_ releases: [AnimeRelease]) -> [AnimeRelease] {
+        var seen = Set<Int>()
+        return releases.filter { seen.insert($0.id).inserted }
+    }
+
+    /// The live catalog mirror currently returns `total_page_count = 0` and
+    /// `current_page = 0` even when page 1+ has content, and echoes the page
+    /// size in `total_count`. The stop rule therefore treats those fields as
+    /// hints: a short page, an empty page or a page with no new ids is the
+    /// authoritative end of the feed.
+    static func hasMore(
+        received: Int,
+        added: Int,
+        nextPage: Int,
+        totalPageCount: Int,
+        totalCount: Int
+    ) -> Bool {
+        if received == 0 || added == 0 { return false }
+        if received < pageSize { return false }
+        if totalPageCount > 0 { return nextPage < totalPageCount }
+        if totalCount > pageSize { return nextPage * pageSize < totalCount }
+        return true
     }
 }
 
 struct HomeView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: HomeViewModel?
+    @State private var visibleRelease: Int?
+
+    private var initialSection: HomeSection {
+        ProcessInfo.processInfo.environment["ANIXRA_INITIAL_SECTION"]
+            .flatMap(HomeSection.init(rawValue:)) ?? .latest
+    }
 
     var body: some View {
         ScrollView {
@@ -100,22 +321,41 @@ struct HomeView: View {
                 if let model {
                     content(model)
                 } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+                    feedLoading
                 }
             }
             .padding(.bottom, 20)
+        }
+        // Tracks the release at the top. Writing the bound id restores a visited
+        // section to its saved position once its cached items are laid out. A
+        // ScrollViewProxy is deliberately not used: it is not Sendable, so
+        // capturing it in the `Task` used for a delayed scroll is a Swift 6
+        // strict-concurrency error.
+        .scrollPosition(id: $visibleRelease)
+        .refreshable { await model?.refresh() }
+        .task {
+            if model == nil {
+                model = HomeViewModel(api: environment.api, initialSection: initialSection)
+            }
+            await model?.ensureLoaded()
         }
         .navigationTitle("Anixra")
         // iOS 26's inline-large title keeps the prominent title in the toolbar
         // instead of reserving the tall legacy large-title band, so the feed
         // starts right under the status area and stays consistent with Search.
         .toolbarTitleDisplayMode(.inlineLarge)
-        .refreshable { await model?.load() }
-        .task {
-            guard model == nil else { return }
-            model = HomeViewModel(api: environment.api)
-            await model?.load()
-        }
+    }
+
+    private func select(_ section: HomeSection) {
+        guard let model, model.section != section else { return }
+        // Save before the content changes; `visibleRelease` still belongs to the
+        // old section until the new list lays out.
+        model.setAnchor(visibleRelease, for: model.section)
+        model.section = section
+        // Restore the target section in the same update as the switch, so the
+        // first layout of cached items starts at the remembered release.
+        visibleRelease = model.anchor(for: section)
+        Task { await model.ensureLoaded() }
     }
 
     /// The Android "Последнее" tab opens with a continue-watching strip above the feed.
@@ -170,8 +410,7 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 ForEach(HomeSection.allCases) { section in
                     Button {
-                        guard let model, model.section != section else { return }
-                        Task { await model.select(section) }
+                        select(section)
                     } label: {
                         Text(section.title)
                             .font(.subheadline.weight(.semibold))
@@ -187,6 +426,7 @@ struct HomeView: View {
                             }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(model?.section == section ? .isSelected : [])
                 }
             }
         }
@@ -198,24 +438,112 @@ struct HomeView: View {
     @ViewBuilder
     private func content(_ model: HomeViewModel) -> some View {
         if model.section == .schedule {
-            if let schedule = model.schedule {
-                ScheduleView(schedule: schedule)
-            } else if model.isLoading {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+            scheduleContent(model)
+        } else {
+            feedContent(model)
+        }
+    }
+
+    @ViewBuilder
+    private func feedContent(_ model: HomeViewModel) -> some View {
+        let section = model.section
+        let releases = model.releases(for: section)
+        let phase = model.phase(for: section)
+
+        if releases.isEmpty {
+            switch phase {
+            case .idle, .loading:
+                feedLoading
+            case .failed(let message):
+                ErrorRetryView(message: message) { Task { await model.refresh() } }
+            case .empty:
+                ContentUnavailableView {
+                    Label("Ничего нет", systemImage: "tray")
+                } description: {
+                    Text("В разделе «\(section.title)» пока нет произведений")
+                } actions: {
+                    Button("Обновить") { Task { await model.refresh() } }
+                        .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, minHeight: 260)
+            case .loaded:
+                EmptyView()
             }
         } else {
-            ReleaseGrid(releases: model.releases)
-            if model.isLoadingMore {
-                ProgressView().frame(maxWidth: .infinity)
-            } else if !model.releases.isEmpty {
-                Color.clear.frame(height: 1).task { await model.loadMore() }
+            ReleaseGrid(releases: releases)
+            feedFooter(model, section: section)
+        }
+    }
+
+    @ViewBuilder
+    private func feedFooter(_ model: HomeViewModel, section: HomeSection) -> some View {
+        if model.phase(for: section) == .loading {
+            // Pull-to-refresh keeps the old grid visible; this row is the only
+            // then-visible spinner, and it also stops the page sentinel from
+            // firing while the first page is still in flight.
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Обновляем…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+        } else if model.isLoadingMore(for: section) {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Загружаем ещё…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+        } else if let message = model.loadMoreError(for: section) {
+            VStack(spacing: 8) {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("Повторить") { Task { await model.loadMore() } }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+        } else if model.hasMore(for: section) {
+            // A zero-height sentinel: when it scrolls into view the next page
+            // loads, and new rows are appended below the existing ones without
+            // moving anything the user is already reading.
+            Color.clear
+                .frame(height: 1)
+                .onAppear { Task { await model.loadMore() } }
         }
-        if model.isLoading, model.releases.isEmpty, model.schedule == nil {
-            ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+    }
+
+    private var feedLoading: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+            Text("Загрузка каталога…")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
-        if let message = model.errorMessage, model.releases.isEmpty, model.schedule == nil {
-            ErrorRetryView(message: message) { Task { await model.load() } }
+        .frame(maxWidth: .infinity, minHeight: 260)
+    }
+
+    @ViewBuilder
+    private func scheduleContent(_ model: HomeViewModel) -> some View {
+        if let schedule = model.schedule {
+            ScheduleView(schedule: schedule)
+        } else {
+            switch model.schedulePhase {
+            case .failed(let message):
+                ErrorRetryView(message: message) { Task { await model.refresh() } }
+            case .empty:
+                ContentUnavailableView("Расписание пусто", systemImage: "calendar")
+                    .frame(maxWidth: .infinity, minHeight: 260)
+            default:
+                feedLoading
+            }
         }
     }
 }

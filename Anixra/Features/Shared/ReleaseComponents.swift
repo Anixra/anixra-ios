@@ -111,8 +111,12 @@ struct ReleaseGrid: View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
             ForEach(releases) { release in
                 ReleaseCard(release: release)
+                    .id(release.id)
             }
         }
+        // Lets `scrollPosition(id:)` and ScrollViewReader restore a feed's
+        // last visible release when the user switches between sub-feeds.
+        .scrollTargetLayout()
         .padding(.horizontal, 16)
     }
 }

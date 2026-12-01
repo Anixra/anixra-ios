@@ -57,6 +57,8 @@
 
 Ответ: `{code, content: [Release], total_count, total_page_count, current_page}`. Live `filter/0`, фильтры status 1/2/3: HTTP 200, `code=0`.
 
+Живая особенность зеркала (проверено 26.11.2026): страницы 0, 1 и 2 отдают по 25 разных релизов, но `total_count=25`, `total_page_count=0`, `current_page=0` на каждой. Поэтому клиент не доверяет счётчикам: конец ленты — короткая/пустая страница или страница без новых id; `total_page_count` учитывается только при значении > 0. Запросы последовательные, страницы с 0, дубликаты по `id` отбрасываются. Всплеск запросов может дать HTTP 400 от edge: клиент делает паузу 700 мс и один повтор.
+
 ### Поиск
 
 `POST /search/releases/{page}` с `API-Version: v2`:
@@ -98,7 +100,9 @@
 3. `GET /episode/{releaseId}/{typeId}/{sourceId}?sort=0` (+ token) → `{code, episodes: [Episode]}`.
 4. `GET /episode/target/{releaseId}/{sourceId}/{position}` → `{code, episode: Episode}` — свежая подписанная ссылка. Для download есть `?download=true`, iOS streaming его не использует.
 
-Проверено live: release `20927` → type `93` FumoDub → source `113` Kodik → episode 1 → kodikres HLS 360/480/720.
+Проверено live: release `20927` → type `93` FumoDub → source `113` Kodik → episode 1 → kodikres HLS 360/480/720. Второй живой набор: release `20817` → 12 озвучек; type `10` → source `10` Kodik → 10 серий; type `365` → sources `412` Kodik / `413` Liberty. `episode/target/20817/10/1` отдаёт свежую подписанную ссылку; Kodik-манифест `orange.cloud2.solodcdn.com` скачивается с browser UA + Referer (HTTP 200).
+
+Клиент делает каждый шаг отдельным состоянием с таймаутом и retry, а target-ссылку запрашивает заново при каждом запуске серии. Пустые массивы — явные empty-состояния; ошибка экстрактора не оставляет интерфейс в загрузке.
 
 Dubber: `id,name,icon?,workers?,is_sub,channel_id?,episodes_count,view_count,pinned,quality`.
 Source: `id,type: Dubber,name,episodes_count,quality,is_download_disabled?,download_speed_limit?`.

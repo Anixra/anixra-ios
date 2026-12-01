@@ -4,15 +4,24 @@ import NukeUI
 import SwiftUI
 import UIKit
 
+enum AuthMode: Int, Identifiable {
+    case password
+    case qr
+
+    var id: Int { rawValue }
+}
+
 struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var mirrors: [URL] = []
     @State private var selectedMirror: URL?
     @State private var statusMessage: String?
     @State private var isRefreshing = false
+    @State private var authMode: AuthMode?
 
     var body: some View {
         Form {
+            accountSection
             Section {
                 if mirrors.isEmpty {
                     HStack {
@@ -45,16 +54,6 @@ struct SettingsView: View {
                 Text("Anixart 11 BETA 3 • versionCode \(AnixartAPIClient.versionCode)\nЗеркала загружаются с /config/urls")
             }
 
-            Section("Аккаунт") {
-                let session = environment.session
-                if session.isSignedIn {
-                    LabeledContent("Логин", value: session.profile?.login ?? "—")
-                    Button("Выйти", role: .destructive) { session.logout() }
-                } else {
-                    NavigationLink("Войти в аккаунт") { AuthView() }
-                }
-            }
-
             Section("Кэш") {
                 Button("Очистить кэш изображений") {
                     ImagePipeline.shared.cache.removeAll()
@@ -78,9 +77,64 @@ struct SettingsView: View {
         .navigationTitle("Настройки")
         .toolbarTitleDisplayMode(.inlineLarge)
         .task { await refresh() }
+        .sheet(item: $authMode) { mode in
+            AuthView(initialMode: mode)
+                .environment(environment)
+                .environment(environment.session)
+        }
         .onChange(of: selectedMirror) { _, newValue in
             Task { await environment.api.selectMirror(newValue) }
             statusMessage = newValue == nil ? "Автоматический выбор зеркала" : "Выбрано \(newValue?.host ?? "")"
+        }
+    }
+
+    /// Account management lives here, not in the catalog tabs. The guest mode
+    /// stays fully usable: no tab requires a session, and both sign-in methods
+    /// are offered without navigating away from Settings.
+    @ViewBuilder
+    private var accountSection: some View {
+        let session = environment.session
+        Section {
+            if session.isSignedIn, let profile = session.profile {
+                HStack(spacing: 12) {
+                    PosterImage(url: URL(string: profile.avatar))
+                        .frame(width: 52, height: 52)
+                        .clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(profile.login).font(.headline)
+                        Text("ID \(profile.id)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+                Label("Закладки и история синхронизируются с Anixart", systemImage: "checkmark.icloud")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Выйти из аккаунта", role: .destructive) { session.logout() }
+            } else {
+                Label("Гостевой режим", systemImage: "person.crop.circle.badge.questionmark")
+                    .font(.headline)
+                Text("Каталог, поиск и закладки доступны без входа. Войдите, чтобы синхронизировать списки и историю между устройствами.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button {
+                    authMode = .password
+                } label: {
+                    Label("Войти по логину и паролю", systemImage: "person.badge.key")
+                }
+                Button {
+                    authMode = .qr
+                } label: {
+                    Label("Войти по QR-коду", systemImage: "qrcode")
+                }
+            }
+        } header: {
+            Text("Аккаунт")
+        } footer: {
+            Text(session.isSignedIn
+                 ? "Токен хранится в Keychain, профиль — в защищённом локальном хранилище."
+                 : "Без аккаунта приложение работает в гостевом режиме.")
         }
     }
 
@@ -102,12 +156,16 @@ struct SettingsView: View {
 struct AuthView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
-    @State private var mode = 0
+    @State private var mode: Int
     @State private var login = ""
     @State private var password = ""
     @State private var qr: QrLoginViewModel?
     @State private var isLoading = false
     @State private var error: String?
+
+    init(initialMode: AuthMode = .password) {
+        _mode = State(initialValue: initialMode.rawValue)
+    }
 
     var body: some View {
         NavigationStack {
@@ -154,11 +212,12 @@ struct AuthView: View {
                     Text(error).foregroundStyle(.red)
                 }
             }
-            .navigationTitle("Вход")
+            .navigationTitle(mode == 0 ? "Вход по логину" : "Вход по QR-коду")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
             }
+            .onAppear { environment.session.errorMessage = nil }
         }
     }
 }
@@ -279,7 +338,7 @@ private struct QrLoginView: View {
                     .foregroundStyle(.green)
                     .onAppear { onSuccess() }
             } else if model.isLoading {
-                ProgressView()
+                HStack { ProgressView(); Text("Создание QR-сессии…").foregroundStyle(.secondary) }
             } else if let image = model.qrImage {
                 VStack(spacing: 12) {
                     Image(uiImage: image)
@@ -307,9 +366,22 @@ private struct QrLoginView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+            } else {
+                Text(model.statusText)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Создать QR-код ещё раз") { Task { await model.create() } }
             }
             LabeledContent("Статус", value: model.statusText)
-            LabeledContent("Ключ", value: model.deviceKey ?? "—")
+            if let key = model.deviceKey {
+                LabeledContent("Ключ", value: key)
+            }
+            if model.qrImage != nil, !model.isConfirmed {
+                Button("Обновить QR-код") {
+                    model.stopPolling()
+                    Task { await model.create() }
+                }
+            }
         }
         .onDisappear { model.stopPolling() }
     }

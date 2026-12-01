@@ -11,7 +11,12 @@ enum AnixartError: LocalizedError, Sendable {
         switch self {
         case .invalidURL: "Некорректный адрес API"
         case .invalidResponse: "Сервер вернул неизвестный ответ"
-        case .httpStatus(let code): "Ошибка сети: HTTP \(code)"
+        case .httpStatus(let code):
+            switch code {
+            case 429: "Слишком много запросов. Подождите немного и повторите."
+            case 400: "Сервер отклонил запрос (HTTP 400). Повторите через несколько секунд."
+            default: "Ошибка сети: HTTP \(code)"
+            }
         case .api(let code): "Anixart вернул ошибку \(code)"
         case .missingData(let name): "В ответе отсутствует \(name)"
         }
@@ -226,23 +231,46 @@ actor AnixartAPIClient {
 
     private func send<T: Decodable & Sendable>(_ endpoint: Endpoint) async throws -> T {
         var lastError: Error?
-        for candidate in candidateURLs() {
-            do {
-                return try await perform(endpoint, baseURL: candidate)
-            } catch let error as AnixartError {
-                switch error {
-                case .httpStatus(let status) where status >= 500:
+        // Two rounds: the second only runs when the first failed in a way that
+        // can be transient (mirror hiccup, WAF 400/429, gateway 5xx, bad body).
+        // Anixart's edge rejects short bursts of requests, so a short pause and
+        // one retry prevents the feed from showing a hard error for a blip.
+        for attempt in 0..<2 {
+            for candidate in candidateURLs() {
+                do {
+                    return try await perform(endpoint, baseURL: candidate)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch let error as AnixartError {
                     lastError = error
-                case .api, .httpStatus, .missingData:
-                    throw error
-                case .invalidURL, .invalidResponse:
+                    switch error {
+                    case .api, .missingData:
+                        throw error
+                    case .httpStatus(let status) where !(status == 400 || status == 429 || status >= 500):
+                        throw error
+                    default:
+                        continue
+                    }
+                } catch {
+                    if Task.isCancelled { throw CancellationError() }
                     lastError = error
                 }
-            } catch {
-                lastError = error
             }
+            guard Self.isRetryable(lastError), attempt == 0 else { break }
+            try await Task.sleep(for: .milliseconds(700))
         }
         throw lastError ?? AnixartError.invalidResponse
+    }
+
+    private static func isRetryable(_ error: Error?) -> Bool {
+        guard let error = error as? AnixartError else {
+            return error is URLError
+        }
+        switch error {
+        case .httpStatus(let status): return status == 400 || status == 429 || status >= 500
+        case .invalidResponse, .invalidURL: return true
+        case .api, .missingData: return false
+        }
     }
 
     private func candidateURLs() -> [URL] {
@@ -252,7 +280,12 @@ actor AnixartAPIClient {
     }
 
     private func perform<T: Decodable & Sendable>(_ endpoint: Endpoint, baseURL: URL) async throws -> T {
+        // Only the stable path and the mirror host are logged. Query items can
+        // carry the account token, so they never reach the log.
+        let startedAt = Date()
+        let host = baseURL.host ?? "-"
         guard var components = URLComponents(url: baseURL.appendingPathComponent(endpoint.path), resolvingAgainstBaseURL: true) else {
+            AnixraLog.api.error("invalid-url path=\(endpoint.path, privacy: .public) host=\(host, privacy: .public)")
             throw AnixartError.invalidURL
         }
         var query = endpoint.query
@@ -281,18 +314,33 @@ actor AnixartAPIClient {
             break
         }
 
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw AnixartError.invalidResponse }
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
+            AnixraLog.api.error("transport path=\(endpoint.path, privacy: .public) host=\(host, privacy: .public) ms=\(elapsed, privacy: .public) error=\(String(describing: type(of: error)), privacy: .public)")
+            throw error
+        }
+        let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
+        guard let http = response as? HTTPURLResponse else {
+            AnixraLog.api.error("non-http path=\(endpoint.path, privacy: .public) host=\(host, privacy: .public) ms=\(elapsed, privacy: .public)")
+            throw AnixartError.invalidResponse
+        }
+        AnixraLog.api.debug("http path=\(endpoint.path, privacy: .public) host=\(host, privacy: .public) status=\(http.statusCode, privacy: .public) ms=\(elapsed, privacy: .public)")
         guard (200..<300).contains(http.statusCode) else { throw AnixartError.httpStatus(http.statusCode) }
         if !endpoint.allowedCodes.isEmpty,
            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let code = object["code"] as? Int,
            !endpoint.allowedCodes.contains(code) {
+            AnixraLog.api.error("api-code path=\(endpoint.path, privacy: .public) code=\(code, privacy: .public)")
             throw AnixartError.api(code: code)
         }
         do {
             return try decoder.decode(T.self, from: data)
         } catch {
+            AnixraLog.api.error("decode path=\(endpoint.path, privacy: .public) error=\(String(describing: type(of: error)), privacy: .public) bytes=\(data.count, privacy: .public)")
             throw AnixartError.invalidResponse
         }
     }

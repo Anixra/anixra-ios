@@ -4,17 +4,25 @@ import UIKit
 @Observable
 @MainActor
 final class SearchViewModel {
+    static let catalogPageSize = 25
+    static let searchPageSize = 20
+    private static let requestTimeout: Double = 30
+
     var query = ""
     var filter = FilterRequest()
     private(set) var releases: [AnimeRelease] = []
     private(set) var dubbers: [Dubber] = []
     private(set) var isLoading = false
     private(set) var isLoadingMore = false
+    private(set) var dubbersLoading = false
     var errorMessage: String?
+    var loadMoreError: String?
+    var dubbersError: String?
 
     private let api: AnixartAPIClient
     private var page = 0
-    private var totalPages = 1
+    private var hasMore = false
+    private var generation = 0
 
     init(api: AnixartAPIClient) { self.api = api }
 
@@ -23,49 +31,121 @@ final class SearchViewModel {
         + filter.genres.count + filter.types.count + (filter.sort == 0 ? 0 : 1)
     }
 
-    func loadDirectory() async {
-        guard dubbers.isEmpty else { return }
-        dubbers = (try? await api.dubberDirectory()) ?? []
+    var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    func search() async {
-        guard !isLoading else { return }
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
+    func loadDirectory() async {
+        guard !dubbersLoading, dubbers.isEmpty else { return }
+        dubbersLoading = true
+        dubbersError = nil
+        defer { dubbersLoading = false }
+        let api = self.api
         do {
-            page = 0
-            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let result = try await api.filter(filter, page: 0)
-                releases = result.content
-                totalPages = result.totalPageCount
-            } else {
-                let result = try await api.search(query, page: 0)
-                releases = result.releases
-                totalPages = releases.count < 20 ? 1 : Int.max
+            dubbers = try await withTimeout(seconds: Self.requestTimeout) {
+                try await api.dubberDirectory()
             }
         } catch {
-            errorMessage = error.localizedDescription
+            dubbersError = descriptiveMessage(for: error)
+        }
+    }
+
+    /// Loads the first page. Every older request is invalidated so a slow
+    /// response for a previous query can never overwrite the current one.
+    /// A running request is not treated as a reason to skip: typing cancels the
+    /// previous task and the newest query must still be searched.
+    func search() async {
+        generation += 1
+        let currentGeneration = generation
+        isLoading = true
+        errorMessage = nil
+        loadMoreError = nil
+        releases = []
+        page = 0
+        hasMore = false
+        defer {
+            if generation == currentGeneration { isLoading = false }
+        }
+
+        let api = self.api
+        let filter = self.filter
+        do {
+            if trimmedQuery.isEmpty {
+                let result = try await withTimeout(seconds: Self.requestTimeout) {
+                    try await api.filter(filter, page: 0)
+                }
+                guard generation == currentGeneration else { return }
+                releases = HomeViewModel.unique(result.content)
+                page = 1
+                hasMore = HomeViewModel.hasMore(
+                    received: result.content.count,
+                    added: releases.count,
+                    nextPage: 1,
+                    totalPageCount: result.totalPageCount,
+                    totalCount: result.totalCount
+                )
+            } else {
+                let query = trimmedQuery
+                let result = try await withTimeout(seconds: Self.requestTimeout) {
+                    try await api.search(query, page: 0)
+                }
+                guard generation == currentGeneration else { return }
+                releases = HomeViewModel.unique(result.releases)
+                page = 1
+                hasMore = result.releases.count >= Self.searchPageSize
+            }
+            AnixraLog.catalog.debug("search query_empty=\(self.trimmedQuery.isEmpty, privacy: .public) count=\(self.releases.count, privacy: .public) has_more=\(self.hasMore, privacy: .public)")
+        } catch {
+            guard generation == currentGeneration else { return }
+            if error is CancellationError || Task.isCancelled { return }
+            errorMessage = descriptiveMessage(for: error)
+            AnixraLog.catalog.error("search failed error=\(String(describing: type(of: error)), privacy: .public)")
         }
     }
 
     func loadMore() async {
-        guard !isLoading, !isLoadingMore, page + 1 < totalPages else { return }
+        guard !isLoading, !isLoadingMore, hasMore else { return }
+        let currentGeneration = generation
+        let nextPage = page
         isLoadingMore = true
+        loadMoreError = nil
         defer { isLoadingMore = false }
+
+        let api = self.api
+        let filter = self.filter
         do {
-            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let result = try await api.filter(filter, page: page + 1)
-                releases.append(contentsOf: result.content)
-                totalPages = result.totalPageCount
+            if trimmedQuery.isEmpty {
+                let result = try await withTimeout(seconds: Self.requestTimeout) {
+                    try await api.filter(filter, page: nextPage)
+                }
+                guard generation == currentGeneration else { return }
+                let existing = Set(releases.map(\.id))
+                let fresh = result.content.filter { !existing.contains($0.id) }
+                releases.append(contentsOf: fresh)
+                page = nextPage + 1
+                hasMore = HomeViewModel.hasMore(
+                    received: result.content.count,
+                    added: fresh.count,
+                    nextPage: page,
+                    totalPageCount: result.totalPageCount,
+                    totalCount: result.totalCount
+                )
             } else {
-                let result = try await api.search(query, page: page + 1)
-                if result.releases.isEmpty { totalPages = page + 1 }
-                releases.append(contentsOf: result.releases)
+                let query = trimmedQuery
+                let result = try await withTimeout(seconds: Self.requestTimeout) {
+                    try await api.search(query, page: nextPage)
+                }
+                guard generation == currentGeneration else { return }
+                let existing = Set(releases.map(\.id))
+                let fresh = result.releases.filter { !existing.contains($0.id) }
+                releases.append(contentsOf: fresh)
+                page = nextPage + 1
+                hasMore = result.releases.count >= Self.searchPageSize && !fresh.isEmpty
             }
-            page += 1
         } catch {
-            errorMessage = error.localizedDescription
+            guard generation == currentGeneration else { return }
+            if error is CancellationError || Task.isCancelled { return }
+            loadMoreError = descriptiveMessage(for: error)
         }
     }
 }
@@ -79,21 +159,10 @@ struct SearchView: View {
         ScrollView {
             LazyVStack(spacing: 18) {
                 if let model {
-                    ReleaseGrid(releases: model.releases)
-                    if model.isLoading {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-                    }
-                    if model.isLoadingMore {
-                        ProgressView()
-                    } else if !model.releases.isEmpty {
-                        Color.clear.frame(height: 1).task { await model.loadMore() }
-                    }
-                    if let message = model.errorMessage, model.releases.isEmpty {
-                        ErrorRetryView(message: message) { Task { await model.search() } }
-                    }
-                    if !model.isLoading, model.releases.isEmpty, model.errorMessage == nil {
-                        ContentUnavailableView("Ничего не найдено", systemImage: "magnifyingglass", description: Text("Измените запрос или фильтры"))
-                    }
+                    content(model)
+                } else {
+                    ProgressView("Загрузка каталога…")
+                        .frame(maxWidth: .infinity, minHeight: 240)
                 }
             }
             .padding(.bottom, 20)
@@ -131,6 +200,49 @@ struct SearchView: View {
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
             await model.search()
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ model: SearchViewModel) -> some View {
+        if model.isLoading, model.releases.isEmpty {
+            ProgressView("Поиск…")
+                .frame(maxWidth: .infinity, minHeight: 240)
+        } else if let message = model.errorMessage, model.releases.isEmpty {
+            ErrorRetryView(message: message) { Task { await model.search() } }
+        } else if !model.isLoading, model.releases.isEmpty {
+            ContentUnavailableView(
+                "Ничего не найдено",
+                systemImage: "magnifyingglass",
+                description: Text("Измените запрос или фильтры")
+            )
+            .frame(maxWidth: .infinity, minHeight: 260)
+        } else {
+            ReleaseGrid(releases: model.releases)
+            if model.isLoadingMore {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Загружаем ещё…").font(.footnote).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            } else if let message = model.loadMoreError {
+                VStack(spacing: 8) {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Повторить") { Task { await model.loadMore() } }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            } else {
+                Color.clear
+                    .frame(height: 1)
+                    .onAppear { Task { await model.loadMore() } }
+            }
         }
     }
 
@@ -194,8 +306,13 @@ private struct FiltersView: View {
                 }
 
                 Section("Озвучки") {
-                    if model.dubbers.isEmpty {
-                        ProgressView()
+                    if model.dubbersLoading {
+                        HStack { ProgressView(); Text("Загрузка…").foregroundStyle(.secondary) }
+                    } else if let error = model.dubbersError, model.dubbers.isEmpty {
+                        Text(error).font(.footnote).foregroundStyle(.secondary)
+                        Button("Повторить") { Task { await model.loadDirectory() } }
+                    } else if model.dubbers.isEmpty {
+                        Text("Справочник озвучек пуст").font(.footnote).foregroundStyle(.secondary)
                     } else {
                         ForEach(model.dubbers) { dubber in
                             Toggle(dubber.name, isOn: Binding(
@@ -269,9 +386,6 @@ private struct GenreSelector: View {
                 }
                 .buttonStyle(.plain)
             }
-        }
-        .onChange(of: selected) { _, newValue in
-            if newValue.isEmpty { return }
         }
     }
 }

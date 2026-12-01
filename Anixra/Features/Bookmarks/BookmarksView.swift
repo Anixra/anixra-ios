@@ -51,13 +51,12 @@ final class BookmarksViewModel {
 struct BookmarksView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: BookmarksViewModel?
-    @State private var showAuth = false
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                accountHeader
-                    .padding(.horizontal)
+                // Account management lives in Settings. This tab is only the
+                // user's local lists, so no profile/auth card takes space here.
                 picker
                     .padding(.horizontal)
                 if let model {
@@ -79,42 +78,11 @@ struct BookmarksView: View {
         .navigationTitle("Закладки")
         .toolbarTitleDisplayMode(.inlineLarge)
         .refreshable { await model?.synchronize(environment) }
-        .sheet(isPresented: $showAuth) {
-            AuthView()
-        }
         .task {
             guard model == nil else { return }
             model = BookmarksViewModel()
             await model?.synchronize(environment)
         }
-    }
-
-    @ViewBuilder
-    private var accountHeader: some View {
-        let session = environment.session
-        HStack(spacing: 12) {
-            PosterImage(url: session.profile.map { URL(string: $0.avatar) } ?? nil)
-                .frame(width: 52, height: 52)
-                .clipShape(Circle())
-            VStack(alignment: .leading, spacing: 3) {
-                Text(session.profile?.login ?? "Гостевой режим")
-                    .font(.headline)
-                Text(session.isSignedIn ? "Закладки синхронизируются с Anixart" : "Списки и история хранятся локально")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if session.isSignedIn {
-                Button("Выйти", role: .destructive) { session.logout() }
-            } else {
-                Button("Войти") { showAuth = true }
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding(14)
-        // Plain fill, not glass: this card holds a button, and a glass
-        // surface wrapping an interactive control reads as nested glass.
-        .background(Color(uiColor: .secondarySystemFill), in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var picker: some View {

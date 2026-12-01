@@ -288,6 +288,36 @@ jobs:
           launch_release light
           snap 07-release-light 4
 
+          # Every Home sub-feed has its own pagination state, so each one is
+          # launched as a fresh process with ANIXRA_INITIAL_SECTION. Without this
+          # the screenshots only ever prove the "latest" feed.
+          launch_home_section() {
+            local section="$1"
+            xcrun simctl ui "$UDID" appearance dark
+            xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
+            sleep 2
+            SIMCTL_CHILD_ANIXRA_INITIAL_TAB=home \
+            SIMCTL_CHILD_ANIXRA_INITIAL_SECTION="$section" \
+              xcrun simctl launch "$UDID" app.anixra.ios
+            sleep 12
+          }
+          launch_home_section ongoing
+          snap 10-home-ongoing 3
+          launch_home_section announced
+          snap 11-home-announced 3
+          launch_home_section completed
+          snap 12-home-completed 3
+
+          # The playback sheet opens itself and loads the real dubber list for
+          # 20817, so the screenshot shows the first stage instead of a spinner.
+          xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
+          sleep 2
+          SIMCTL_CHILD_ANIXRA_INITIAL_RELEASE=20817 \
+          SIMCTL_CHILD_ANIXRA_OPEN_PLAYBACK=1 \
+            xcrun simctl launch "$UDID" app.anixra.ios
+          sleep 20
+          snap 13-playback-dubbers 2
+
           xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
           # Capture the log while this device is still booted: the next step may
           # shut it down to free the slot for the second phone model.

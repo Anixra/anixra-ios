@@ -33,7 +33,7 @@ struct ReleaseDetailView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ReleaseDetailViewModel?
     @State private var selection: PlaybackSelectionViewModel?
-    @State private var showSelection = false
+    @State private var didAutoOpenPlayback = false
     @State private var playerItem: PlaybackItem?
     @State private var descriptionExpanded = false
     @State private var titleExpanded = false
@@ -59,32 +59,32 @@ struct ReleaseDetailView: View {
             }
         }
         .task {
-            guard model == nil else { return }
-            model = ReleaseDetailViewModel(releaseID: releaseID, api: environment.api)
-            await model?.load()
+            if model == nil {
+                model = ReleaseDetailViewModel(releaseID: releaseID, api: environment.api)
+                await model?.load()
+            }
+            await autoOpenPlaybackIfRequested()
         }
         // Keep the system back button, its Liquid Glass treatment and the
         // interactive edge-swipe pop gesture: no custom chevron, no extra circle.
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showSelection, onDismiss: {
-            selection = nil
+        // `sheet(item:)` presents exactly the model that is passed in. The old
+        // `isPresented` + optional model pair could render a nil body and leave
+        // a spinner on screen if the two state updates were split.
+        .sheet(item: $selection, onDismiss: {
             if let pending = pendingPlayback {
                 pendingPlayback = nil
                 playerItem = pending
             }
-        }) {
-            if let selection {
-                PlaybackSelectionView(
-                    model: selection,
-                    onPlay: { item in
-                        pendingPlayback = item
-                        showSelection = false
-                        Task { await environment.recordHistory(release: item.release, episode: item.episode) }
-                    }
-                )
-            } else {
-                ProgressView()
-            }
+        }) { playback in
+            PlaybackSelectionView(
+                model: playback,
+                onPlay: { item in
+                    pendingPlayback = item
+                    self.selection = nil
+                    Task { await environment.recordHistory(release: item.release, episode: item.episode) }
+                }
+            )
         }
         .fullScreenCover(item: $playerItem) { item in
             NativePlayerView(item: item)
@@ -99,14 +99,27 @@ struct ReleaseDetailView: View {
         }
     }
 
-    /// Create the model BEFORE presenting: assigning `selection` and `showSelection`
-    /// in one turn let SwiftUI render the sheet with a nil model (empty white page).
+    /// The model is created first and the sheet is driven by `item:`, so the
+    /// sheet can never be presented with a nil model.
     private func openPlayback(_ release: AnimeRelease) {
         guard !release.isPlayDisabled else { return }
-        let model = PlaybackSelectionViewModel(
-            release: release, api: environment.api, library: environment.library)
-        selection = model
-        showSelection = true
+        selection = PlaybackSelectionViewModel(
+            release: release,
+            api: environment.api,
+            library: environment.library
+        )
+    }
+
+    /// CI aid: `ANIXRA_OPEN_PLAYBACK=1` opens the selection sheet after the
+    /// release has loaded, so the screenshot job can capture a real stage.
+    /// No effect in normal use.
+    private func autoOpenPlaybackIfRequested() async {
+        guard ProcessInfo.processInfo.environment["ANIXRA_OPEN_PLAYBACK"] == "1",
+              !didAutoOpenPlayback,
+              let release = model?.release else { return }
+        didAutoOpenPlayback = true
+        try? await Task.sleep(for: .seconds(2))
+        openPlayback(release)
     }
 
     @ViewBuilder
