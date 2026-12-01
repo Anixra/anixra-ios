@@ -445,6 +445,16 @@ private struct FiltersView: View {
         }
     }
 
+    private var seasonLabel: String {
+        switch model.filter.season {
+        case 1: return "Зима"
+        case 2: return "Весна"
+        case 3: return "Лето"
+        case 4: return "Осень"
+        default: return "Любой"
+        }
+    }
+
     private var yearsCard: some View {
         FilterDisclosureCard(
             title: "Годы и сезон",
@@ -460,14 +470,18 @@ private struct FiltersView: View {
                         .keyboardType(.numberPad)
                         .textFieldStyle(.roundedBorder)
                 }
-                Picker("Сезон", selection: $model.filter.season) {
-                    Text("Любой").tag(Int?.none)
-                    Text("Зима").tag(Int?.some(1))
-                    Text("Весна").tag(Int?.some(2))
-                    Text("Лето").tag(Int?.some(3))
-                    Text("Осень").tag(Int?.some(4))
-                }
-                .pickerStyle(.menu)
+                FilterMenuRow(
+                    title: "Сезон",
+                    selection: $model.filter.season,
+                    display: seasonLabel,
+                    options: [
+                        ("Любой", nil),
+                        ("Зима", 1),
+                        ("Весна", 2),
+                        ("Лето", 3),
+                        ("Осень", 4)
+                    ]
+                )
             }
         }
     }
@@ -596,12 +610,12 @@ private struct FilterDisclosureCard<Content: View>: View {
             HStack(spacing: 8) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                 Spacer(minLength: 0)
                 if !summary.isEmpty {
                     Text(summary)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                 }
             }
         }
@@ -643,10 +657,10 @@ private struct FilterMenuRow<T: Hashable>: View {
                 HStack(spacing: 5) {
                     Text(display)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color.tertiary)
                 }
             }
         }
