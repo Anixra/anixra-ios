@@ -23,7 +23,10 @@ struct ProfileDetailResponse: Codable, Sendable {
     }
 }
 
-struct ProfileDetail: Codable, Sendable, Identifiable {
+/// Decode-only: the profile is rendered, never re-encoded. `votes` and
+/// `releases` are read from the payload but kept out of the stored shape, so
+/// `Codable` synthesis would reject them.
+struct ProfileDetail: Decodable, Sendable, Identifiable {
     var id: Int
     var login: String
     var avatar: String
@@ -220,7 +223,7 @@ struct ProfileSnippet: Codable, Sendable, Identifiable, Hashable {
     }
 }
 
-struct ProfileCollection: Codable, Sendable, Identifiable, Hashable {
+struct ProfileCollection: Decodable, Sendable, Identifiable, Hashable {
     var id: Int
     var title: String
     var details: String
