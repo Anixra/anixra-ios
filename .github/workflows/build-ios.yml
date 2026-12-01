@@ -558,6 +558,7 @@ jobs:
             --build-number "${{ steps.pub.outputs.build_id }}" \
             --commit-sha "${{ steps.pub.outputs.commit_sha }}" \
             --repo "${{ github.repository }}" \
+            --ipa dist/Anixra-unsigned.ipa \
             --out-dir dist_site
 
       - name: Deploy the site to gh-pages

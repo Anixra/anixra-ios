@@ -67,7 +67,7 @@ def asset_urls(repo, channel, version):
     }
 
 
-def build_app_entry(repo, channel, version, build_number, when):
+def build_app_entry(repo, channel, version, build_number, when, size=0):
     urls = asset_urls(repo, channel, version)
     return {
         "name": CHANNEL_APP_NAMES[channel],
@@ -86,7 +86,9 @@ def build_app_entry(repo, channel, version, build_number, when):
         "tintColor": TINT.lstrip("#"),
         "channel": channel,
         "buildVersion": str(build_number),
-        "size": 0,
+        # AltStore shows this next to the install button, so it is the real
+        # IPA size in bytes; 0 only when the file was not at hand.
+        "size": size,
     }
 
 
@@ -105,8 +107,8 @@ def fetch_published_apps(repo):
         return []
 
 
-def build_source(repo, channel, version, build_number, when):
-    entry = build_app_entry(repo, channel, version, build_number, when)
+def build_source(repo, channel, version, build_number, when, size=0):
+    entry = build_app_entry(repo, channel, version, build_number, when, size)
     apps = [a for a in fetch_published_apps(repo)
             if isinstance(a, dict) and a.get("channel") in CHANNEL_ORDER
             and a.get("channel") != channel]
@@ -270,14 +272,25 @@ def main():
     ap.add_argument("--commit-sha", default="")
     ap.add_argument("--repo", required=True, help="OWNER/REPO")
     ap.add_argument("--out-dir", default="dist_site")
+    ap.add_argument("--ipa", default="",
+                    help="built IPA; its size is published in apps.json")
     args = ap.parse_args()
 
     when = datetime.now(timezone.utc)
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
+    ipa_size = 0
+    if args.ipa:
+        ipa_path = Path(args.ipa)
+        if ipa_path.is_file():
+            ipa_size = ipa_path.stat().st_size
+        else:
+            print(f"WARN: no IPA at {ipa_path}; apps.json gets size 0",
+                  file=sys.stderr)
+
     source = build_source(args.repo, args.channel, args.version,
-                          args.build_number, when)
+                          args.build_number, when, ipa_size)
     source_json = json.dumps(source, indent=2, ensure_ascii=False)
 
     written = []
