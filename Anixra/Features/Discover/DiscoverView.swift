@@ -43,11 +43,22 @@ final class DiscoverViewModel {
 /// `discover/hub`: watching now, recommendations, editorial banners, weekly
 /// collections, discussed titles and recent comments.
 struct DiscoverView: View {
+    private enum Sheet: Identifiable {
+        case auth(AuthMode)
+        case collection(DiscoverCollection)
+
+        var id: String {
+            switch self {
+            case .auth(let mode): "auth-\(mode.rawValue)"
+            case .collection(let collection): "collection-\(collection.id)"
+            }
+        }
+    }
+
     @Environment(AppEnvironment.self) private var environment
     @State private var model: DiscoverViewModel?
     @State private var showSearch = false
-    @State private var authMode: AuthMode?
-    @State private var selectedCollection: DiscoverCollection?
+    @State private var sheet: Sheet?
 
     var body: some View {
         ZStack {
@@ -82,6 +93,11 @@ struct DiscoverView: View {
             if model == nil { model = DiscoverViewModel(api: environment.api) }
             await model?.load()
         }
+        .onChange(of: environment.session.isSignedIn) { _, _ in
+            // Recommendations arrive only with a token, so a fresh sign-in
+            // must refill the hub instead of leaving the prompt behind.
+            Task { await model?.load(refresh: true) }
+        }
         .navigationTitle("Обзор")
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar(showSearch ? .hidden : .visible, for: .navigationBar)
@@ -101,18 +117,20 @@ struct DiscoverView: View {
                 .accessibilityLabel("Поиск")
             }
         }
-        .sheet(item: $authMode) { mode in
-            AuthView(initialMode: mode)
-                .environment(environment)
-                .environment(environment.session)
-        }
-        .sheet(item: $selectedCollection) { collection in
-            CollectionDetailView(
-                title: collection.title,
-                details: collection.details,
-                image: collection.imageURL,
-                releases: collection.releasesPreview
-            )
+        .sheet(item: $sheet) { item in
+            switch item {
+            case .auth(let mode):
+                AuthView(initialMode: mode)
+                    .environment(environment)
+                    .environment(environment.session)
+            case .collection(let collection):
+                CollectionDetailView(
+                    title: collection.title,
+                    details: collection.details,
+                    image: collection.imageURL,
+                    releases: collection.releasesPreview
+                )
+            }
         }
     }
 
@@ -168,7 +186,7 @@ struct DiscoverView: View {
                 Text("Anixart подбирает их по вашим спискам и оценкам. Войдите, чтобы увидеть подборку.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("Войти") { authMode = .password }
+                Button("Войти") { sheet = .auth(.password) }
                     .font(.footnote.weight(.semibold))
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
@@ -208,7 +226,7 @@ struct DiscoverView: View {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(collections) { collection in
                         Button {
-                            selectedCollection = collection
+                            sheet = .collection(collection)
                         } label: {
                             CollectionCard(
                                 title: collection.title,

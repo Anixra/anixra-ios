@@ -54,10 +54,21 @@ final class ProfileViewModel {
 struct ProfileView: View {
     let profileID: Int?
 
+    private enum Sheet: Identifiable {
+        case auth(AuthMode)
+        case collection(ProfileCollection)
+
+        var id: String {
+            switch self {
+            case .auth(let mode): "auth-\(mode.rawValue)"
+            case .collection(let collection): "collection-\(collection.id)"
+            }
+        }
+    }
+
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ProfileViewModel?
-    @State private var authMode: AuthMode?
-    @State private var selectedCollection: ProfileCollection?
+    @State private var sheet: Sheet?
 
     private var targetID: Int? { profileID ?? environment.session.profile?.id }
 
@@ -65,7 +76,7 @@ struct ProfileView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
                 if let targetID {
-                    loadedContent(targetID)
+                    loadedContent()
                 } else {
                     guestContent
                 }
@@ -96,25 +107,27 @@ struct ProfileView: View {
         .refreshable {
             await model?.load(refresh: true)
         }
-        .sheet(item: $authMode) { mode in
-            AuthView(initialMode: mode)
-                .environment(environment)
-                .environment(environment.session)
-        }
-        .sheet(item: $selectedCollection) { collection in
-            CollectionDetailView(
-                title: collection.title,
-                details: collection.details,
-                image: collection.imageURL,
-                releases: collection.releasesPreview
-            )
+        .sheet(item: $sheet) { item in
+            switch item {
+            case .auth(let mode):
+                AuthView(initialMode: mode)
+                    .environment(environment)
+                    .environment(environment.session)
+            case .collection(let collection):
+                CollectionDetailView(
+                    title: collection.title,
+                    details: collection.details,
+                    image: collection.imageURL,
+                    releases: collection.releasesPreview
+                )
+            }
         }
     }
 
     // MARK: - Loaded profile
 
     @ViewBuilder
-    private func loadedContent(_ id: Int) -> some View {
+    private func loadedContent() -> some View {
         if let detail = model?.detail {
             hero(detail)
             if detail.isCountsHidden {
@@ -348,7 +361,7 @@ struct ProfileView: View {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(collections) { collection in
                         Button {
-                            selectedCollection = collection
+                            sheet = .collection(collection)
                         } label: {
                             CollectionCard(
                                 title: collection.title,
@@ -432,14 +445,14 @@ struct ProfileView: View {
 
             VStack(spacing: 10) {
                 Button {
-                    authMode = .password
+                    sheet = .auth(.password)
                 } label: {
                     Label("Войти по логину и паролю", systemImage: "person.badge.key")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 Button {
-                    authMode = .qr
+                    sheet = .auth(.qr)
                 } label: {
                     Label("Войти по QR-коду", systemImage: "qrcode")
                         .frame(maxWidth: .infinity)
