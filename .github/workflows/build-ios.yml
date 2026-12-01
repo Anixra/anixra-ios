@@ -296,7 +296,7 @@ jobs:
           snap 03-search-dark 3
           launch_search dark 1 0
           snap 14-filters-dark 3
-          launch_search dark 0 1
+          launch_search dark 1 1
           snap 17-dubbers-dark 3
           launch_tab dark discover
           snap 15-discover-dark 6
