@@ -214,8 +214,22 @@ APK называет класс AniLibriaParser, UI/API ветка 11 — AniLib
 - `comments[]` — 10 последних комментариев: `{id, message, timestamp, profile, release}`, где `release` — полный объект релиза.
 - `recommendations_page`, `collections_page`, `collections_page_count`.
 
-Дополнительно проверено: `POST discover/watching/{page}` с телом `{}` — 200 гостем; `POST discover/recommendations/{page}` — `code = 401` гостем.
+Дополнительно проверено (живая проба 01.12.2026, тело `{}`):
+- `POST discover/watching/1` — HTTP 200, 60 323 байта. `discover/watching/0`, `/2`, `/3` — 404: зеркало отдаёт только страницу 1, поэтому «показать ещё» не строится.
+- `POST discover/recommendations/{page}` — 404 гостем (в APK — `code = 401`).
 
-`feed/latest`, `feed/latest/all/{page}`, `feed/all/{page}` — `code = 401` без токена. Статьи (`Article`) несут блочный `payload` (`blocks`), поэтому лента не реализуется до проверки с реальным токеном.
+`feed/latest`, `feed/latest/all/{page}`, `feed/all/{page}` — HTTP 200 с телом `{"code": 401}` без токена: лента только для вошедшего аккаунта. Статьи (`Article`) несут блочный `payload` (`blocks`), поэтому текст записи извлекается best-effort в порядке блоков, а полный рендер форматов ждёт живого ответа с токеном.
+
+## 14. Лента сообщества
+
+`GET feed/latest` — только с токеном. Ответ: `{code, articles[]}`.
+
+Поля записи (`Article` в APK): `id`, `author` (профильный сниппет `{id, login, avatar, ...}`), `creation_date` (unix), `comment_count`, `repost_count`, `vote_count`, `vote`, `is_pinned`, `payload`.
+
+`payload` — версионированный документ `{version, blocks[], time, block_count, is_collapse_available, is_expand_available}`. Блоки типизированы (`ArticleHeaderBlock`, `ArticleParagraphBlock`, `ArticleMediaBlock`, `ArticleQuoteBlock`, `ArticleListBlock`, `ArticleEmbedBlock`, `ArticleDelimiterBlock`, `ArticleUnsupportedBlock`). Клиент берёт строки под ключами `text/title/caption/quote/description/content/name` в порядке документа; изображения, ссылки и разметка не воспроизводятся.
+
+Гостю экран показывает карточку входа — это ответ API, а не заглушка клиента.
+
+## 15. Озвучки
 
 `GET type/all` — 402 озвучки; экран выбора строится лениво (`List`), а не 402 `Toggle` сразу.
