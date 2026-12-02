@@ -315,8 +315,8 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                if let record = continueWatching {
-                    continueCarousel(record)
+                if !resumeEntries.isEmpty {
+                    continueRail(resumeEntries)
                 }
                 sectionPicker
                 if let model {
@@ -390,50 +390,104 @@ struct HomeView: View {
         Task { await model.ensureLoaded() }
     }
 
-    /// The Android "Последнее" tab opens with a continue-watching strip above the feed.
-    private var continueWatching: WatchRecord? {
-        environment.library.history.first
+    /// Continue rail: one canonical entry per release, newest first,
+    /// capped at 12; the full history stays available in Bookmarks.
+    private var resumeEntries: [WatchRecord] {
+        Array(environment.library.resumeEntries.prefix(12))
     }
 
-    private func continueCarousel(_ record: WatchRecord) -> some View {
-        let percent = record.duration > 0
-            ? min(1, max(0, record.position / record.duration))
-            : 0
-        let episodeLabel = record.episode.name.isEmpty
-            ? "Серия \(record.episode.position)"
-            : "Серия \(record.episode.position) · \(record.episode.name)"
-        return VStack(alignment: .leading, spacing: 10) {
+    private func clock(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds > 0 else { return "0:00" }
+        let total = Int(seconds)
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+        }
+        return String(format: "%d:%02d", minutes, secs)
+    }
+
+    private func continueRail(_ entries: [WatchRecord]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Продолжить просмотр")
                 .font(.headline)
                 .padding(.horizontal)
-            NavigationLink(value: AppRoute.release(record.release.id)) {
-                HStack(spacing: 12) {
-                    PosterImage(url: record.release.imageURL)
-                        .frame(width: 92, height: 128)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(record.release.title)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(2)
-                        Text(episodeLabel)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        if percent > 0 {
-                            ProgressView(value: percent)
-                                .tint(.indigo)
-                        }
-                        Text(percent > 0 ? "Просмотрено \(Int(percent * 100))%" : "Смотреть с начала")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(entries) { record in
+                        continueCard(record)
                     }
-                    Spacer(minLength: 0)
+                    Button {
+                        environment.router.tab = .bookmarks
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "clock.arrow.circlepath")
+                            Text("Вся история")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .frame(width: 92, minHeight: 76)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .padding(12)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+                .scrollTargetLayout()
+                .padding(.horizontal)
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal)
+            .scrollTargetBehavior(.viewAligned)
+        }
+    }
+
+    private func continueCard(_ record: WatchRecord) -> some View {
+        let episodeLabel = record.episode.name.isEmpty
+            ? "Серия \(record.episode.position)"
+            : "Серия \(record.episode.position) · \(record.episode.name)"
+        let timeLabel = record.duration > 0
+            ? "\(episodeLabel) · \(clock(record.position)) / \(clock(record.duration))"
+            : episodeLabel
+        return Button {
+            // Direct resume: the main area opens Player 2.0 on the saved
+            // episode; the player itself restores the canonical position.
+            environment.playback.present(release: record.release, preferredEpisode: record.episode.position)
+        } label: {
+            HStack(spacing: 10) {
+                PosterImage(url: record.release.imageURL)
+                    .frame(width: 46, height: 68)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(record.release.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                    Text(timeLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    if let fraction = record.progressFraction, fraction > 0 {
+                        ProgressView(value: fraction)
+                            .tint(.indigo)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "play.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.indigo)
+            }
+            .padding(10)
+            .frame(minHeight: 76)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .containerRelativeFrame(.horizontal, count: 5, span: 4, spacing: 10)
+        .accessibilityIdentifier("continue.\(record.release.id)")
+        .contextMenu {
+            NavigationLink(value: AppRoute.release(record.release.id)) {
+                Label("Страница релиза", systemImage: "info.circle")
+            }
+            Button(role: .destructive) {
+                environment.library.removeFromHistory(releaseID: record.release.id)
+            } label: {
+                Label("Убрать из продолжения", systemImage: "eye.slash")
+            }
         }
     }
 

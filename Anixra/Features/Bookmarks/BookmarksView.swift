@@ -142,7 +142,9 @@ struct BookmarksView: View {
                     Text(record.episode.name.isEmpty ? "Серия \(record.episode.position)" : record.episode.name)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    Text(record.position.formatted(.number.precision(.fractionLength(0))) + " сек")
+                    Text(record.duration > 0
+                         ? "\(record.episode.position) серия · \(Self.clock(record.position)) / \(Self.clock(record.duration))"
+                         : "\(record.episode.position) серия")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
@@ -154,6 +156,18 @@ struct BookmarksView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal)
+    }
+
+    static func clock(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds > 0 else { return "0:00" }
+        let total = Int(seconds)
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+        }
+        return String(format: "%d:%02d", minutes, secs)
     }
 
     private func empty(_ title: String, _ message: String) -> some View {

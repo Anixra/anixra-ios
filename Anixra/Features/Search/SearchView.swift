@@ -952,15 +952,56 @@ private struct FilterMenuRow<T: Hashable>: View {
     }
 }
 
+private struct GenreFlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            let itemWidth = min(size.width, width)
+            if x > 0 && x + spacing + itemWidth > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            rowHeight = max(rowHeight, size.height)
+            x += (x > 0 ? spacing : 0) + itemWidth
+        }
+        return CGSize(width: width, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            let itemWidth = min(size.width, bounds.width)
+            if x > bounds.minX && x + spacing + itemWidth > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            subview.place(
+                at: CGPoint(x: x, y: y),
+                proposal: ProposedViewSize(width: itemWidth, height: size.height)
+            )
+            rowHeight = max(rowHeight, size.height)
+            x += itemWidth + spacing
+        }
+    }
+}
+
 private struct GenreSelector: View {
     @Binding var selected: [String]
     private let genres = "авангард,гурман,драма,комедия,повседневность,приключения,романтика,сверхъестественное,спорт,тайна,триллер,ужасы,фантастика,фэнтези,экшен,эротика,этти,детское,дзёсей,сэйнэн,сёдзё,сёдзё-ай,сёнен,сёнен-ай,CGDCT,антропоморфизм,боевые искусства,вампиры,взрослые персонажи,видеоигры,военное,выживание,гарем,гонки,городское фэнтези,гэг-юмор,детектив,жестокость,забота о детях,злодейка,игра с высокими ставками,идолы (жен.),идолы (муж.),изобразительное искусство,исполнительское искусство,исторический,исэкай,иясикэй,командный спорт,космос,кроссдрессинг,культура отаку,любовный многоугольник,магическая смена пола,махо-сёдзё,медицина,меха,мифология,музыка,образовательное,организованная преступность,пародия,питомцы,психологическое,путешествие во времени,работа,реверс-гарем,романтический подтекст,самураи,спортивные единоборства,стратегические игры,супер сила,удостоено наград,хулиганы,школа,шоу-бизнес".components(separatedBy: ",")
 
     var body: some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 108), spacing: 8, alignment: .leading)],
-            spacing: 8
-        ) {
+        GenreFlowLayout(spacing: 8) {
             ForEach(genres, id: \.self) { genre in
                 Button {
                     if selected.contains(genre) {
@@ -972,11 +1013,9 @@ private struct GenreSelector: View {
                     Text(genre)
                         .font(.caption)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.85)
                         .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
                         .frame(minHeight: 44)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 10)
                         .background(selected.contains(genre) ? Color.indigo : Color(uiColor: .secondarySystemFill))
                         .foregroundStyle(selected.contains(genre) ? .white : .primary)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))

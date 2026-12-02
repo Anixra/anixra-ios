@@ -1,14 +1,16 @@
 name: Build iOS
 
-# Resolve version -> build + test -> screenshots -> publish unsigned IPA.
+# Resolve version -> build + test -> publish unsigned IPA.
+# Screenshots job is TEMPORARILY DISABLED (owner tests visuals manually);
+# re-enable by removing `if: false` from the screenshots job below.
 #
 # Modelled on Noctwave/noctwave-app's single ci.yml. One workflow owns the whole
 # path so the release job can reuse this run's artifact directly instead of
 # reaching across a workflow_run boundary.
 #
-#   push to any branch  -> build, test, screenshots. Only `main` publishes.
-#   pull_request        -> build, test, screenshots; no publish.
-#   manual dispatch     -> build, test, screenshots, then publish on the chosen
+#   push to any branch  -> build, test. Only `main` publishes.
+#   pull_request        -> build, test; no publish.
+#   manual dispatch     -> build, test, then publish on the chosen
 #                          channel (preview/beta/rc/stable).
 #
 # project.yml stays the source of truth for MARKETING_VERSION; CI stamps the
@@ -138,6 +140,9 @@ jobs:
           if-no-files-found: error
 
   screenshots:
+    # TEMP: disabled 2026-12-03 by owner request — manual visual testing
+    # keeps CI fast. Remove this `if: false` to re-enable.
+    if: false
     needs: build
     runs-on: macos-26
     timeout-minutes: 60
@@ -505,7 +510,8 @@ jobs:
           if-no-files-found: warn
 
   release:
-    needs: [build, screenshots]
+    # TEMP: screenshots disabled above, so release depends on build only.
+    needs: build
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'workflow_dispatch'

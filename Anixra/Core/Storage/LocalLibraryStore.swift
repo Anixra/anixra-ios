@@ -26,13 +26,29 @@ struct BookmarkRecord: Codable, Sendable, Identifiable {
     var updatedAt: Date
 }
 
+struct EpisodeProgressKey: Codable, Hashable, Sendable {
+    let releaseID: Int
+    let episodePosition: Int
+}
+
 struct WatchRecord: Codable, Sendable, Identifiable {
-    var id: String { "\(release.id)/\(episode.sourceId)/\(episode.position)" }
+    var key: EpisodeProgressKey {
+        EpisodeProgressKey(releaseID: release.id, episodePosition: episode.position)
+    }
+    var id: String { "\(release.id)/\(episode.position)" }
     var release: AnimeRelease
     var episode: Episode
     var position: Double
     var duration: Double
     var updatedAt: Date
+
+    var isCompleted: Bool {
+        duration > 0 && position.isFinite && duration.isFinite && position / duration >= 0.9
+    }
+    var progressFraction: Double? {
+        guard duration > 0, duration.isFinite, position.isFinite else { return nil }
+        return min(1, max(0, position / duration))
+    }
 }
 
 @Observable
@@ -56,7 +72,59 @@ final class LocalLibraryStore {
             history = (try? JSONDecoder().decode([WatchRecord].self, from: data)) ?? []
         }
         positions = (defaults.dictionary(forKey: positionsKey) as? [String: Double]) ?? [:]
+        migrateCanonicalHistory()
         sort()
+    }
+
+    /// v1 history/positions were keyed by source: the same episode watched
+    /// from two sources produced two records. Group by the canonical
+    /// (release, episode) key, keep the most recently updated valid record
+    /// (not the largest seconds — the user may have rewound), back the raw
+    /// v1 payloads up before any rewrite and leave the originals untouched
+    /// if nothing needs merging. Idempotent: a second run finds no duplicates.
+    private func migrateCanonicalHistory() {
+        var byKey: [EpisodeProgressKey: WatchRecord] = [:]
+        var order: [EpisodeProgressKey] = []
+        for record in history {
+            let cleaned = WatchRecord(
+                release: record.release,
+                episode: record.episode,
+                position: record.position.isFinite ? max(0, record.position) : 0,
+                duration: record.duration.isFinite ? max(0, record.duration) : 0,
+                updatedAt: record.updatedAt
+            )
+            if let existing = byKey[cleaned.key] {
+                if cleaned.updatedAt > existing.updatedAt { byKey[cleaned.key] = cleaned }
+            } else {
+                byKey[cleaned.key] = cleaned
+                order.append(cleaned.key)
+            }
+        }
+        let merged = order.compactMap { byKey[$0] }
+        var canonicalPositions: [String: Double] = [:]
+        for (key, value) in positions where value.isFinite {
+            let parts = key.split(separator: "/")
+            if parts.count == 3 {
+                canonicalPositions["\(parts[0])/\(parts[2])"] = max(0, value)
+            } else {
+                canonicalPositions[key] = max(0, value)
+            }
+        }
+        for record in merged {
+            canonicalPositions["\(record.release.id)/\(record.episode.position)"] = record.position
+        }
+        guard merged.count != history.count || canonicalPositions != positions else { return }
+        if defaults.data(forKey: "local.history.v1.backup") == nil,
+           let data = defaults.data(forKey: historyKey) {
+            defaults.set(data, forKey: "local.history.v1.backup")
+        }
+        if defaults.object(forKey: "local.positions.v1.backup") == nil {
+            defaults.set(positions, forKey: "local.positions.v1.backup")
+        }
+        history = merged
+        positions = canonicalPositions
+        defaults.set(positions, forKey: positionsKey)
+        persistHistory()
     }
 
     func status(for releaseId: Int) -> BookmarkStatus? {
@@ -82,7 +150,8 @@ final class LocalLibraryStore {
     }
 
     func position(releaseId: Int, sourceId: Int, episode: Int) -> Double {
-        positions["\(releaseId)/\(sourceId)/\(episode)"] ?? 0
+        if let canonical = positions["\(releaseId)/\(episode)"] { return canonical }
+        return positions["\(releaseId)/\(sourceId)/\(episode)"] ?? 0
     }
 
     /// Progress follows the episode, not the source: switching dubber or source
@@ -97,18 +166,41 @@ final class LocalLibraryStore {
     }
 
     func saveProgress(release: AnimeRelease, episode: Episode, seconds: Double, duration: Double) {
-        let key = "\(release.id)/\(episode.sourceId)/\(episode.position)"
-        positions[key] = max(0, seconds)
-        history.removeAll { $0.id == "\(release.id)/\(episode.sourceId)/\(episode.position)" }
+        let safeSeconds = seconds.isFinite ? max(0, seconds) : 0
+        let safeDuration = duration.isFinite ? max(0, duration) : 0
+        positions["\(release.id)/\(episode.position)"] = safeSeconds
+        // Canonical progress is per episode, not per source/dubber: switching
+        // source must update the same record instead of creating a duplicate.
+        // The server transport key (sourceId/position) stays inside `episode`.
+        let key = EpisodeProgressKey(releaseID: release.id, episodePosition: episode.position)
+        history.removeAll { $0.key == key }
         history.append(WatchRecord(
             release: release,
             episode: episode,
-            position: max(0, seconds),
-            duration: max(0, duration),
+            position: safeSeconds,
+            duration: safeDuration,
             updatedAt: Date()
         ))
         sort()
-        if history.count > 200 { history = Array(history.prefix(200)) }
+        defaults.set(positions, forKey: positionsKey)
+        persistHistory()
+    }
+
+    /// One entry per release for the Home continue rail: the most recently
+    /// updated record of each release, newest first (`history` is already
+    /// sorted by `updatedAt`). A completed episode is kept as the release's
+    /// entry — whether a next episode exists is a server fact the store
+    /// cannot invent, so the rail never fabricates one.
+    var resumeEntries: [WatchRecord] {
+        var seen: Set<Int> = []
+        return history.filter { seen.insert($0.release.id).inserted }
+    }
+
+    func removeFromHistory(releaseID: Int) {
+        history.removeAll { $0.release.id == releaseID }
+        positions = positions.filter { key, _ in
+            Int(key.split(separator: "/").first ?? "") != releaseID
+        }
         defaults.set(positions, forKey: positionsKey)
         persistHistory()
     }
