@@ -159,10 +159,22 @@ final class SearchViewModel {
         }
     }
 
+    /// A pull-to-refresh must not lose the user's place: the new first page
+    /// belongs to the same key, so it gets the remembered anchor back.
+    private func keepAnchor(_ kept: Int?, in page: SearchPage) -> SearchPage {
+        var copy = page
+        copy.anchor = kept
+        return copy
+    }
+
     private func load(key: SearchKey, refresh: Bool) async {
         generation += 1
         let currentGeneration = generation
         let sameKey = snapshotKey == key
+        // The filter is captured now: if another sheet commits a newer filter
+        // while this request is in flight, the late answer cannot pass the
+        // `key == requestKey` check and never lands under the new key.
+        let filter = self.filter
 
         if refresh {
             if sameKey, !releases.isEmpty {
@@ -189,7 +201,7 @@ final class SearchViewModel {
         do {
             let page = try await withTimeout(seconds: Self.requestTimeout) {
                 if key.query.isEmpty {
-                    let result = try await api.filter(self.filter, page: 0)
+                    let result = try await api.filter(filter, page: 0)
                     let unique = HomeViewModel.unique(result.content)
                     return SearchPage(
                         releases: unique,
@@ -213,12 +225,13 @@ final class SearchViewModel {
                 )
             }
             guard generation == currentGeneration, key == requestKey else { return }
-            releases = page.releases
-            nextPage = page.nextPage
-            hasMore = page.hasMore
-            anchor = nil
-            phase = page.releases.isEmpty ? .empty : .loaded
-            store(page, key: key)
+            let committed = keepAnchor(sameKey ? anchor : nil, in: page)
+            releases = committed.releases
+            nextPage = committed.nextPage
+            hasMore = committed.hasMore
+            anchor = committed.anchor
+            phase = committed.releases.isEmpty ? .empty : .loaded
+            store(committed, key: key)
             AnixraLog.catalog.debug("search query_empty=\(key.query.isEmpty, privacy: .public) count=\(page.releases.count, privacy: .public) has_more=\(page.hasMore, privacy: .public)")
         } catch {
             guard generation == currentGeneration, key == requestKey else { return }
@@ -306,10 +319,11 @@ final class SearchViewModel {
     private func store(_ page: SearchPage, key: SearchKey) {
         cache[key] = page
         if cache.count > Self.cacheLimit {
-            // Drop the oldest entry that is not the one on screen.
-            for candidate in cache.keys where candidate != key {
-                cache.removeValue(forKey: candidate)
-                break
+            // Drop one entry that is not on screen. Copy the keys first: a
+            // dictionary must not be mutated while its own view is iterated.
+            let candidates = cache.keys.filter { $0 != key }
+            if let victim = candidates.first {
+                cache.removeValue(forKey: victim)
             }
         }
     }
@@ -366,6 +380,7 @@ final class SearchViewModel {
 /// expands from the dock, so this screen only provides the results and the
 /// filter entry; the field itself is the system one bound by `.searchable`.
 struct SearchTabView: View {
+    @Environment(\.dismissSearch) private var dismissSearch
     @Environment(AppEnvironment.self) private var environment
     @State private var showFilters = false
     @State private var visibleRelease: Int?
@@ -386,6 +401,11 @@ struct SearchTabView: View {
             .scrollPosition(id: $visibleRelease)
             .onChange(of: visibleRelease) { _, id in
                 search.setAnchor(id)
+            }
+            // Every committed snapshot carries its own remembered anchor, so a
+            // cached query comes back exactly where the user left it.
+            .onChange(of: search.snapshotKey) { _, _ in
+                visibleRelease = search.anchor
             }
             .refreshable { await search.refresh() }
             .navigationTitle("Поиск")
@@ -417,6 +437,9 @@ struct SearchTabView: View {
         .sheet(isPresented: $showFilters) {
             FiltersView(model: environment.search) { filter in
                 showFilters = false
+                // Collapse the system search field as well: the results that
+                // appear are the filtered catalog, not a new query.
+                dismissSearch()
                 environment.search.applyFilter(filter)
                 Task { await environment.search.search() }
             }
@@ -428,11 +451,17 @@ struct SearchTabView: View {
                 showFilters = true
             }
         }
-        // Debounce belongs to typing only. On a plain tab re-entry this runs
-        // with the already-loaded key and `ensureLoaded` returns at once, so
-        // the list never blinks and no request is issued.
+        // The debounce belongs to typing only. `.task(id:)` also runs when the
+        // tab is entered again or the results come back into view, but then the
+        // key is the already-loaded one: `beginLoad` returns without a request
+        // and the grid never blinks. `.task(id:)` re-arms its sleep instead of
+        // cancelling and refetching, because the task is cancelled on every
+        // keystroke and re-run by SwiftUI.
         .task(id: search.requestKey) {
-            visibleRelease = search.anchor
+            if let anchor = search.anchor, search.snapshotKey == search.requestKey {
+                visibleRelease = anchor
+            }
+            guard search.snapshotKey != search.requestKey else { return }
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             search.beginLoad()
