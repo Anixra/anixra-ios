@@ -147,28 +147,31 @@ struct SectionTitle: View {
     }
 }
 
-/// The signed-in avatar, or a neutral person glyph for a guest. Used in the
+/// The signed-in avatar, or the system person glyph for a guest. Used in the
 /// navigation bar, where it is the only entry to the profile page.
+///
+/// This is just the image clipped to a circle. A material disc behind it plus
+/// a hand-drawn stroke made a second circle inside the toolbar button's own
+/// shape; iOS 26 already draws the button, so the avatar never adds a ring.
+/// The decorative ring stays in the profile header, where it belongs.
 struct ProfileAvatar: View {
     let url: URL?
     var size: CGFloat = 32
 
     var body: some View {
-        ZStack {
-            Circle().fill(.ultraThinMaterial)
+        Group {
             if let url {
                 PosterImage(url: url)
+                    .clipShape(Circle())
             } else {
-                Image(systemName: "person.fill")
-                    .font(.system(size: size * 0.46, weight: .semibold))
+                Image(systemName: "person.crop.circle.fill")
+                    .resizable()
+                    .scaledToFit()
                     .foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(Circle())
-        .overlay {
-            Circle().stroke(.white.opacity(0.22), lineWidth: 0.5)
-        }
+        .accessibilityHidden(true)
     }
 }
 

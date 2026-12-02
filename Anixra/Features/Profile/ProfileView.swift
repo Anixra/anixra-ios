@@ -436,19 +436,36 @@ struct ProfileView: View {
                     endPoint: .bottom
                 )
                 VStack(spacing: 12) {
-                    ProfileAvatar(url: nil, size: 96)
-                        .overlay {
-                            Circle()
-                                .stroke(
-                                    LinearGradient(
-                                        colors: [.indigo.opacity(0.8), .purple.opacity(0.4)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 2
+                    // The guest header is a decorative profile disc — the one
+                    // place where a ring belongs. The toolbar avatar above does
+                    // not reuse this shape.
+                    ZStack {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [.indigo.opacity(0.32), .purple.opacity(0.16)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
                                 )
-                                .padding(-5)
-                        }
+                            )
+                        Image(systemName: "person.fill")
+                            .font(.system(size: 46, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(width: 96, height: 96)
+                    .overlay {
+                        Circle()
+                            .stroke(
+                                LinearGradient(
+                                    colors: [.indigo.opacity(0.8), .purple.opacity(0.4)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 2
+                            )
+                            .padding(-5)
+                    }
+                    .accessibilityHidden(true)
                     Text("Гостевой режим")
                         .font(.title2.weight(.bold))
                     Text("Каталог, поиск и закладки доступны без входа")

@@ -43,16 +43,21 @@ enum AppRoute: Hashable {
 extension View {
     /// The single place that maps a route to a screen. Used by the main stack
     /// and by sheets that host their own `NavigationStack` (collections).
+    /// Pushed screens hide the floating bar: it belongs to the root tabs only,
+    /// so a detail page gets the full height instead of a bar over its content.
     func appRouteDestinations() -> some View {
         navigationDestination(for: AppRoute.self) { route in
-            switch route {
-            case .release(let id):
-                ReleaseDetailView(releaseID: id)
-            case .profile(let id):
-                ProfileView(profileID: id)
-            case .settings:
-                SettingsView()
+            Group {
+                switch route {
+                case .release(let id):
+                    ReleaseDetailView(releaseID: id)
+                case .profile(let id):
+                    ProfileView(profileID: id)
+                case .settings:
+                    SettingsView()
+                }
             }
+            .toolbarVisibility(.hidden, for: .tabBar)
         }
     }
 }
@@ -81,20 +86,23 @@ struct RootTabView: View {
         // a tab with `role: .search`, which iOS 26 turns into the dock item
         // that expands into a search field instead of a button in every bar.
         TabView(selection: $router.tab) {
-            Tab("Главная", systemImage: "house.fill", value: AppTab.home) {
+            Tab("Главная", systemImage: "house", value: AppTab.home) {
                 AppNavigation(
                     initialRelease: initialReleaseID,
                     automation: true
                 ) { HomeView() }
             }
-            Tab("Обзор", systemImage: "safari.fill", value: AppTab.discover) {
+            Tab("Обзор", systemImage: "safari", value: AppTab.discover) {
                 AppNavigation { DiscoverView() }
             }
-            Tab("Сообщество", systemImage: "person.3.fill", value: AppTab.community) {
-                AppNavigation { CommunityView() }
-            }
-            Tab("Закладки", systemImage: "bookmark.fill", value: AppTab.bookmarks) {
+            Tab("Закладки", systemImage: "bookmark", value: AppTab.bookmarks) {
                 AppNavigation { BookmarksView() }
+            }
+            // The official app calls this tab "Лента". The internal case stays
+            // `community` so existing deep links and the screenshot hooks that
+            // pass `ANIXRA_INITIAL_TAB=community` keep working.
+            Tab("Лента", systemImage: "rectangle.stack", value: AppTab.community) {
+                AppNavigation { CommunityView() }
             }
             Tab("Поиск", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
                 SearchTabView()

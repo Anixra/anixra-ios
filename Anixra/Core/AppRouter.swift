@@ -1,14 +1,17 @@
 import Foundation
 
-/// The tabs of the main window, in bar order. The search tab is special: iOS 26
-/// renders a tab with `role: .search` as a search item that expands into the
-/// search field of the floating bar, so search lives in the dock instead of a
-/// button in every navigation bar.
+/// The tabs of the main window, in bar order: Главная, Обзор, Закладки, Лента,
+/// Поиск. The search tab is special: iOS 26 renders a tab with `role: .search`
+/// as a search item that expands into the search field of the floating bar, so
+/// search lives in the dock instead of a button in every navigation bar.
+///
+/// `community` keeps its historical name because deep links and the screenshot
+/// hooks already use it; the user-facing label is "Лента".
 enum AppTab: String, Hashable, CaseIterable {
     case home
     case discover
-    case community
     case bookmarks
+    case community
     case search
 }
 
