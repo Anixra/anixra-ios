@@ -113,9 +113,10 @@ struct DiscoverView: View {
         .sheet(isPresented: $showFilters) {
             FiltersView(model: environment.search) { filter in
                 showFilters = false
-                environment.search.applyFilter(filter)
-                environment.router.tab = .search
-                Task { await environment.search.search() }
+                Task {
+                    environment.router.tab = .search
+                    await environment.search.applyAndSearch(filter)
+                }
             }
         }
         .sheet(item: $sheet) { item in

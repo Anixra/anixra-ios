@@ -42,7 +42,6 @@ private struct SearchPage: Sendable {
 @MainActor
 final class SearchViewModel {
     static let catalogPageSize = 25
-    static let searchPageSize = 20
     private static let requestTimeout: Double = 30
     private static let cacheLimit = 6
 
@@ -76,6 +75,7 @@ final class SearchViewModel {
     private var scopeAtLastLoad: String?
     private var cache: [SearchKey: SearchPage] = [:]
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    private var activeLoadKey: SearchKey?
 
     init(
         api: any SearchAPI & DubberDirectoryAPI,
@@ -113,6 +113,8 @@ final class SearchViewModel {
     /// cancel a request the user already asked for. A newer key cancels the
     /// older one.
     func beginLoad() {
+        let key = requestKey
+        guard activeLoadKey != key else { return }
         loadTask?.cancel()
         loadTask = Task { @MainActor [weak self] in
             await self?.ensureLoaded()
@@ -125,7 +127,8 @@ final class SearchViewModel {
     func ensureLoaded() async {
         dropCacheForAnotherAccount()
         let key = requestKey
-        if snapshotKey == key, phase != .idle { return }
+        if activeLoadKey == key { return }
+        if snapshotKey == key, phase != .idle, phase != .loading { return }
         if let cached = cache[key] {
             restore(cached, key: key)
             return
@@ -137,17 +140,24 @@ final class SearchViewModel {
     /// keeps the visible items while it runs, and never resurrects an older
     /// query.
     func search() async {
-        await load(key: requestKey, refresh: true)
+        await refresh()
     }
 
     func refresh() async {
+        dropCacheForAnotherAccount()
         await load(key: requestKey, refresh: true)
     }
 
-    /// The single place that commits a new applied filter.
+    /// Text search and catalog filtering are separate verified API operations.
+    /// Applying filters explicitly returns to the catalog and performs one read.
     func applyFilter(_ newValue: FilterRequest) {
-        guard newValue != filter else { return }
+        query = ""
         filter = newValue
+    }
+
+    func applyAndSearch(_ newValue: FilterRequest) async {
+        applyFilter(newValue)
+        await refresh()
     }
 
     func setAnchor(_ id: Int?) {
@@ -163,7 +173,9 @@ final class SearchViewModel {
     /// belongs to the same key, so it gets the remembered anchor back.
     private func keepAnchor(_ kept: Int?, in page: SearchPage) -> SearchPage {
         var copy = page
-        copy.anchor = kept
+        copy.anchor = kept.flatMap { id in
+            page.releases.contains(where: { $0.id == id }) ? id : nil
+        }
         return copy
     }
 
@@ -171,6 +183,10 @@ final class SearchViewModel {
         generation += 1
         let currentGeneration = generation
         let sameKey = snapshotKey == key
+        activeLoadKey = key
+        isRefreshing = false
+        isLoadingMore = false
+        if !sameKey { hasMore = false }
         // The filter is captured now: if another sheet commits a newer filter
         // while this request is in flight, the late answer cannot pass the
         // `key == requestKey` check and never lands under the new key.
@@ -194,7 +210,10 @@ final class SearchViewModel {
         errorMessage = nil
         loadMoreError = nil
         defer {
-            if generation == currentGeneration { isRefreshing = false }
+            if generation == currentGeneration {
+                isRefreshing = false
+                activeLoadKey = nil
+            }
         }
 
         let api = self.api
@@ -227,7 +246,9 @@ final class SearchViewModel {
                 raw = SearchPage(
                     releases: HomeViewModel.unique(result.releases),
                     nextPage: 1,
-                    hasMore: result.releases.count >= Self.searchPageSize,
+                    // Search has no verified page-size/count contract. Continue
+                    // until an empty page or a page without new IDs arrives.
+                    hasMore: !result.releases.isEmpty,
                     anchor: nil
                 )
             }
@@ -263,7 +284,9 @@ final class SearchViewModel {
         let page = nextPage
         isLoadingMore = true
         loadMoreError = nil
-        defer { isLoadingMore = false }
+        defer {
+            if generation == currentGeneration { isLoadingMore = false }
+        }
 
         let api = self.api
         let filter = self.filter
@@ -274,7 +297,7 @@ final class SearchViewModel {
                 let response = try await withTimeout(seconds: Self.requestTimeout) {
                     try await api.filter(filter, page: page)
                 }
-                let fresh = response.content.filter { !existing.contains($0.id) }
+                let fresh = HomeViewModel.unique(response.content).filter { !existing.contains($0.id) }
                 result = SearchPage(
                     releases: fresh,
                     nextPage: page + 1,
@@ -292,11 +315,11 @@ final class SearchViewModel {
                 let response = try await withTimeout(seconds: Self.requestTimeout) {
                     try await api.search(query, page: page)
                 }
-                let fresh = response.releases.filter { !existing.contains($0.id) }
+                let fresh = HomeViewModel.unique(response.releases).filter { !existing.contains($0.id) }
                 result = SearchPage(
                     releases: fresh,
                     nextPage: page + 1,
-                    hasMore: response.releases.count >= Self.searchPageSize && !fresh.isEmpty,
+                    hasMore: !fresh.isEmpty,
                     anchor: anchor
                 )
             }
@@ -347,6 +370,8 @@ final class SearchViewModel {
         errorMessage = nil
         loadMoreError = nil
         isRefreshing = false
+        isLoadingMore = false
+        activeLoadKey = nil
     }
 
     private func dropCacheForAnotherAccount() {
@@ -356,7 +381,11 @@ final class SearchViewModel {
         scopeAtLastLoad = scope
         guard !isFirst else { return }
         // Private results of another account never survive a sign-in/out.
+        loadTask?.cancel()
         cache = [:]
+        isRefreshing = false
+        isLoadingMore = false
+        activeLoadKey = nil
         generation += 1
         snapshotKey = nil
         releases = []
@@ -448,8 +477,7 @@ struct SearchTabView: View {
                 // Collapse the system search field as well: the results that
                 // appear are the filtered catalog, not a new query.
                 dismissSearch()
-                environment.search.applyFilter(filter)
-                Task { await environment.search.search() }
+                Task { await environment.search.applyAndSearch(filter) }
             }
         }
         .task {
@@ -469,7 +497,8 @@ struct SearchTabView: View {
             if let anchor = search.anchor, search.snapshotKey == search.requestKey {
                 visibleRelease = anchor
             }
-            guard search.snapshotKey != search.requestKey else { return }
+            if search.snapshotKey == search.requestKey,
+               search.phase != .idle, search.phase != .loading { return }
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             search.beginLoad()
@@ -478,7 +507,7 @@ struct SearchTabView: View {
 
     @ViewBuilder
     private func results(_ model: SearchViewModel) -> some View {
-        if model.phase.isLoading, model.releases.isEmpty {
+        if (model.phase == .idle || model.phase.isLoading), model.releases.isEmpty {
             skeleton
         } else if case .failed(let message) = model.phase, model.releases.isEmpty {
             ErrorRetryView(message: message) { Task { await model.refresh() } }
@@ -487,11 +516,23 @@ struct SearchTabView: View {
             ContentUnavailableView(
                 "Ничего не найдено",
                 systemImage: "magnifyingglass",
-                description: Text("Попробуйте изменить фильтры")
+                description: Text(model.trimmedQuery.isEmpty
+                    ? "Попробуйте изменить фильтры"
+                    : "Попробуйте изменить запрос")
             )
             .frame(maxWidth: .infinity, minHeight: 260)
             .padding(.horizontal, 16)
         } else {
+            if let message = model.errorMessage {
+                VStack(spacing: 8) {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
+                    Button("Повторить обновление") { Task { await model.refresh() } }
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+            }
             ReleaseGrid(releases: model.releases)
             if model.isRefreshing {
                 HStack(spacing: 10) {
@@ -563,6 +604,9 @@ struct FiltersView: View {
         self.model = model
         self.apply = apply
         _draft = State(initialValue: model.filter)
+        _showGenres = State(initialValue:
+            ProcessInfo.processInfo.environment["ANIXRA_OPEN_GENRES"] == "1"
+        )
     }
 
     var body: some View {
@@ -582,6 +626,7 @@ struct FiltersView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Применить") { apply(draft) }
+                        .disabled(!draft.hasValidYearRange)
                 }
             }
             .task {
@@ -606,15 +651,15 @@ struct FiltersView: View {
     }
 
     private var basicsSection: some View {
-        Section("Основное") {
+        Section {
             FilterMenuRow(
                 title: "Статус",
                 selection: $draft.statusId,
                 display: statusLabel,
                 options: [
                     ("Любой", nil),
-                    ("Выходит", 1),
-                    ("Завершён", 2),
+                    ("Выходит", 2),
+                    ("Завершён", 1),
                     ("Анонс", 3)
                 ]
             )
@@ -627,7 +672,7 @@ struct FiltersView: View {
                     ("Сериал", 1),
                     ("Фильм", 2),
                     ("OVA", 3),
-                    ("Спешл", 4)
+                    ("Дорама", 4)
                 ]
             )
             FilterMenuRow(
@@ -635,19 +680,23 @@ struct FiltersView: View {
                 selection: $draft.sort,
                 display: sortLabel,
                 options: [
-                    ("По популярности", 0),
-                    ("По дате", 1),
-                    ("По оценке", 2),
-                    ("По алфавиту", 3)
+                    ("По обновлению", 0),
+                    ("По оценке", 1),
+                    ("По году", 2),
+                    ("По популярности", 3)
                 ]
             )
+        } header: {
+            Text("Основное")
+        } footer: {
+            Text("Применение фильтров открывает каталог и очищает текстовый запрос.")
         }
     }
 
     private var statusLabel: String {
         switch draft.statusId {
-        case 1: return "Выходит"
-        case 2: return "Завершён"
+        case 2: return "Выходит"
+        case 1: return "Завершён"
         case 3: return "Анонс"
         default: return "Любой"
         }
@@ -658,17 +707,17 @@ struct FiltersView: View {
         case 1: return "Сериал"
         case 2: return "Фильм"
         case 3: return "OVA"
-        case 4: return "Спешл"
+        case 4: return "Дорама"
         default: return "Любой"
         }
     }
 
     private var sortLabel: String {
         switch draft.sort {
-        case 1: return "По дате"
-        case 2: return "По оценке"
-        case 3: return "По алфавиту"
-        default: return "По популярности"
+        case 1: return "По оценке"
+        case 2: return "По году"
+        case 3: return "По популярности"
+        default: return "По обновлению"
         }
     }
 
@@ -694,6 +743,11 @@ struct FiltersView: View {
                     TextField("—", text: endYearText)
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)
+                }
+                if !draft.hasValidYearRange {
+                    Text("Начальный год должен быть не позже конечного")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
                 }
                 FilterMenuRow(
                     title: "Сезон",

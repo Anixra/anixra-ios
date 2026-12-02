@@ -156,7 +156,7 @@ struct SectionTitle: View {
 /// The decorative ring stays in the profile header, where it belongs.
 struct ProfileAvatar: View {
     let url: URL?
-    var size: CGFloat = 32
+    var size: CGFloat = 26
 
     var body: some View {
         Group {
@@ -164,7 +164,7 @@ struct ProfileAvatar: View {
                 PosterImage(url: url)
                     .clipShape(Circle())
             } else {
-                Image(systemName: "person.crop.circle.fill")
+                Image(systemName: "person.crop.circle")
                     .resizable()
                     .scaledToFit()
                     .foregroundStyle(.secondary)

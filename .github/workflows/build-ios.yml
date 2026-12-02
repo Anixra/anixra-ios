@@ -243,13 +243,14 @@ jobs:
           # Each brace is on its OWN line: `} snap() {` on one line is a bash
           # syntax error and fails the whole job before a single screenshot.
           launch_search() {
-            local appearance="$1" filters="$2" dubbers="$3"
+            local appearance="$1" filters="$2" dubbers="$3" genres="${4:-0}"
             xcrun simctl ui "$UDID" appearance "$appearance"
             xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
             sleep 2
             SIMCTL_CHILD_ANIXRA_INITIAL_TAB=search \
             SIMCTL_CHILD_ANIXRA_OPEN_FILTERS="$filters" \
             SIMCTL_CHILD_ANIXRA_OPEN_DUBBERS="$dubbers" \
+            SIMCTL_CHILD_ANIXRA_OPEN_GENRES="$genres" \
               xcrun simctl launch "$UDID" app.anixra.ios
             sleep 14
           }
@@ -294,6 +295,12 @@ jobs:
           snap 03-search-dark 3
           launch_search dark 1 0
           snap 14-filters-dark 3
+          launch_search dark 1 0 1
+          snap 24-filters-genres-dark 3
+          xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+          launch_search light 1 0 1
+          snap 25-filters-genres-large-text 3
+          xcrun simctl ui "$UDID" content_size large
           launch_search dark 1 1
           snap 17-dubbers-dark 6
           launch_tab dark discover
@@ -463,6 +470,16 @@ jobs:
             xcrun simctl launch "$SECOND" app.anixra.ios
           sleep 16
           xcrun simctl io "$SECOND" screenshot "screenshots/09-release-compact.png"
+
+          xcrun simctl terminate "$SECOND" app.anixra.ios 2>/dev/null || true
+          xcrun simctl ui "$SECOND" content_size accessibility-extra-extra-extra-large
+          SIMCTL_CHILD_ANIXRA_INITIAL_TAB=search \
+          SIMCTL_CHILD_ANIXRA_OPEN_FILTERS=1 \
+          SIMCTL_CHILD_ANIXRA_OPEN_GENRES=1 \
+            xcrun simctl launch "$SECOND" app.anixra.ios
+          sleep 16
+          xcrun simctl io "$SECOND" screenshot "screenshots/26-filters-compact-large-text.png"
+          xcrun simctl ui "$SECOND" content_size large
 
       - name: Collect app logs
         if: always()

@@ -120,6 +120,11 @@ struct SearchRequest: Codable, Sendable {
 }
 
 extension FilterRequest {
+    var hasValidYearRange: Bool {
+        guard let startYear, let endYear else { return true }
+        return startYear <= endYear
+    }
+
     /// A stable, order-independent fingerprint used as a snapshot cache key.
     /// `hashValue` is seeded per process, so it must never be persisted or
     /// compared across launches; this string can be.
@@ -128,16 +133,22 @@ extension FilterRequest {
             values.sorted().map(String.init).joined(separator: "|")
         }
         func opt(_ value: Int?) -> String { value.map(String.init) ?? "" }
-        return [
-            country ?? "",
+        func fields(_ values: [String]) -> String {
+            values.map { "\($0.utf8.count):\($0)" }.joined()
+        }
+        func text(_ value: String?) -> String {
+            value.map { "some:\($0)" } ?? "nil"
+        }
+        return fields([
+            text(country),
             opt(categoryId),
-            genres.sorted().joined(separator: "|"),
+            fields(genres.sorted()),
             opt(genresMode),
             isGenresExcludeModeEnabled ? "1" : "0",
             ints(profileListExclusions),
             ints(types),
-            studio ?? "",
-            source ?? "",
+            text(studio),
+            text(source),
             opt(startYear),
             opt(endYear),
             opt(season),
@@ -148,6 +159,6 @@ extension FilterRequest {
             opt(statusId),
             ints(ageRatings),
             String(sort),
-        ].joined(separator: ",")
+        ])
     }
 }
