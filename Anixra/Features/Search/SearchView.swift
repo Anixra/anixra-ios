@@ -611,11 +611,23 @@ struct FiltersView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                basicsSection
-                yearsSection
-                genresSection
-                dubbersSection
+            ScrollViewReader { proxy in
+                List {
+                    basicsSection
+                    yearsSection
+                    genresSection
+                        .id("filters-genres")
+                    dubbersSection
+                }
+                .task {
+                    // CI aid: on large text the expanded genres section starts
+                    // below the fold, so scroll it into the screenshot frame.
+                    guard ProcessInfo.processInfo.environment["ANIXRA_OPEN_GENRES"] == "1" else { return }
+                    try? await Task.sleep(for: .milliseconds(600))
+                    withAnimation {
+                        proxy.scrollTo("filters-genres", anchor: .top)
+                    }
+                }
             }
             .navigationTitle("Фильтры")
             .navigationBarTitleDisplayMode(.inline)
@@ -689,7 +701,7 @@ struct FiltersView: View {
         } header: {
             Text("Основное")
         } footer: {
-            Text("Фильтры открывают каталог и очищают запрос.")
+            Text("Фильтры очищают запрос.")
         }
     }
 
