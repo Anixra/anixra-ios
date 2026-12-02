@@ -484,7 +484,7 @@ struct HomeView: View {
                 Label("Страница релиза", systemImage: "info.circle")
             }
             Button(role: .destructive) {
-                environment.library.removeFromHistory(releaseID: record.release.id)
+                environment.library.hideFromContinue(releaseID: record.release.id)
             } label: {
                 Label("Убрать из продолжения", systemImage: "eye.slash")
             }

@@ -72,6 +72,22 @@ struct LibraryHistoryTests {
         #expect(store.position(releaseId: 1, episode: 2) == 0)
     }
 
+    @Test("Hiding from continue keeps progress and history, rewatch unhides")
+    func hideFromContinue() throws {
+        let defaults = makeDefaults()
+        let store = LocalLibraryStore(defaults: defaults)
+        let episode = try makeHistoryEpisode(release: 1, position: 2, source: 10)
+        store.saveProgress(release: historyRelease(1), episode: episode, seconds: 250, duration: 1440)
+        store.hideFromContinue(releaseID: 1)
+        #expect(store.resumeEntries.isEmpty)
+        #expect(store.latestHistoryByRelease.count == 1)
+        #expect(store.position(releaseId: 1, episode: 2) == 250)
+        let reloaded = LocalLibraryStore(defaults: defaults)
+        #expect(reloaded.resumeEntries.isEmpty)
+        reloaded.saveProgress(release: historyRelease(1), episode: episode, seconds: 300, duration: 1440)
+        #expect(reloaded.resumeEntries.map { $0.release.id } == [1])
+    }
+
     @Test("History is not silently truncated at 200 records")
     func retention() throws {
         let store = LocalLibraryStore(defaults: makeDefaults())

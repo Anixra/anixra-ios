@@ -56,12 +56,14 @@ struct WatchRecord: Codable, Sendable, Identifiable {
 final class LocalLibraryStore {
     private(set) var bookmarks: [BookmarkRecord] = []
     private(set) var history: [WatchRecord] = []
+    private(set) var hiddenContinueReleaseIDs: Set<Int> = []
     private var positions: [String: Double] = [:]
 
     private let defaults: UserDefaults
     private let bookmarksKey = "local.bookmarks.v1"
     private let historyKey = "local.history.v1"
     private let positionsKey = "local.positions.v1"
+    private let hiddenContinueKey = "local.continue.hidden.v1"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -72,6 +74,7 @@ final class LocalLibraryStore {
             history = (try? JSONDecoder().decode([WatchRecord].self, from: data)) ?? []
         }
         positions = (defaults.dictionary(forKey: positionsKey) as? [String: Double]) ?? [:]
+        hiddenContinueReleaseIDs = Set(defaults.array(forKey: hiddenContinueKey) as? [Int] ?? [])
         migrateCanonicalHistory()
         sort()
     }
@@ -166,6 +169,9 @@ final class LocalLibraryStore {
     }
 
     func saveProgress(release: AnimeRelease, episode: Episode, seconds: Double, duration: Double) {
+        if hiddenContinueReleaseIDs.remove(release.id) != nil {
+            defaults.set(Array(hiddenContinueReleaseIDs), forKey: hiddenContinueKey)
+        }
         let safeSeconds = seconds.isFinite ? max(0, seconds) : 0
         let safeDuration = duration.isFinite ? max(0, duration) : 0
         positions["\(release.id)/\(episode.position)"] = safeSeconds
@@ -193,7 +199,26 @@ final class LocalLibraryStore {
     /// cannot invent, so the rail never fabricates one.
     var resumeEntries: [WatchRecord] {
         var seen: Set<Int> = []
+        return history.filter { record in
+            guard seen.insert(record.release.id).inserted else { return false }
+            guard !hiddenContinueReleaseIDs.contains(record.release.id) else { return false }
+            return !record.release.isDeleted && !record.release.isViewBlocked && !record.release.isPlayDisabled
+        }
+    }
+
+    /// One row per release for the library history list: the most recently
+    /// updated episode of each release. Unlike `resumeEntries` this keeps
+    /// releases hidden from the Home rail — hiding is not deleting.
+    var latestHistoryByRelease: [WatchRecord] {
+        var seen: Set<Int> = []
         return history.filter { seen.insert($0.release.id).inserted }
+    }
+
+    /// Hides a release from the Home continue rail only. Progress and the
+    /// history record stay intact; watching the release again unhides it.
+    func hideFromContinue(releaseID: Int) {
+        guard hiddenContinueReleaseIDs.insert(releaseID).inserted else { return }
+        defaults.set(Array(hiddenContinueReleaseIDs), forKey: hiddenContinueKey)
     }
 
     func removeFromHistory(releaseID: Int) {

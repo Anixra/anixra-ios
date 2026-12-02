@@ -115,7 +115,7 @@ struct BookmarksView: View {
     @ViewBuilder
     private func content(_ model: BookmarksViewModel) -> some View {
         if model.tab == .history {
-            let records = environment.library.history
+            let records = environment.library.latestHistoryByRelease
             if records.isEmpty {
                 empty("История пуста", "Начните просмотр, и серия появится здесь")
             }
