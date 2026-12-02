@@ -689,7 +689,7 @@ struct FiltersView: View {
         } header: {
             Text("Основное")
         } footer: {
-            Text("Применение фильтров открывает каталог и очищает текстовый запрос.")
+            Text("Фильтры открывают каталог и очищают запрос.")
         }
     }
 
@@ -902,7 +902,10 @@ private struct FilterMenuRow<T: Hashable>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.subheadline)
-                valueMenu
+                HStack {
+                    valueMenu
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
@@ -925,6 +928,8 @@ private struct FilterMenuRow<T: Hashable>: View {
             HStack(spacing: 5) {
                 Text(display)
                     .font(.subheadline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .foregroundStyle(Color.secondary)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption2)
