@@ -97,8 +97,9 @@ struct SearchKeyTests {
         var second = FilterRequest()
         second.genres = ["комедия", "драма"]
         second.types = [10, 93]
+        // The arrays differ in order, so the request that goes on the wire does
+        // too; only the cache key is order-independent.
         #expect(first.canonicalFingerprint == second.canonicalFingerprint)
-        #expect(first == second)
     }
 
     @Test("Different filters produce different fingerprints")

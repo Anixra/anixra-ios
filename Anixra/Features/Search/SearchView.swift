@@ -199,31 +199,39 @@ final class SearchViewModel {
 
         let api = self.api
         do {
-            let page = try await withTimeout(seconds: Self.requestTimeout) {
-                if key.query.isEmpty {
-                    let result = try await api.filter(filter, page: 0)
-                    let unique = HomeViewModel.unique(result.content)
-                    return SearchPage(
-                        releases: unique,
-                        nextPage: 1,
-                        hasMore: HomeViewModel.hasMore(
-                            received: result.content.count,
-                            added: unique.count,
-                            nextPage: 1,
-                            totalPageCount: result.totalPageCount,
-                            totalCount: result.totalCount
-                        ),
-                        anchor: nil
-                    )
+            // Only the network call runs off-actor; the page rules stay on the
+            // main actor, where `HomeViewModel` is declared.
+            let raw: SearchPage
+            if key.query.isEmpty {
+                let result = try await withTimeout(seconds: Self.requestTimeout) {
+                    try await api.filter(filter, page: 0)
                 }
-                let result = try await api.search(key.query, page: 0)
-                return SearchPage(
+                let unique = HomeViewModel.unique(result.content)
+                raw = SearchPage(
+                    releases: unique,
+                    nextPage: 1,
+                    hasMore: HomeViewModel.hasMore(
+                        received: result.content.count,
+                        added: unique.count,
+                        nextPage: 1,
+                        totalPageCount: result.totalPageCount,
+                        totalCount: result.totalCount
+                    ),
+                    anchor: nil
+                )
+            } else {
+                let query = key.query
+                let result = try await withTimeout(seconds: Self.requestTimeout) {
+                    try await api.search(query, page: 0)
+                }
+                raw = SearchPage(
                     releases: HomeViewModel.unique(result.releases),
                     nextPage: 1,
                     hasMore: result.releases.count >= Self.searchPageSize,
                     anchor: nil
                 )
             }
+            let page = raw
             guard generation == currentGeneration, key == requestKey else { return }
             let committed = keepAnchor(sameKey ? anchor : nil, in: page)
             releases = committed.releases
@@ -259,13 +267,13 @@ final class SearchViewModel {
 
         let api = self.api
         let filter = self.filter
+        let existing = Set(releases.map(\.id))
         do {
             let result: SearchPage
             if key.query.isEmpty {
                 let response = try await withTimeout(seconds: Self.requestTimeout) {
                     try await api.filter(filter, page: page)
                 }
-                let existing = Set(releases.map(\.id))
                 let fresh = response.content.filter { !existing.contains($0.id) }
                 result = SearchPage(
                     releases: fresh,
@@ -280,10 +288,10 @@ final class SearchViewModel {
                     anchor: anchor
                 )
             } else {
+                let query = key.query
                 let response = try await withTimeout(seconds: Self.requestTimeout) {
-                    try await api.search(key.query, page: page)
+                    try await api.search(query, page: page)
                 }
-                let existing = Set(releases.map(\.id))
                 let fresh = response.releases.filter { !existing.contains($0.id) }
                 result = SearchPage(
                     releases: fresh,
