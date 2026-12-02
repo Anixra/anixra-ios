@@ -88,6 +88,7 @@ private actor SlowSearchStub: SearchAPI, DubberDirectoryAPI {
 // MARK: - Filter fingerprint
 
 @Suite("Search key")
+@MainActor
 struct SearchKeyTests {
     @Test("The same filter produces the same fingerprint regardless of array order")
     func fingerprintIsOrderIndependent() {
@@ -140,12 +141,14 @@ struct SearchLoadingTests {
         model.query = ""
         await model.ensureLoaded()
         #expect(model.releases.count == 3)
-        #expect(await stub.requestCount == 1)
+        let firstLoads = await stub.requestCount
+        #expect(firstLoads == 1)
 
         // Tab re-entry, keyboard focus, return from a release: same key.
         await model.ensureLoaded()
         await model.ensureLoaded()
-        #expect(await stub.requestCount == 1)
+        let loads = await stub.requestCount
+        #expect(loads == 1)
         #expect(model.releases.count == 3)
         #expect(model.phase == .loaded)
     }
@@ -168,7 +171,8 @@ struct SearchLoadingTests {
         await model.ensureLoaded()
         #expect(model.releases.map(\.id) == [10, 11])
         // Only the two first loads reached the network.
-        #expect(await stub.searchQueries.count == 2)
+        let calls = await stub.searchQueries.count
+        #expect(calls == 2)
     }
 
     @Test("A slow answer for an older query never replaces the current results")
@@ -195,7 +199,8 @@ struct SearchLoadingTests {
         await model.ensureLoaded()
         #expect(model.phase == .failed("Тестовая ошибка сети"))
         #expect(model.releases.isEmpty)
-        #expect(await stub.attempts == 1)
+        let attempts = await stub.attempts
+        #expect(attempts == 1)
     }
 
     @Test("Another account drops the previous snapshot instead of showing it")
@@ -211,7 +216,8 @@ struct SearchLoadingTests {
         await model.ensureLoaded()
         // The guest list is not shown while the new scope loads, and the
         // request was issued for the new scope.
-        #expect(await stub.requestCount == 2)
+        let requests = await stub.requestCount
+        #expect(requests == 2)
         #expect(model.releases.count == 2)
     }
 

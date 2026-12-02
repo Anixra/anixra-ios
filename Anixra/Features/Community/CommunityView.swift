@@ -46,9 +46,9 @@ final class CommunityViewModel {
     }
 }
 
-/// The "Сообщество" tab: posts of the community feed. The API serves it only
-/// to a signed-in account, so a guest gets the same sign-in card the official
-/// app shows instead of an empty list.
+/// The "Лента" tab: posts of the community feed. The API serves it only to a
+/// signed-in account, so a guest gets the same sign-in card the official app
+/// shows instead of an empty list.
 struct CommunityView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: CommunityViewModel?
@@ -68,7 +68,7 @@ struct CommunityView: View {
             .padding(.bottom, 28)
         }
         .refreshable { await model?.load(refresh: true) }
-        .navigationTitle("Сообщество")
+        .navigationTitle("Лента")
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -137,7 +137,7 @@ struct CommunityView: View {
                     .font(.title2)
                     .foregroundStyle(.indigo)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Сообщество Anixart")
+                    Text("Лента Anixart")
                         .font(.headline)
                     Text("Записи каналов и блогов видны после входа: лента сообщества открывается только аккаунту.")
                         .font(.footnote)
