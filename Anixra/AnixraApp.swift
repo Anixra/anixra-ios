@@ -38,6 +38,9 @@ enum AppRoute: Hashable {
     /// the guest card.
     case profile(Int?)
     case settings
+    /// Full collection by id: the screen loads its own metadata and paged
+    /// releases, never the preview it was opened from.
+    case collection(Int)
 }
 
 extension View {
@@ -55,6 +58,8 @@ extension View {
                     ProfileView(profileID: id)
                 case .settings:
                     SettingsView()
+                case .collection(let id):
+                    CollectionDetailView(collectionID: id)
                 }
             }
             .toolbarVisibility(.hidden, for: .tabBar)

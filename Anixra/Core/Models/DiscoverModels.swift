@@ -130,3 +130,83 @@ struct ReleaseComment: Codable, Sendable, Identifiable, Hashable {
         release = try? c.decodeIfPresent(AnimeRelease.self, forKey: .release)
     }
 }
+
+/// `GET /collection/{id}` — verified live 03.12.2026 on 366143: `code=0`,
+/// `release_count=100`, `releases=[]`, preview of 3. The detail carries
+/// metadata only; the full list comes from `collectionReleases`.
+struct CollectionDetailResponse: Decodable, Sendable {
+    var code: Int = 0
+    var collection: CollectionDetail?
+    var watchingCount = 0
+    var planCount = 0
+    var completedCount = 0
+    var holdOnCount = 0
+    var droppedCount = 0
+
+    enum CodingKeys: String, CodingKey {
+        case code, collection
+        case watchingCount = "watching_count"
+        case planCount = "plan_count"
+        case completedCount = "completed_count"
+        case holdOnCount = "hold_on_count"
+        case droppedCount = "dropped_count"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = c.decodeLossyInt(forKey: .code)
+        collection = try? c.decodeIfPresent(CollectionDetail.self, forKey: .collection)
+        watchingCount = c.decodeLossyInt(forKey: .watchingCount)
+        planCount = c.decodeLossyInt(forKey: .planCount)
+        completedCount = c.decodeLossyInt(forKey: .completedCount)
+        holdOnCount = c.decodeLossyInt(forKey: .holdOnCount)
+        droppedCount = c.decodeLossyInt(forKey: .droppedCount)
+    }
+}
+
+/// Metadata of one collection. `releases` in the detail payload is empty;
+/// `releasesPreview` is at most a preview — never the full list.
+struct CollectionDetail: Decodable, Sendable, Identifiable, Hashable {
+    var id: Int
+    var title: String
+    var details: String
+    var image: String
+    var releaseCount: Int
+    var favoritesCount: Int
+    var commentCount: Int
+    var isPrivate: Bool
+    var isDeleted: Bool
+    var isFavorite: Bool
+    var creator: ProfileSnippet?
+    var releasesPreview: [AnimeRelease]
+
+    var imageURL: URL? { URL(string: image) }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, image, creator
+        case details = "description"
+        case releaseCount = "release_count"
+        case favoritesCount = "favorites_count"
+        case commentCount = "comment_count"
+        case isPrivate = "is_private"
+        case isDeleted = "is_deleted"
+        case isFavorite = "is_favorite"
+        case releasesPreview = "releases_preview"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.decodeLossyInt(forKey: .id)
+        title = c.decodeLossyString(forKey: .title)
+        details = c.decodeLossyString(forKey: .details)
+        image = c.decodeLossyString(forKey: .image)
+        releaseCount = c.decodeLossyInt(forKey: .releaseCount)
+        favoritesCount = c.decodeLossyInt(forKey: .favoritesCount)
+        commentCount = c.decodeLossyInt(forKey: .commentCount)
+        isPrivate = c.decodeDefault(Bool.self, forKey: .isPrivate, default: false)
+        isDeleted = c.decodeDefault(Bool.self, forKey: .isDeleted, default: false)
+        isFavorite = c.decodeDefault(Bool.self, forKey: .isFavorite, default: false)
+        creator = try? c.decodeIfPresent(ProfileSnippet.self, forKey: .creator)
+        releasesPreview = c.decodeLossyArray(AnimeRelease.self, forKey: .releasesPreview)
+    }
+}

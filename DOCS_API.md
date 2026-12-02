@@ -237,3 +237,13 @@ APK называет класс AniLibriaParser, UI/API ветка 11 — AniLib
 ## 15. Озвучки
 
 `GET type/all` — 402 озвучки; экран выбора строится лениво (`List`), а не 402 `Toggle` сразу.
+
+## 16. Коллекции и случайный релиз
+
+Проверено вживую 03.12.2026 (гость, тот же User-Agent, что в §1):
+
+- `GET /collection/{id}` — `{code, collection, watching_count, plan_count, completed_count, hold_on_count, dropped_count}`. Коллекция 366143: `code=0`, `release_count=100`, `releases=[]`, `releases_preview` — 3 тайтла. Поля коллекции: `id`, `creator` (полный профиль), `title`, `description`, `image`, `is_private`, `is_deleted`, `is_favorite`, `comment_count`, `favorites_count`, `release_count`. Невалидный id (0, 999999999) — `code=2`.
+- `GET /collection/{id}/releases/{page}` — `{code, content: [Release], total_count, total_page_count, current_page}`, страницы с 0, по 25. Коллекция 366143: страницы 0–3 — по 25 разных релизов, страница 4 — пустая; `total_count=100`, `total_page_count=0` (врёт, как у `/filter` §3). Конец — короткая/пустая страница или страница без новых id.
+- `GET /release/random?extended_mode=true` — `{code, release}`; живая проба вернула `code=0`, релиз id 17231. В AnixDart есть также `/release/collection/{id}/random`, `/release/random/favorite` и `/release/random/profile/list/{profileId}/{status}` — вживую не проверялись.
+- `country` в `/filter/0` фильтрует строго: запрос `country=Япония` вернул только Японию, `country=Китай` — только Китай (в обеих выборках `category_id=1`). Поэтому подленты «Аниме»/«Дунхуа» — это `country`, а не `category_id`.
+- `genres_mode` по AnixDart: `0` — все жанры, `1` — любой из выбранных, `2` — исключить. Как оно соотносится с отдельным флагом `is_genres_exclude_mode_enabled` в теле `/filter`, вживую не проверялось — до проверки в UI не разводить.

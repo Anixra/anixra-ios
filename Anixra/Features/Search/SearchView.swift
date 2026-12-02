@@ -103,8 +103,11 @@ final class SearchViewModel {
     }
 
     var activeFilterCount: Int {
-        [filter.statusId, filter.categoryId, filter.startYear, filter.endYear, filter.season].compactMap { $0 }.count
-        + filter.genres.count + filter.types.count + (filter.sort == 0 ? 0 : 1)
+        [filter.statusId, filter.categoryId, filter.startYear, filter.endYear, filter.season, filter.genresMode].compactMap { $0 }.count
+        + filter.genres.count + filter.types.count + filter.ageRatings.count + filter.profileListExclusions.count
+        + [filter.country, filter.studio, filter.source].compactMap { $0 }.count
+        + [filter.episodesFrom, filter.episodesTo, filter.episodeDurationFrom, filter.episodeDurationTo].compactMap { $0 }.count
+        + (filter.sort == 0 ? 0 : 1) + (filter.isGenresExcludeModeEnabled ? 1 : 0)
     }
 
     // MARK: - Loading
@@ -600,10 +603,10 @@ struct FiltersView: View {
     @State private var showGenres = false
     @State private var showDubberPicker = false
 
-    init(model: SearchViewModel, apply: @escaping (FilterRequest) -> Void) {
+    init(model: SearchViewModel, initialFilter: FilterRequest? = nil, apply: @escaping (FilterRequest) -> Void) {
         self.model = model
         self.apply = apply
-        _draft = State(initialValue: model.filter)
+        _draft = State(initialValue: initialFilter ?? model.filter)
         _showGenres = State(initialValue:
             ProcessInfo.processInfo.environment["ANIXRA_OPEN_GENRES"] == "1"
         )
@@ -614,9 +617,13 @@ struct FiltersView: View {
             ScrollViewReader { proxy in
                 List {
                     basicsSection
+                    detailsSection
                     yearsSection
+                    rangesSection
                     genresSection
                         .id("filters-genres")
+                    ageRatingsSection
+                    exclusionsSection
                     dubbersSection
                 }
                 .task {
@@ -638,7 +645,7 @@ struct FiltersView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Применить") { apply(draft) }
-                        .disabled(!draft.hasValidYearRange)
+                        .disabled(!draft.hasValidYearRange || !hasValidRanges)
                 }
             }
             .task {
@@ -782,6 +789,16 @@ struct FiltersView: View {
     private var genresSection: some View {
         Section {
             DisclosureGroup(isExpanded: $showGenres) {
+                FilterMenuRow(
+                    title: "Совпадение",
+                    selection: $draft.genresMode,
+                    display: genresModeLabel,
+                    options: [
+                        ("По умолчанию", nil),
+                        ("Все жанры", 0),
+                        ("Любой из выбранных", 1)
+                    ]
+                )
                 Toggle(
                     "Исключить выбранные",
                     isOn: $draft.isGenresExcludeModeEnabled
@@ -798,6 +815,129 @@ struct FiltersView: View {
         } footer: {
             Text("Жанров: \(draft.genres.count). Список открывается по нажатию.")
         }
+    }
+
+    private var detailsSection: some View {
+        Section("Страна, студия, источник") {
+            TextField("Страна, например Япония", text: Binding(
+                get: { draft.country ?? "" },
+                set: { draft.country = $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+            ))
+            TextField("Студия", text: Binding(
+                get: { draft.studio ?? "" },
+                set: { draft.studio = $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+            ))
+            TextField("Первоисточник", text: Binding(
+                get: { draft.source ?? "" },
+                set: { draft.source = $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+            ))
+        } footer: {
+            Text("Аниме — Япония, Дунхуа — Китай: проверено вживую 03.12.2026.")
+        }
+    }
+
+    private var rangesSection: some View {
+        Section("Серии и длительность") {
+            LabeledContent("Серий от") {
+                TextField("—", text: episodesFromText)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+            }
+            LabeledContent("Серий до") {
+                TextField("—", text: episodesToText)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+            }
+            LabeledContent("Длительность от, мин") {
+                TextField("—", text: durationFromText)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+            }
+            LabeledContent("Длительность до, мин") {
+                TextField("—", text: durationToText)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+            }
+            if !hasValidRanges {
+                Text("Начало диапазона должно быть не позже конца")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var ageRatingsSection: some View {
+        Section("Возрастной рейтинг") {
+            ForEach([(1, "0+"), (2, "6+"), (3, "12+"), (4, "16+"), (5, "18+")], id: \.0) { rating in
+                Toggle(rating.1, isOn: Binding(
+                    get: { draft.ageRatings.contains(rating.0) },
+                    set: { on in
+                        if on, !draft.ageRatings.contains(rating.0) { draft.ageRatings.append(rating.0) }
+                        if !on { draft.ageRatings.removeAll { $0 == rating.0 } }
+                    }
+                ))
+            }
+        } footer: {
+            Text("Значения 1–5 и подписи 0+/6+/12+/16+/18+ — из AniX FiltersModal; в AnixDart enum только 1–4, поэтому 18+ требует живой проверки.")
+        }
+    }
+
+    private var exclusionsSection: some View {
+        Section("Исключить из выдачи списки") {
+            ForEach(BookmarkStatus.allCases) { status in
+                Toggle(status.title, isOn: Binding(
+                    get: { draft.profileListExclusions.contains(status.rawValue) },
+                    set: { on in
+                        if on, !draft.profileListExclusions.contains(status.rawValue) { draft.profileListExclusions.append(status.rawValue) }
+                        if !on { draft.profileListExclusions.removeAll { $0 == status.rawValue } }
+                    }
+                ))
+            }
+        } footer: {
+            Text("Исключит релизы, которые уже есть в выбранных списках закладок.")
+        }
+    }
+
+    private var genresModeLabel: String {
+        switch draft.genresMode {
+        case 0: return "Все жанры"
+        case 1: return "Любой из выбранных"
+        default: return "По умолчанию"
+        }
+    }
+
+    private var hasValidRanges: Bool {
+        if let from = draft.episodesFrom, let to = draft.episodesTo, from > to { return false }
+        if let from = draft.episodeDurationFrom, let to = draft.episodeDurationTo, from > to { return false }
+        return true
+    }
+
+    private var episodesFromText: Binding<String> {
+        Binding(
+            get: { draft.episodesFrom.map(String.init) ?? "" },
+            set: { draft.episodesFrom = Int($0.trimmingCharacters(in: .whitespaces)) }
+        )
+    }
+
+    private var episodesToText: Binding<String> {
+        Binding(
+            get: { draft.episodesTo.map(String.init) ?? "" },
+            set: { draft.episodesTo = Int($0.trimmingCharacters(in: .whitespaces)) }
+        )
+    }
+
+    private var durationFromText: Binding<String> {
+        Binding(
+            get: { draft.episodeDurationFrom.map(String.init) ?? "" },
+            set: { draft.episodeDurationFrom = Int($0.trimmingCharacters(in: .whitespaces)) }
+        )
+    }
+
+    private var durationToText: Binding<String> {
+        Binding(
+            get: { draft.episodeDurationTo.map(String.init) ?? "" },
+            set: { draft.episodeDurationTo = Int($0.trimmingCharacters(in: .whitespaces)) }
+        )
     }
 
     private var dubbersSection: some View {

@@ -1,16 +1,21 @@
 import SwiftUI
 
 enum HomeSection: String, CaseIterable, Identifiable {
-    case latest, ongoing, announced, completed, schedule
+    case custom, anime, donghua, latest, ongoing, announced, completed, movies, ova, schedule
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .custom: "Моя вкладка"
+        case .anime: "Аниме"
+        case .donghua: "Дунхуа"
         case .latest: "Последнее"
         case .ongoing: "Онгоинги"
         case .announced: "Анонсы"
         case .completed: "Завершённые"
+        case .movies: "Фильмы"
+        case .ova: "OVA"
         case .schedule: "Расписание"
         }
     }
@@ -22,6 +27,25 @@ enum HomeSection: String, CaseIterable, Identifiable {
         case .completed: 1
         case .ongoing: 2
         case .announced: 3
+        default: nil
+        }
+    }
+
+    /// `category_id`: 2 = film, 3 = OVA (same values as the filter sheet).
+    var categoryId: Int? {
+        switch self {
+        case .movies: 2
+        case .ova: 3
+        default: nil
+        }
+    }
+
+    /// Origin, verified live 03.12.2026: `country=Япония` returns only Japan,
+    /// `country=Китай` only China (both category 1). No invented category id.
+    var country: String? {
+        switch self {
+        case .anime: "Япония"
+        case .donghua: "Китай"
         default: nil
         }
     }
@@ -54,15 +78,23 @@ final class HomeViewModel {
     private static let requestTimeout: Double = 30
 
     var section: HomeSection
+    /// Saved filter behind "Моя вкладка"; nil means the tab is not configured.
+    var customFilter: FilterRequest?
     private(set) var feeds: [HomeSection: FeedSnapshot] = [:]
     private(set) var schedule: ScheduleResponse?
     private(set) var schedulePhase: FeedPhase = .idle
 
     private let api: any CatalogAPI
 
-    init(api: any CatalogAPI, initialSection: HomeSection = .latest) {
+    init(api: any CatalogAPI, initialSection: HomeSection = .latest, customFilter: FilterRequest? = nil) {
         self.api = api
         self.section = initialSection
+        self.customFilter = customFilter
+    }
+
+    func setCustomFilter(_ filter: FilterRequest?) {
+        customFilter = filter
+        feeds[.custom] = FeedSnapshot()
     }
 
     // MARK: - Reads for the view
@@ -119,6 +151,15 @@ final class HomeViewModel {
             await loadSchedule(refresh: refresh)
             return
         }
+        if section == .custom, customFilter == nil {
+            // An unconfigured custom tab is an explicit empty state, not a
+            // request for the whole catalog: the view explains it and offers
+            // "Настроить" instead of loading with a default filter.
+            var feed = feeds[.custom] ?? FeedSnapshot()
+            feed.phase = .empty
+            feeds[.custom] = feed
+            return
+        }
 
         let target = section
         var feed = feeds[target] ?? FeedSnapshot()
@@ -137,7 +178,7 @@ final class HomeViewModel {
         feed.loadMoreError = nil
         feeds[target] = feed
 
-        let request = Self.filter(for: target)
+        let request = Self.filter(for: target, customFilter: customFilter)
         let api = self.api
         let startedAt = Date()
         do {
@@ -200,7 +241,7 @@ final class HomeViewModel {
         feed.loadMoreError = nil
         feeds[target] = feed
 
-        let request = Self.filter(for: target)
+        let request = Self.filter(for: target, customFilter: customFilter)
         let api = self.api
         let startedAt = Date()
         do {
@@ -269,9 +310,14 @@ final class HomeViewModel {
 
     // MARK: - Pure rules (unit tested)
 
-    static func filter(for section: HomeSection) -> FilterRequest {
+    static func filter(for section: HomeSection, customFilter: FilterRequest? = nil) -> FilterRequest {
+        if section == .custom {
+            return customFilter ?? FilterRequest()
+        }
         var filter = FilterRequest()
         filter.statusId = section.statusId
+        filter.categoryId = section.categoryId
+        filter.country = section.country
         filter.sort = 0
         return filter
     }
@@ -306,10 +352,11 @@ struct HomeView: View {
     @State private var model: HomeViewModel?
     @State private var visibleRelease: Int?
     @State private var showFilters = false
+    @State private var showCustomFilters = false
 
     private var initialSection: HomeSection {
         ProcessInfo.processInfo.environment["ANIXRA_INITIAL_SECTION"]
-            .flatMap(HomeSection.init(rawValue:)) ?? .latest
+            .flatMap(HomeSection.init(rawValue:)) ?? environment.home.defaultSection
     }
 
     var body: some View {
@@ -336,7 +383,7 @@ struct HomeView: View {
         .refreshable { await model?.refresh() }
         .task {
             if model == nil {
-                model = HomeViewModel(api: environment.api, initialSection: initialSection)
+                model = HomeViewModel(api: environment.api, initialSection: initialSection, customFilter: environment.home.customFilter)
             }
             await model?.ensureLoaded()
         }
@@ -373,6 +420,18 @@ struct HomeView: View {
                 Task {
                     environment.router.tab = .search
                     await environment.search.applyAndSearch(filter)
+                }
+            }
+        }
+        .sheet(isPresented: $showCustomFilters) {
+            FiltersView(model: environment.search, initialFilter: environment.home.customFilter ?? FilterRequest()) { filter in
+                showCustomFilters = false
+                environment.home.setCustomFilter(filter)
+                model?.setCustomFilter(filter)
+                if let model, model.section != .custom {
+                    select(.custom)
+                } else {
+                    Task { await model?.ensureLoaded() }
                 }
             }
         }
@@ -492,7 +551,22 @@ struct HomeView: View {
     }
 
     private var sectionPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 8) {
+            Menu {
+                Button("Настроить Мою вкладку") { showCustomFilters = true }
+                Button("Сбросить Мою вкладку", role: .destructive) {
+                    environment.home.setCustomFilter(nil)
+                    model?.setCustomFilter(nil)
+                }
+                .disabled(environment.home.customFilter == nil)
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Настройка вкладок")
+            .padding(.leading, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(HomeSection.allCases) { section in
                     Button {
@@ -518,7 +592,8 @@ struct HomeView: View {
         }
         // Inset the scrollable content instead of the ScrollView itself: the
         // chips scroll edge-to-edge and keep the same 16pt gutter as the grid.
-        .contentMargins(.horizontal, 16, for: .scrollContent)
+        .contentMargins(.trailing, 16, for: .scrollContent)
+        }
     }
 
     @ViewBuilder
@@ -543,15 +618,27 @@ struct HomeView: View {
             case .failed(let message):
                 ErrorRetryView(message: message) { Task { await model.refresh() } }
             case .empty:
-                ContentUnavailableView {
-                    Label("Ничего нет", systemImage: "tray")
-                } description: {
-                    Text("В разделе «\(section.title)» пока нет произведений")
-                } actions: {
-                    Button("Обновить") { Task { await model.refresh() } }
-                        .buttonStyle(.borderedProminent)
+                if section == .custom, model.customFilter == nil {
+                    ContentUnavailableView {
+                        Label("Моя вкладка не настроена", systemImage: "slider.horizontal.3")
+                    } description: {
+                        Text("Выберите статус, тип, жанры и другие параметры — вкладка покажет каталог именно по ним. Фильтр хранится только на этом устройстве.")
+                    } actions: {
+                        Button("Настроить") { showCustomFilters = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 260)
+                } else {
+                    ContentUnavailableView {
+                        Label("Ничего нет", systemImage: "tray")
+                    } description: {
+                        Text("В разделе «\(section.title)» пока нет произведений")
+                    } actions: {
+                        Button("Обновить") { Task { await model.refresh() } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 260)
                 }
-                .frame(maxWidth: .infinity, minHeight: 260)
             case .loaded:
                 EmptyView()
             }
@@ -634,7 +721,7 @@ struct HomeView: View {
     }
 }
 
-private struct ScheduleView: View {
+struct ScheduleView: View {
     let schedule: ScheduleResponse
     @State private var weekday = Calendar.current.component(.weekday, from: Date())
     private let days = [

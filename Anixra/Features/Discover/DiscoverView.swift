@@ -15,9 +15,46 @@ final class DiscoverViewModel {
 
     private(set) var hub: DiscoverHub?
     private(set) var phase: Phase = .idle
+    private(set) var schedule: ScheduleResponse?
+    private(set) var isLoadingRandom = false
+    var actionError: String?
     private let api: AnixartAPIClient
 
     init(api: AnixartAPIClient) { self.api = api }
+
+    /// `/schedule` for the quick action: one read, cached on the model, so
+    /// reopening the sheet does not refetch.
+    func loadSchedule() async {
+        if schedule != nil { return }
+        actionError = nil
+        let api = self.api
+        do {
+            schedule = try await withTimeout(seconds: Self.requestTimeout) {
+                try await api.schedule()
+            }
+        } catch {
+            if error is CancellationError || Task.isCancelled { return }
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
+    /// `GET /release/random` — verified live 03.12.2026 (DOCS_API §16).
+    func fetchRandom() async -> AnimeRelease? {
+        guard !isLoadingRandom else { return nil }
+        isLoadingRandom = true
+        actionError = nil
+        defer { isLoadingRandom = false }
+        let api = self.api
+        do {
+            return try await withTimeout(seconds: Self.requestTimeout) {
+                try await api.randomRelease()
+            }
+        } catch {
+            if error is CancellationError || Task.isCancelled { return nil }
+            actionError = descriptiveMessage(for: error)
+            return nil
+        }
+    }
 
     func load(refresh: Bool = false) async {
         if phase == .loading, !refresh { return }
@@ -45,12 +82,10 @@ final class DiscoverViewModel {
 struct DiscoverView: View {
     private enum Sheet: Identifiable {
         case auth(AuthMode)
-        case collection(DiscoverCollection)
 
         var id: String {
             switch self {
             case .auth(let mode): "auth-\(mode.rawValue)"
-            case .collection(let collection): "collection-\(collection.id)"
             }
         }
     }
@@ -60,6 +95,9 @@ struct DiscoverView: View {
     @State private var showFilters = false
     @State private var sheet: Sheet?
     @State private var banner: DiscoverInteresting?
+    @State private var showSchedule = false
+    @State private var showCollections = false
+    @State private var randomRelease: AnimeRelease?
 
     var body: some View {
         ScrollView {
@@ -125,22 +163,78 @@ struct DiscoverView: View {
                 AuthView(initialMode: mode)
                     .environment(environment)
                     .environment(environment.session)
-            case .collection(let collection):
-                CollectionDetailView(
-                    title: collection.title,
-                    details: collection.details,
-                    image: collection.imageURL,
-                    releases: collection.releasesPreview
-                )
             }
         }
         .sheet(item: $banner) { item in
             BannerSheet(item: item)
         }
+        .sheet(isPresented: $showSchedule) {
+            NavigationStack {
+                Group {
+                    if let schedule = model?.schedule {
+                        ScheduleView(schedule: schedule)
+                    } else if let error = model?.actionError {
+                        ErrorRetryView(message: error) { Task { await model?.loadSchedule() } }
+                    } else {
+                        ProgressView("Загрузка расписания")
+                            .frame(maxWidth: .infinity, minHeight: 240)
+                    }
+                }
+                .navigationTitle("Расписание")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Закрыть") { showSchedule = false }
+                    }
+                }
+            }
+            .task { await model?.loadSchedule() }
+        }
+        .sheet(isPresented: $showCollections) {
+            NavigationStack {
+                List {
+                    ForEach(model?.hub?.collections ?? []) { collection in
+                        NavigationLink(value: AppRoute.collection(collection.id)) {
+                            HStack(spacing: 12) {
+                                PosterImage(url: collection.imageURL)
+                                    .frame(width: 46, height: 64)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(collection.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(2)
+                                    Text("Тайтлов: \(collection.releaseCount)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                .appRouteDestinations()
+                .navigationTitle("Коллекции")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Закрыть") { showCollections = false }
+                    }
+                }
+            }
+        }
+        .sheet(item: $randomRelease) { release in
+            NavigationStack {
+                ReleaseDetailView(releaseID: release.id)
+                    .appRouteDestinations()
+            }
+        }
     }
 
     @ViewBuilder
     private func content(_ hub: DiscoverHub) -> some View {
+        if !hub.interesting.isEmpty {
+            interestingRail(hub.interesting)
+        }
+        quickActions(hub)
         if !hub.watching.isEmpty {
             releaseRail(title: "Смотрят сейчас", releases: hub.watching)
         }
@@ -151,9 +245,6 @@ struct DiscoverView: View {
         } else {
             recommendationsPrompt
         }
-        if !hub.interesting.isEmpty {
-            interestingRail(hub.interesting)
-        }
         if !hub.collections.isEmpty {
             collectionsRail(hub.collections)
         }
@@ -162,6 +253,72 @@ struct DiscoverView: View {
         }
         if !hub.comments.isEmpty {
             commentsSection(hub.comments)
+        }
+    }
+
+    /// The five quick actions from the DSC layout. Every one is wired to a
+    /// verified contract: popular = filter sort 3, schedule = `/schedule`,
+    /// collections = the hub collections by id, filter = the shared sheet,
+    /// random = `/release/random`. No dead buttons.
+    private func quickActions(_ hub: DiscoverHub) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button {
+                        var popular = FilterRequest()
+                        popular.sort = 3
+                        Task {
+                            environment.router.tab = .search
+                            await environment.search.applyAndSearch(popular)
+                        }
+                    } label: {
+                        Label("Популярное", systemImage: "flame")
+                            .glassChip()
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        showSchedule = true
+                    } label: {
+                        Label("Расписание", systemImage: "calendar")
+                            .glassChip()
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        showCollections = true
+                    } label: {
+                        Label("Коллекции", systemImage: "square.stack")
+                            .glassChip()
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(hub.collections.isEmpty)
+                    Button {
+                        showFilters = true
+                    } label: {
+                        Label("Фильтр", systemImage: "line.3.horizontal.decrease.circle")
+                            .glassChip()
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        Task {
+                            if let release = await model?.fetchRandom() {
+                                randomRelease = release
+                            }
+                        }
+                    } label: {
+                        Label(model?.isLoadingRandom == true ? "Загрузка…" : "Случайный", systemImage: "shuffle")
+                            .glassChip()
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model?.isLoadingRandom == true)
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            if let error = model?.actionError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 16)
+            }
         }
     }
 
@@ -235,9 +392,7 @@ struct DiscoverView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(collections) { collection in
-                        Button {
-                            sheet = .collection(collection)
-                        } label: {
+                        NavigationLink(value: AppRoute.collection(collection.id)) {
                             CollectionCard(
                                 title: collection.title,
                                 image: collection.imageURL,

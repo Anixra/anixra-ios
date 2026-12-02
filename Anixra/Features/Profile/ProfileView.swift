@@ -56,12 +56,10 @@ struct ProfileView: View {
 
     private enum Sheet: Identifiable {
         case auth(AuthMode)
-        case collection(ProfileCollection)
 
         var id: String {
             switch self {
             case .auth(let mode): "auth-\(mode.rawValue)"
-            case .collection(let collection): "collection-\(collection.id)"
             }
         }
     }
@@ -113,13 +111,6 @@ struct ProfileView: View {
                 AuthView(initialMode: mode)
                     .environment(environment)
                     .environment(environment.session)
-            case .collection(let collection):
-                CollectionDetailView(
-                    title: collection.title,
-                    details: collection.details,
-                    image: collection.imageURL,
-                    releases: collection.releasesPreview
-                )
             }
         }
     }
@@ -379,9 +370,7 @@ struct ProfileView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(collections) { collection in
-                        Button {
-                            sheet = .collection(collection)
-                        } label: {
+                        NavigationLink(value: AppRoute.collection(collection.id)) {
                             CollectionCard(
                                 title: collection.title,
                                 image: collection.imageURL,

@@ -31,7 +31,16 @@ protocol DubberDirectoryAPI: Sendable {
     func dubberDirectory() async throws -> [Dubber]
 }
 
-extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI {}
+/// The verified collection reads (DOCS_API §16) plus the random release.
+/// Mutations (favorite/create/edit/add/remove) stay out: no verified
+/// contract for them is in hand yet, see 01_ARCHITECTURE.md §4.
+protocol CollectionAPI: Sendable {
+    func collection(id: Int) async throws -> CollectionDetailResponse
+    func collectionReleases(id: Int, page: Int) async throws -> Page<AnimeRelease>
+    func randomRelease() async throws -> AnimeRelease
+}
+
+extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI {}
 extension VideoExtractorResolver: StreamResolving {}
 
 /// Human readable names for providers that only offer an embedded web player.

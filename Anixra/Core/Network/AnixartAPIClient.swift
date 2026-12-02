@@ -143,6 +143,32 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "discover/hub"))
     }
 
+    /// Verified live 03.12.2026 on collection 366143 (`release_count=100`,
+    /// preview of 3, `releases=[]`): the detail carries metadata only.
+    /// The full list comes from `collectionReleases` below. Unknown id
+    /// answers `code=2`, which `send` surfaces as `AnixartError.api`.
+    func collection(id: Int) async throws -> CollectionDetailResponse {
+        try await send(Endpoint(path: "collection/\(id)"))
+    }
+
+    /// Pages start at 0, 25 per page. `total_page_count=0` lies here exactly
+    /// like `/filter`, so the end is a short/empty page or no new ids.
+    /// Verified live: pages 0-3 of 366143 hold 25 each, page 4 is empty.
+    func collectionReleases(id: Int, page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(path: "collection/\(id)/releases/\(page)"))
+    }
+
+    /// Verified live 03.12.2026: `GET /release/random` returns `code=0`
+    /// with a full `release` (id 17231 in the probe).
+    func randomRelease() async throws -> AnimeRelease {
+        let response: ReleaseResponse = try await send(Endpoint(
+            path: "release/random",
+            query: ["extended_mode": "true"]
+        ))
+        guard let release = response.release else { throw AnixartError.missingData("release") }
+        return release
+    }
+
     /// `feed/latest` answers `{"code": 401}` for a guest, so the community tab
     /// only calls it for a signed-in session.
     func communityFeed() async throws -> CommunityFeedResponse {

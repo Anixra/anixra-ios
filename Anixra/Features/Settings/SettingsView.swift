@@ -22,6 +22,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             accountSection
+            homeSection
             Section {
                 if mirrors.isEmpty {
                     HStack {
@@ -135,6 +136,27 @@ struct SettingsView: View {
             Text(session.isSignedIn
                  ? "Токен хранится в Keychain, профиль — в защищённом локальном хранилище."
                  : "Без аккаунта приложение работает в гостевом режиме.")
+        }
+    }
+
+    private var homeSection: some View {
+        Section {
+            Picker("Вкладка по умолчанию", selection: Binding(
+                get: { environment.home.defaultSection },
+                set: { environment.home.setDefaultSection($0) }
+            )) {
+                ForEach(HomeSection.allCases) { section in
+                    Text(section.title).tag(section)
+                }
+            }
+            LabeledContent("Моя вкладка", value: environment.home.isCustomConfigured ? "Настроена" : "Не настроена")
+            Button("Сбросить настройки Главной", role: .destructive) {
+                environment.home.reset()
+            }
+        } header: {
+            Text("Главная")
+        } footer: {
+            Text("Вкладка по умолчанию открывается при запуске. Фильтр «Моей вкладки» хранится только на устройстве.")
         }
     }
 
