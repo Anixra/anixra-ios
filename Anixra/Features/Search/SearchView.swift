@@ -1,39 +1,350 @@
 import SwiftUI
 import UIKit
 
+/// One confirmed search surface. The APK map shows more targets (profiles,
+/// collections, own lists), but only `/search/releases` is a verified contract
+/// (DOCS_API §3), so nothing else is offered until its endpoint is proven.
+enum SearchTarget: String, Hashable, Sendable {
+    case releases
+}
+
+/// Everything that decides *which* result set a snapshot belongs to. The query
+/// is whitespace-normalised but keeps its case, and the filter is compared by a
+/// stable canonical fingerprint rather than by `hashValue`, which is seeded per
+/// process.
+struct SearchKey: Hashable, Sendable {
+    let query: String
+    let filterFingerprint: String
+    let target: SearchTarget
+    let accountScope: String
+}
+
+enum SearchPhase: Equatable, Sendable {
+    case idle
+    case loading
+    case loaded
+    case empty
+    case failed(String)
+
+    var isLoading: Bool { self == .loading }
+}
+
+/// One loaded result set, kept so returning to a tab or a previous query shows
+/// the same list instantly instead of re-fetching and blanking the screen.
+private struct SearchPage: Sendable {
+    var releases: [AnimeRelease]
+    var nextPage: Int
+    var hasMore: Bool
+    var anchor: Int?
+}
+
 @Observable
 @MainActor
 final class SearchViewModel {
     static let catalogPageSize = 25
     static let searchPageSize = 20
     private static let requestTimeout: Double = 30
+    private static let cacheLimit = 6
 
     var query = ""
+    /// The filter that is actually applied. Only `FiltersView`'s "Применить"
+    /// writes it; the sheet edits its own draft, so cancelling changes nothing.
     var filter = FilterRequest()
+
     private(set) var releases: [AnimeRelease] = []
-    private(set) var dubbers: [Dubber] = []
-    private(set) var isLoading = false
+    private(set) var phase: SearchPhase = .idle
+    private(set) var isRefreshing = false
     private(set) var isLoadingMore = false
-    private(set) var dubbersLoading = false
+    private(set) var snapshotKey: SearchKey?
+    private(set) var anchor: Int?
     var errorMessage: String?
     var loadMoreError: String?
+
+    /// The voice directory for the filters sheet (~400 entries).
+    private(set) var dubbers: [Dubber] = []
+    private(set) var dubbersLoading = false
     var dubbersError: String?
 
-    private let api: AnixartAPIClient
-    private var page = 0
+    private let api: any SearchAPI & DubberDirectoryAPI
+    /// Guest or `account-<id>`: a guest snapshot is never reused for an account
+    /// and the other way round.
+    @ObservationIgnored private let accountScope: @MainActor () -> String
+
+    private var nextPage = 0
     private var hasMore = false
     private var generation = 0
+    private var scopeAtLastLoad: String?
+    private var cache: [SearchKey: SearchPage] = [:]
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
 
-    init(api: AnixartAPIClient) { self.api = api }
+    init(
+        api: any SearchAPI & DubberDirectoryAPI,
+        accountScope: @escaping @MainActor () -> String = { "guest" }
+    ) {
+        self.api = api
+        self.accountScope = accountScope
+    }
+
+    // MARK: - Key
+
+    var trimmedQuery: String {
+        query.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// The view binds `.task(id:)` to this, so only a real change of query,
+    /// filter, target or account triggers a fetch.
+    var requestKey: SearchKey {
+        SearchKey(
+            query: trimmedQuery,
+            filterFingerprint: filter.canonicalFingerprint,
+            target: .releases,
+            accountScope: accountScope()
+        )
+    }
 
     var activeFilterCount: Int {
         [filter.statusId, filter.categoryId, filter.startYear, filter.endYear, filter.season].compactMap { $0 }.count
         + filter.genres.count + filter.types.count + (filter.sort == 0 ? 0 : 1)
     }
 
-    var trimmedQuery: String {
-        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    // MARK: - Loading
+
+    /// Starts the fetch outside the view's lifetime: leaving the tab must not
+    /// cancel a request the user already asked for. A newer key cancels the
+    /// older one.
+    func beginLoad() {
+        loadTask?.cancel()
+        loadTask = Task { @MainActor [weak self] in
+            await self?.ensureLoaded()
+        }
     }
+
+    /// Fetches only when this key has never been loaded. A tab re-entry, a
+    /// keyboard focus change or a return from a release therefore costs zero
+    /// requests and never blanks the list.
+    func ensureLoaded() async {
+        dropCacheForAnotherAccount()
+        let key = requestKey
+        if snapshotKey == key, phase != .idle { return }
+        if let cached = cache[key] {
+            restore(cached, key: key)
+            return
+        }
+        await load(key: key, refresh: false)
+    }
+
+    /// An explicit action (Apply, Retry, pull to refresh). It always fetches,
+    /// keeps the visible items while it runs, and never resurrects an older
+    /// query.
+    func search() async {
+        await load(key: requestKey, refresh: true)
+    }
+
+    func refresh() async {
+        await load(key: requestKey, refresh: true)
+    }
+
+    /// The single place that commits a new applied filter.
+    func applyFilter(_ newValue: FilterRequest) {
+        guard newValue != filter else { return }
+        filter = newValue
+    }
+
+    func setAnchor(_ id: Int?) {
+        guard anchor != id else { return }
+        anchor = id
+        if let key = snapshotKey, var page = cache[key] {
+            page.anchor = id
+            cache[key] = page
+        }
+    }
+
+    private func load(key: SearchKey, refresh: Bool) async {
+        generation += 1
+        let currentGeneration = generation
+        let sameKey = snapshotKey == key
+
+        if refresh {
+            if sameKey, !releases.isEmpty {
+                isRefreshing = true
+            } else {
+                phase = .loading
+            }
+        } else {
+            phase = .loading
+        }
+        if !sameKey {
+            // Items of another key are never presented as this key's results.
+            releases = []
+            anchor = nil
+        }
+        snapshotKey = key
+        errorMessage = nil
+        loadMoreError = nil
+        defer {
+            if generation == currentGeneration { isRefreshing = false }
+        }
+
+        let api = self.api
+        do {
+            let page = try await withTimeout(seconds: Self.requestTimeout) {
+                if key.query.isEmpty {
+                    let result = try await api.filter(self.filter, page: 0)
+                    let unique = HomeViewModel.unique(result.content)
+                    return SearchPage(
+                        releases: unique,
+                        nextPage: 1,
+                        hasMore: HomeViewModel.hasMore(
+                            received: result.content.count,
+                            added: unique.count,
+                            nextPage: 1,
+                            totalPageCount: result.totalPageCount,
+                            totalCount: result.totalCount
+                        ),
+                        anchor: nil
+                    )
+                }
+                let result = try await api.search(key.query, page: 0)
+                return SearchPage(
+                    releases: HomeViewModel.unique(result.releases),
+                    nextPage: 1,
+                    hasMore: result.releases.count >= Self.searchPageSize,
+                    anchor: nil
+                )
+            }
+            guard generation == currentGeneration, key == requestKey else { return }
+            releases = page.releases
+            nextPage = page.nextPage
+            hasMore = page.hasMore
+            anchor = nil
+            phase = page.releases.isEmpty ? .empty : .loaded
+            store(page, key: key)
+            AnixraLog.catalog.debug("search query_empty=\(key.query.isEmpty, privacy: .public) count=\(page.releases.count, privacy: .public) has_more=\(page.hasMore, privacy: .public)")
+        } catch {
+            guard generation == currentGeneration, key == requestKey else { return }
+            if error is CancellationError || Task.isCancelled {
+                if phase == .loading { phase = releases.isEmpty ? .idle : .loaded }
+                return
+            }
+            let message = descriptiveMessage(for: error)
+            errorMessage = message
+            // A failed refresh keeps the content already on screen; only an
+            // empty result set becomes a full-page failure.
+            phase = releases.isEmpty ? .failed(message) : .loaded
+            AnixraLog.catalog.error("search failed error=\(String(describing: type(of: error)), privacy: .public)")
+        }
+    }
+
+    func loadMore() async {
+        guard !phase.isLoading, !isRefreshing, !isLoadingMore, hasMore else { return }
+        guard let key = snapshotKey, key == requestKey else { return }
+        let currentGeneration = generation
+        let page = nextPage
+        isLoadingMore = true
+        loadMoreError = nil
+        defer { isLoadingMore = false }
+
+        let api = self.api
+        let filter = self.filter
+        do {
+            let result: SearchPage
+            if key.query.isEmpty {
+                let response = try await withTimeout(seconds: Self.requestTimeout) {
+                    try await api.filter(filter, page: page)
+                }
+                let existing = Set(releases.map(\.id))
+                let fresh = response.content.filter { !existing.contains($0.id) }
+                result = SearchPage(
+                    releases: fresh,
+                    nextPage: page + 1,
+                    hasMore: HomeViewModel.hasMore(
+                        received: response.content.count,
+                        added: fresh.count,
+                        nextPage: page + 1,
+                        totalPageCount: response.totalPageCount,
+                        totalCount: response.totalCount
+                    ),
+                    anchor: anchor
+                )
+            } else {
+                let response = try await withTimeout(seconds: Self.requestTimeout) {
+                    try await api.search(key.query, page: page)
+                }
+                let existing = Set(releases.map(\.id))
+                let fresh = response.releases.filter { !existing.contains($0.id) }
+                result = SearchPage(
+                    releases: fresh,
+                    nextPage: page + 1,
+                    hasMore: response.releases.count >= Self.searchPageSize && !fresh.isEmpty,
+                    anchor: anchor
+                )
+            }
+            guard generation == currentGeneration, key == requestKey else { return }
+            releases.append(contentsOf: result.releases)
+            nextPage = result.nextPage
+            hasMore = result.hasMore
+            if let cached = cache[key] {
+                store(
+                    SearchPage(
+                        releases: cached.releases + result.releases,
+                        nextPage: result.nextPage,
+                        hasMore: result.hasMore,
+                        anchor: anchor
+                    ),
+                    key: key
+                )
+            }
+        } catch {
+            guard generation == currentGeneration, key == requestKey else { return }
+            if error is CancellationError || Task.isCancelled { return }
+            loadMoreError = descriptiveMessage(for: error)
+        }
+    }
+
+    // MARK: - Cache
+
+    private func store(_ page: SearchPage, key: SearchKey) {
+        cache[key] = page
+        if cache.count > Self.cacheLimit {
+            // Drop the oldest entry that is not the one on screen.
+            for candidate in cache.keys where candidate != key {
+                cache.removeValue(forKey: candidate)
+                break
+            }
+        }
+    }
+
+    private func restore(_ page: SearchPage, key: SearchKey) {
+        generation += 1
+        snapshotKey = key
+        releases = page.releases
+        nextPage = page.nextPage
+        hasMore = page.hasMore
+        anchor = page.anchor
+        phase = page.releases.isEmpty ? .empty : .loaded
+        errorMessage = nil
+        loadMoreError = nil
+        isRefreshing = false
+    }
+
+    private func dropCacheForAnotherAccount() {
+        let scope = accountScope()
+        guard scopeAtLastLoad != scope else { return }
+        let isFirst = scopeAtLastLoad == nil
+        scopeAtLastLoad = scope
+        guard !isFirst else { return }
+        // Private results of another account never survive a sign-in/out.
+        cache = [:]
+        generation += 1
+        snapshotKey = nil
+        releases = []
+        nextPage = 0
+        hasMore = false
+        anchor = nil
+        phase = .idle
+    }
+
+    // MARK: - Voice directory
 
     func loadDirectory() async {
         guard !dubbersLoading, dubbers.isEmpty else { return }
@@ -49,105 +360,6 @@ final class SearchViewModel {
             dubbersError = descriptiveMessage(for: error)
         }
     }
-
-    /// Loads the first page. Every older request is invalidated so a slow
-    /// response for a previous query can never overwrite the current one.
-    /// A running request is not treated as a reason to skip: typing cancels the
-    /// previous task and the newest query must still be searched.
-    func search() async {
-        generation += 1
-        let currentGeneration = generation
-        isLoading = true
-        errorMessage = nil
-        loadMoreError = nil
-        releases = []
-        page = 0
-        hasMore = false
-        defer {
-            if generation == currentGeneration { isLoading = false }
-        }
-
-        let api = self.api
-        let filter = self.filter
-        do {
-            if trimmedQuery.isEmpty {
-                let result = try await withTimeout(seconds: Self.requestTimeout) {
-                    try await api.filter(filter, page: 0)
-                }
-                guard generation == currentGeneration else { return }
-                releases = HomeViewModel.unique(result.content)
-                page = 1
-                hasMore = HomeViewModel.hasMore(
-                    received: result.content.count,
-                    added: releases.count,
-                    nextPage: 1,
-                    totalPageCount: result.totalPageCount,
-                    totalCount: result.totalCount
-                )
-            } else {
-                let query = trimmedQuery
-                let result = try await withTimeout(seconds: Self.requestTimeout) {
-                    try await api.search(query, page: 0)
-                }
-                guard generation == currentGeneration else { return }
-                releases = HomeViewModel.unique(result.releases)
-                page = 1
-                hasMore = result.releases.count >= Self.searchPageSize
-            }
-            AnixraLog.catalog.debug("search query_empty=\(self.trimmedQuery.isEmpty, privacy: .public) count=\(self.releases.count, privacy: .public) has_more=\(self.hasMore, privacy: .public)")
-        } catch {
-            guard generation == currentGeneration else { return }
-            if error is CancellationError || Task.isCancelled { return }
-            errorMessage = descriptiveMessage(for: error)
-            AnixraLog.catalog.error("search failed error=\(String(describing: type(of: error)), privacy: .public)")
-        }
-    }
-
-    func loadMore() async {
-        guard !isLoading, !isLoadingMore, hasMore else { return }
-        let currentGeneration = generation
-        let nextPage = page
-        isLoadingMore = true
-        loadMoreError = nil
-        defer { isLoadingMore = false }
-
-        let api = self.api
-        let filter = self.filter
-        do {
-            if trimmedQuery.isEmpty {
-                let result = try await withTimeout(seconds: Self.requestTimeout) {
-                    try await api.filter(filter, page: nextPage)
-                }
-                guard generation == currentGeneration else { return }
-                let existing = Set(releases.map(\.id))
-                let fresh = result.content.filter { !existing.contains($0.id) }
-                releases.append(contentsOf: fresh)
-                page = nextPage + 1
-                hasMore = HomeViewModel.hasMore(
-                    received: result.content.count,
-                    added: fresh.count,
-                    nextPage: page,
-                    totalPageCount: result.totalPageCount,
-                    totalCount: result.totalCount
-                )
-            } else {
-                let query = trimmedQuery
-                let result = try await withTimeout(seconds: Self.requestTimeout) {
-                    try await api.search(query, page: nextPage)
-                }
-                guard generation == currentGeneration else { return }
-                let existing = Set(releases.map(\.id))
-                let fresh = result.releases.filter { !existing.contains($0.id) }
-                releases.append(contentsOf: fresh)
-                page = nextPage + 1
-                hasMore = result.releases.count >= Self.searchPageSize && !fresh.isEmpty
-            }
-        } catch {
-            guard generation == currentGeneration else { return }
-            if error is CancellationError || Task.isCancelled { return }
-            loadMoreError = descriptiveMessage(for: error)
-        }
-    }
 }
 
 /// The search tab. iOS 26 gives a tab with `role: .search` a search field that
@@ -156,18 +368,26 @@ final class SearchViewModel {
 struct SearchTabView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var showFilters = false
+    @State private var visibleRelease: Int?
 
     var body: some View {
         @Bindable var search = environment.search
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 18) {
-                    results(environment.search)
+                    results(search)
                 }
                 .padding(.top, 4)
                 .padding(.bottom, 32)
             }
             .scrollDismissesKeyboard(.interactively)
+            // The release at the top of the screen is remembered per key, so a
+            // release push and back keeps the user where they were.
+            .scrollPosition(id: $visibleRelease)
+            .onChange(of: visibleRelease) { _, id in
+                search.setAnchor(id)
+            }
+            .refreshable { await search.refresh() }
             .navigationTitle("Поиск")
             .toolbarTitleDisplayMode(.inlineLarge)
             .searchable(
@@ -179,7 +399,7 @@ struct SearchTabView: View {
                     Button {
                         showFilters = true
                     } label: {
-                        Image(systemName: environment.search.activeFilterCount > 0
+                        Image(systemName: search.activeFilterCount > 0
                               ? "line.3.horizontal.decrease.circle.fill"
                               : "line.3.horizontal.decrease.circle")
                     }
@@ -195,8 +415,9 @@ struct SearchTabView: View {
             .appRouteDestinations()
         }
         .sheet(isPresented: $showFilters) {
-            FiltersView(model: environment.search) {
+            FiltersView(model: environment.search) { filter in
                 showFilters = false
+                environment.search.applyFilter(filter)
                 Task { await environment.search.search() }
             }
         }
@@ -207,23 +428,25 @@ struct SearchTabView: View {
                 showFilters = true
             }
         }
-        .task(id: environment.search.query) {
-            try? await Task.sleep(for: .milliseconds(450))
+        // Debounce belongs to typing only. On a plain tab re-entry this runs
+        // with the already-loaded key and `ensureLoaded` returns at once, so
+        // the list never blinks and no request is issued.
+        .task(id: search.requestKey) {
+            visibleRelease = search.anchor
+            try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            await environment.search.search()
+            search.beginLoad()
         }
     }
 
     @ViewBuilder
     private func results(_ model: SearchViewModel) -> some View {
-        if model.isLoading, model.releases.isEmpty {
-            ProgressView("Поиск")
-                .frame(maxWidth: .infinity, minHeight: 240)
+        if model.phase.isLoading, model.releases.isEmpty {
+            skeleton
+        } else if case .failed(let message) = model.phase, model.releases.isEmpty {
+            ErrorRetryView(message: message) { Task { await model.refresh() } }
                 .padding(.horizontal, 16)
-        } else if let message = model.errorMessage, model.releases.isEmpty {
-            ErrorRetryView(message: message) { Task { await model.search() } }
-                .padding(.horizontal, 16)
-        } else if !model.isLoading, model.releases.isEmpty {
+        } else if model.phase == .empty {
             ContentUnavailableView(
                 "Ничего не найдено",
                 systemImage: "magnifyingglass",
@@ -233,7 +456,14 @@ struct SearchTabView: View {
             .padding(.horizontal, 16)
         } else {
             ReleaseGrid(releases: model.releases)
-            if model.isLoadingMore {
+            if model.isRefreshing {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Обновляем…").font(.footnote).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            } else if model.isLoadingMore {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("Загрузка ещё").font(.footnote).foregroundStyle(.secondary)
@@ -252,12 +482,25 @@ struct SearchTabView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
+            } else if model.releases.isEmpty {
+                EmptyView()
             } else {
                 Color.clear
                     .frame(height: 1)
                     .onAppear { Task { await model.loadMore() } }
             }
         }
+    }
+
+    private var skeleton: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+            Text("Поиск")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 240)
+        .padding(.horizontal, 16)
     }
 }
 
@@ -267,34 +510,41 @@ struct SearchTabView: View {
 /// the essentials are always visible, and the heavy lists (years, the ~90
 /// genres, the dubber directory) live in collapsible disclosures so the sheet
 /// no longer overflows.
+///
+/// The sheet edits its own draft. Nothing reaches the applied filter until
+/// "Применить"; closing or "Сбросить" cannot change what the feed shows.
 struct FiltersView: View {
-    @Bindable var model: SearchViewModel
-    let apply: () -> Void
+    let model: SearchViewModel
+    let apply: (FilterRequest) -> Void
+
+    @State private var draft: FilterRequest
     @State private var showYears = false
     @State private var showGenres = false
     @State private var showDubberPicker = false
 
+    init(model: SearchViewModel, apply: @escaping (FilterRequest) -> Void) {
+        self.model = model
+        self.apply = apply
+        _draft = State(initialValue: model.filter)
+    }
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    basicsCard
-                    yearsCard
-                    genresCard
-                    dubbersCard
-                }
-                .padding(16)
+            List {
+                basicsSection
+                yearsSection
+                genresSection
+                dubbersSection
             }
-            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Фильтры")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Сбросить") { model.filter = FilterRequest() }
-                        .disabled(model.activeFilterCount == 0)
+                    Button("Сбросить") { draft = FilterRequest() }
+                        .disabled(draft == FilterRequest())
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Применить", action: apply)
+                    Button("Применить") { apply(draft) }
                 }
             }
             .task {
@@ -310,7 +560,7 @@ struct FiltersView: View {
                     dubbers: model.dubbers,
                     isLoading: model.dubbersLoading,
                     error: model.dubbersError,
-                    selection: $model.filter.types,
+                    selection: $draft.types,
                     retry: { Task { await model.loadDirectory() } }
                 )
             }
@@ -318,55 +568,47 @@ struct FiltersView: View {
         .presentationDetents([.large])
     }
 
-    private var basicsCard: some View {
-        FilterCard(title: "Основное") {
-            VStack(spacing: 0) {
-                FilterMenuRow(
-                    title: "Статус",
-                    selection: $model.filter.statusId,
-                    display: statusLabel,
-                    options: [
-                        ("Любой", nil),
-                        ("Выходит", 1),
-                        ("Завершён", 2),
-                        ("Анонс", 3)
-                    ]
-                )
-                rowDivider
-                FilterMenuRow(
-                    title: "Тип",
-                    selection: $model.filter.categoryId,
-                    display: typeLabel,
-                    options: [
-                        ("Любой", nil),
-                        ("Сериал", 1),
-                        ("Фильм", 2),
-                        ("OVA", 3),
-                        ("Спешл", 4)
-                    ]
-                )
-                rowDivider
-                FilterMenuRow(
-                    title: "Сортировка",
-                    selection: $model.filter.sort,
-                    display: sortLabel,
-                    options: [
-                        ("По популярности", 0),
-                        ("По дате", 1),
-                        ("По оценке", 2),
-                        ("По алфавиту", 3)
-                    ]
-                )
-            }
+    private var basicsSection: some View {
+        Section("Основное") {
+            FilterMenuRow(
+                title: "Статус",
+                selection: $draft.statusId,
+                display: statusLabel,
+                options: [
+                    ("Любой", nil),
+                    ("Выходит", 1),
+                    ("Завершён", 2),
+                    ("Анонс", 3)
+                ]
+            )
+            FilterMenuRow(
+                title: "Тип",
+                selection: $draft.categoryId,
+                display: typeLabel,
+                options: [
+                    ("Любой", nil),
+                    ("Сериал", 1),
+                    ("Фильм", 2),
+                    ("OVA", 3),
+                    ("Спешл", 4)
+                ]
+            )
+            FilterMenuRow(
+                title: "Сортировка",
+                selection: $draft.sort,
+                display: sortLabel,
+                options: [
+                    ("По популярности", 0),
+                    ("По дате", 1),
+                    ("По оценке", 2),
+                    ("По алфавиту", 3)
+                ]
+            )
         }
     }
 
-    private var rowDivider: some View {
-        Divider().opacity(0.5)
-    }
-
     private var statusLabel: String {
-        switch model.filter.statusId {
+        switch draft.statusId {
         case 1: return "Выходит"
         case 2: return "Завершён"
         case 3: return "Анонс"
@@ -375,7 +617,7 @@ struct FiltersView: View {
     }
 
     private var typeLabel: String {
-        switch model.filter.categoryId {
+        switch draft.categoryId {
         case 1: return "Сериал"
         case 2: return "Фильм"
         case 3: return "OVA"
@@ -385,7 +627,7 @@ struct FiltersView: View {
     }
 
     private var sortLabel: String {
-        switch model.filter.sort {
+        switch draft.sort {
         case 1: return "По дате"
         case 2: return "По оценке"
         case 3: return "По алфавиту"
@@ -394,7 +636,7 @@ struct FiltersView: View {
     }
 
     private var seasonLabel: String {
-        switch model.filter.season {
+        switch draft.season {
         case 1: return "Зима"
         case 2: return "Весна"
         case 3: return "Лето"
@@ -403,24 +645,22 @@ struct FiltersView: View {
         }
     }
 
-    private var yearsCard: some View {
-        FilterDisclosureCard(
-            title: "Годы и сезон",
-            summary: yearSummary,
-            isExpanded: $showYears
-        ) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    TextField("Год от", text: startYearText)
+    private var yearsSection: some View {
+        Section {
+            DisclosureGroup(isExpanded: $showYears) {
+                LabeledContent("Год от") {
+                    TextField("—", text: startYearText)
                         .keyboardType(.numberPad)
-                        .textFieldStyle(.roundedBorder)
-                    TextField("Год до", text: endYearText)
+                        .multilineTextAlignment(.trailing)
+                }
+                LabeledContent("Год до") {
+                    TextField("—", text: endYearText)
                         .keyboardType(.numberPad)
-                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
                 }
                 FilterMenuRow(
                     title: "Сезон",
-                    selection: $model.filter.season,
+                    selection: $draft.season,
                     display: seasonLabel,
                     options: [
                         ("Любой", nil),
@@ -430,26 +670,35 @@ struct FiltersView: View {
                         ("Осень", 4)
                     ]
                 )
+            } label: {
+                FilterDisclosureLabel(title: "Годы и сезон", summary: yearSummary)
             }
         }
     }
 
-    private var genresCard: some View {
-        FilterDisclosureCard(
-            title: "Жанры",
-            summary: genresSummary,
-            isExpanded: $showGenres
-        ) {
-            VStack(alignment: .leading, spacing: 12) {
-                Toggle("Исключить выбранные", isOn: $model.filter.isGenresExcludeModeEnabled)
-                    .font(.subheadline)
-                GenreSelector(selected: $model.filter.genres)
+    private var genresSection: some View {
+        Section {
+            DisclosureGroup(isExpanded: $showGenres) {
+                Toggle(
+                    "Исключить выбранные",
+                    isOn: $draft.isGenresExcludeModeEnabled
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                // The genre grid does not fit a List row: it would be laid out
+                // at the row's ideal width and clipped by the disclosure.
+                GenreSelector(selected: $draft.genres)
+                    .padding(.vertical, 4)
+                    .listRowInsets(EdgeInsets())
+            } label: {
+                FilterDisclosureLabel(title: "Жанры", summary: genresSummary)
             }
+        } footer: {
+            Text("Жанров: \(draft.genres.count). Список открывается по нажатию.")
         }
     }
 
-    private var dubbersCard: some View {
-        FilterCard(title: "Озвучки") {
+    private var dubbersSection: some View {
+        Section("Озвучки") {
             Button {
                 showDubberPicker = true
             } label: {
@@ -457,9 +706,10 @@ struct FiltersView: View {
                     Text(dubbersButtonTitle)
                         .font(.subheadline)
                         .foregroundStyle(Color.primary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    if !model.filter.types.isEmpty {
-                        Text("\(model.filter.types.count)")
+                    if !draft.types.isEmpty {
+                        Text("\(draft.types.count)")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
@@ -470,7 +720,6 @@ struct FiltersView: View {
                         .font(.caption)
                         .foregroundStyle(Color(uiColor: .tertiaryLabel))
                 }
-                .padding(.vertical, 4)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -480,12 +729,13 @@ struct FiltersView: View {
     private var dubbersButtonTitle: String {
         if model.dubbersLoading, model.dubbers.isEmpty { return "Загрузка списка…" }
         if let error = model.dubbersError, model.dubbers.isEmpty { return error }
-        return "Выбрать из \(model.dubbers.count) озвучек"
+        let total = model.dubbers.isEmpty ? "озвучек" : "из \(model.dubbers.count) озвучек"
+        return draft.types.isEmpty ? "Выбрать \(total)" : "Выбрано озвучек: \(draft.types.count)"
     }
 
     private var yearSummary: String {
-        let from = model.filter.startYear.map(String.init)
-        let to = model.filter.endYear.map(String.init)
+        let from = draft.startYear.map(String.init)
+        let to = draft.endYear.map(String.init)
         switch (from, to) {
         case let (f?, t?): return "\(f)–\(t)"
         case let (f?, nil): return "с \(f)"
@@ -495,60 +745,43 @@ struct FiltersView: View {
     }
 
     private var genresSummary: String {
-        model.filter.genres.isEmpty ? "" : "\(model.filter.genres.count) выбрано"
+        draft.genres.isEmpty ? "" : "\(draft.genres.count) выбрано"
     }
 
     private var startYearText: Binding<String> {
         Binding(
-            get: { model.filter.startYear.map(String.init) ?? "" },
-            set: { model.filter.startYear = Int($0.trimmingCharacters(in: .whitespaces)) }
+            get: { draft.startYear.map(String.init) ?? "" },
+            set: { draft.startYear = Int($0.trimmingCharacters(in: .whitespaces)) }
         )
     }
 
     private var endYearText: Binding<String> {
         Binding(
-            get: { model.filter.endYear.map(String.init) ?? "" },
-            set: { model.filter.endYear = Int($0.trimmingCharacters(in: .whitespaces)) }
+            get: { draft.endYear.map(String.init) ?? "" },
+            set: { draft.endYear = Int($0.trimmingCharacters(in: .whitespaces)) }
         )
     }
 }
 
-private struct FilterCard<Content: View>: View {
-    let title: String
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-            content
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
-    }
-}
-
-private struct FilterDisclosureCard<Content: View>: View {
+/// The label of a disclosure row. It wraps instead of pushing the chevron and
+/// the summary off a narrow screen with a large Dynamic Type size.
+private struct FilterDisclosureLabel: View {
     let title: String
     let summary: String
-    @Binding var isExpanded: Bool
-    @ViewBuilder var content: Content
 
     var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
-            content
-                .padding(.top, 12)
-        } label: {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.primary)
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
+                if !summary.isEmpty {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(Color.secondary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
                 if !summary.isEmpty {
                     Text(summary)
                         .font(.caption)
@@ -556,13 +789,8 @@ private struct FilterDisclosureCard<Content: View>: View {
                 }
             }
         }
-        .tint(.indigo)
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(Color.primary)
     }
 }
 
@@ -573,35 +801,46 @@ private struct FilterMenuRow<T: Hashable>: View {
     let options: [(label: String, value: T)]
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(title)
-                .font(.subheadline)
-            Spacer(minLength: 8)
-            Menu {
-                ForEach(options.indices, id: \.self) { index in
-                    let option = options[index]
-                    Button {
-                        selection = option.value
-                    } label: {
-                        if option.value == selection {
-                            Label(option.label, systemImage: "checkmark")
-                        } else {
-                            Text(option.label)
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Text(display)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption2)
-                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.subheadline)
+                Spacer(minLength: 8)
+                valueMenu
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.subheadline)
+                valueMenu
             }
         }
-        .padding(.vertical, 10)
+    }
+
+    private var valueMenu: some View {
+        Menu {
+            ForEach(options.indices, id: \.self) { index in
+                let option = options[index]
+                Button {
+                    selection = option.value
+                } label: {
+                    if option.value == selection {
+                        Label(option.label, systemImage: "checkmark")
+                    } else {
+                        Text(option.label)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(display)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.secondary)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2)
+                    .foregroundStyle(Color(uiColor: .tertiaryLabel))
+            }
+            .frame(minHeight: 44, alignment: .trailing)
+        }
     }
 }
 
@@ -610,7 +849,10 @@ private struct GenreSelector: View {
     private let genres = "авангард,гурман,драма,комедия,повседневность,приключения,романтика,сверхъестественное,спорт,тайна,триллер,ужасы,фантастика,фэнтези,экшен,эротика,этти,детское,дзёсей,сэйнэн,сёдзё,сёдзё-ай,сёнен,сёнен-ай,CGDCT,антропоморфизм,боевые искусства,вампиры,взрослые персонажи,видеоигры,военное,выживание,гарем,гонки,городское фэнтези,гэг-юмор,детектив,жестокость,забота о детях,злодейка,игра с высокими ставками,идолы (жен.),идолы (муж.),изобразительное искусство,исполнительское искусство,исторический,исэкай,иясикэй,командный спорт,космос,кроссдрессинг,культура отаку,любовный многоугольник,магическая смена пола,махо-сёдзё,медицина,меха,мифология,музыка,образовательное,организованная преступность,пародия,питомцы,психологическое,путешествие во времени,работа,реверс-гарем,романтический подтекст,самураи,спортивные единоборства,стратегические игры,супер сила,удостоено наград,хулиганы,школа,шоу-бизнес".components(separatedBy: ",")
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 125))], spacing: 8) {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 108), spacing: 8, alignment: .leading)],
+            spacing: 8
+        ) {
             ForEach(genres, id: \.self) { genre in
                 Button {
                     if selected.contains(genre) {
@@ -621,13 +863,18 @@ private struct GenreSelector: View {
                 } label: {
                     Text(genre)
                         .font(.caption)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 6)
                         .background(selected.contains(genre) ? Color.indigo : Color(uiColor: .secondarySystemFill))
                         .foregroundStyle(selected.contains(genre) ? .white : .primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected.contains(genre) ? .isSelected : [])
             }
         }
     }

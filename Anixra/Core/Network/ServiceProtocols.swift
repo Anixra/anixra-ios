@@ -19,7 +19,19 @@ protocol StreamResolving: Sendable {
     func streams(for url: URL) async throws -> [VideoStream]
 }
 
-extension AnixartAPIClient: CatalogAPI, PlaybackAPI {}
+/// The two reads the search tab performs. A protocol seam keeps the model
+/// testable without a URLSession stub, exactly like `CatalogAPI` and
+/// `PlaybackAPI`.
+protocol SearchAPI: Sendable {
+    func filter(_ filter: FilterRequest, page: Int) async throws -> Page<AnimeRelease>
+    func search(_ query: String, page: Int) async throws -> SearchResponse
+}
+
+protocol DubberDirectoryAPI: Sendable {
+    func dubberDirectory() async throws -> [Dubber]
+}
+
+extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI {}
 extension VideoExtractorResolver: StreamResolving {}
 
 /// Human readable names for providers that only offer an embedded web player.

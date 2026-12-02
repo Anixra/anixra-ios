@@ -111,8 +111,9 @@ struct DiscoverView: View {
             }
         }
         .sheet(isPresented: $showFilters) {
-            FiltersView(model: environment.search) {
+            FiltersView(model: environment.search) { filter in
                 showFilters = false
+                environment.search.applyFilter(filter)
                 environment.router.tab = .search
                 Task { await environment.search.search() }
             }

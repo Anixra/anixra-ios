@@ -83,7 +83,12 @@ final class AppEnvironment {
         self.api = api
         self.library = library
         self.session = session
-        self.search = SearchViewModel(api: api)
+        self.search = SearchViewModel(api: api) { [weak session] in
+            // Private results are scoped to the account that fetched them; a
+            // guest snapshot is never reused after sign-in or logout.
+            guard let id = session?.profile?.id else { return "guest" }
+            return "account-\(id)"
+        }
         self.playback = PlaybackCoordinator(
             api: api,
             library: library,
