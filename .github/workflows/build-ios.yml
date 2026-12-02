@@ -19,7 +19,11 @@ name: Build iOS
 on:
   push:
     branches: ["**"]
+    paths-ignore:
+      - "**/*.md"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
   workflow_dispatch:
     inputs:
       channel:
