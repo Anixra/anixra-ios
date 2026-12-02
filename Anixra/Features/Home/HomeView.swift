@@ -426,7 +426,7 @@ struct HomeView: View {
                             Text("Вся история")
                                 .font(.caption.weight(.semibold))
                         }
-                        .frame(width: 92, minHeight: 76)
+                        .frame(minWidth: 92, minHeight: 76)
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
