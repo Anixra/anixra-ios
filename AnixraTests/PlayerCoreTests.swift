@@ -877,4 +877,52 @@ struct PlayerViewModelTests {
         #expect(model.gestureFeedback?.kind == .playPause(isPlaying: false))
         #expect(!model.controlsVisible)
     }
+
+    @Test("Skip follows the real opening and ending ranges and invents nothing")
+    func skipRanges() async throws {
+        let d10 = try makeDubber(10)
+        let s10 = try makeSource(100, typeId: 10)
+        let ep1 = try makeEpisode(1, sourceId: 100)
+        let stream = VideoStream(
+            quality: "720p",
+            url: URL(string: "https://cdn.test/100.m3u8")!,
+            headers: [:],
+            kind: .hls,
+            opening: StreamTimeRange(start: 10, stop: 100),
+            ending: StreamTimeRange(start: 1300, stop: 1400)
+        )
+
+        let resolver = PlayerStubResolver(
+            dubberList: [d10],
+            sourcesByDubber: [10: [s10]],
+            episodeList: [ep1],
+            streamsBySource: [
+                100: PlaybackStreamSet(direct: [stream], webURL: nil, providerName: nil),
+            ]
+        )
+        let engine = StubEngine()
+        let model = makeModel(
+            resolver: resolver,
+            engine: engine,
+            library: makeLibrary(),
+            preferences: makePreferences()
+        )
+
+        await model.start(preferredEpisode: nil)
+        #expect(model.skipKind == nil)
+
+        engine.setCurrentTime(20)
+        #expect(model.skipKind == .opening)
+        #expect(model.skipTarget == 100)
+        model.skipCurrentMark()
+        #expect(engine.snapshot.currentTime == 100)
+        #expect(model.skipKind == nil)
+
+        engine.setCurrentTime(1350)
+        #expect(model.skipKind == .ending)
+        #expect(model.skipTarget == 1400)
+        model.skipCurrentMark()
+        #expect(engine.snapshot.currentTime == 1400)
+        #expect(model.skipKind == nil)
+    }
 }

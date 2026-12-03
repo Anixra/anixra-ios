@@ -118,11 +118,29 @@ final class PlayerViewModel {
 
     var hasNextEpisode: Bool { nextEpisode != nil }
 
-    /// The skip button exists only inside the real opening range.
+    /// The skip button exists only inside a real timecode range. Opening and
+    /// ending are independent: a stream may have one, both or neither.
     var openingSkipTarget: Double? {
-        guard let opening = selectedStream?.opening,
-              let stop = opening.stop, stop.isFinite else { return nil }
-        let start = opening.start ?? 0
+        target(for: selectedStream?.opening)
+    }
+
+    var endingSkipTarget: Double? {
+        target(for: selectedStream?.ending)
+    }
+
+    var skipKind: PlayerSkipKind? {
+        if openingSkipTarget != nil { return .opening }
+        if endingSkipTarget != nil { return .ending }
+        return nil
+    }
+
+    var skipTarget: Double? {
+        openingSkipTarget ?? endingSkipTarget
+    }
+
+    private func target(for range: StreamTimeRange?) -> Double? {
+        guard let range, let stop = range.stop, stop.isFinite, stop > 0 else { return nil }
+        let start = range.start ?? 0
         let now = snapshot.currentTime
         guard now >= start, now < stop else { return nil }
         return stop
@@ -669,8 +687,8 @@ final class PlayerViewModel {
         registerInteraction()
     }
 
-    func skipOpening() {
-        guard let target = openingSkipTarget else { return }
+    func skipCurrentMark() {
+        guard let target = skipTarget else { return }
         manager.seek(to: target)
         registerInteraction()
     }

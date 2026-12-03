@@ -124,6 +124,26 @@ enum PlayerSeekDirection: Equatable, Sendable {
     case forward
 }
 
+/// Which timed mark the skip button currently belongs to. Providers give real
+/// timecodes; nothing is invented when a stream has none.
+enum PlayerSkipKind: Equatable, Sendable {
+    case opening
+    case ending
+
+    var title: String {
+        switch self {
+        case .opening: "Пропустить опенинг"
+        case .ending: "Пропустить эндинг"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .opening, .ending: "forward.end.fill"
+        }
+    }
+}
+
 /// One label for an episode. Providers sometimes put "Серия 3" in `name`
 /// already; prefixing it again would read "Серия 3 · Серия 3".
 enum PlayerEpisodeTitle {

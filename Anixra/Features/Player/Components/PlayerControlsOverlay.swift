@@ -153,11 +153,11 @@ struct PlayerBottomBar: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            if !compact, model.openingSkipTarget != nil {
+            if !compact, let skip = model.skipKind {
                 Button {
-                    model.skipOpening()
+                    model.skipCurrentMark()
                 } label: {
-                    Label("Пропустить опенинг", systemImage: "forward.end.fill")
+                    Label(skip.title, systemImage: skip.symbol)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)

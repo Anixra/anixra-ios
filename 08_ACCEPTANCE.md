@@ -22,11 +22,11 @@
 | LIB02 | Синхронизация, изоляция аккаунтов | D, полнота ? | 04 | authorized test |
 | HIS01 | Продолжение нескольких тайтлов, прямой resume | U: один | 04 | device / UI |
 | HIS02 | История без дублей, миграция, формат времени | U | 04 | migration + race |
-| PLY01 | Portrait/landscape, controls, fit/fill | U partial | 04 | device |
+| PLY01 | Portrait/landscape, controls, fit/fill | D: layout + double tap; U: device | 04 | device |
 | PLY02 | Смена озвучек/источника/качества, rollback | U/D partial | 04 | fixture + real media |
 | PLY03 | PiP и восстановление | U работает | 04 | signed device |
-| PLY04 | Resume, auto next, скорость, skip OP/ED, AirPlay | D/часть U | 04 | provider capabilities + device |
-| PLY05 | Меню по содержимому, lock, accessibility | U partial | 04 | UI |
+| PLY04 | Resume, auto next, скорость, skip OP/ED, AirPlay | D: OP/ED + AirPlay; U: device | 04 | provider capabilities + device |
+| PLY05 | Меню по содержимому, lock, accessibility | D: VoiceOver scrub + lock; U: device | 04 | UI |
 | REL01 | Hero/градиент, primary action, анонсы/запреты | U partial | 05 | screenshots / fixture |
 | REL02 | Статусы, favorite, оценки, распределения, collection | R/D partial | 05 | auth + live |
 | REL03 | Кадры, видео, детали, значки, связанные и рекомендации | R/D partial | 05 | live / UI |
