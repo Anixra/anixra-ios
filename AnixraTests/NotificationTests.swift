@@ -161,7 +161,11 @@ struct NotificationDecodingTests {
         #expect(message == "Ответ на релиз")
         #expect(!spoiler)
         #expect(title == "Титул")
-        #expect(target == .release(20817))
+        guard case .release(let releaseID)? = target else {
+            Issue.record("release comment target is not a release")
+            return
+        }
+        #expect(releaseID == 20817)
 
         guard case .comment(_, _, _, _, let mySpoiler, let collectionTitle, let collectionTarget) = page.content[6].payload else {
             Issue.record("seventh row is not a comment notification")
@@ -169,13 +173,17 @@ struct NotificationDecodingTests {
         }
         #expect(mySpoiler)
         #expect(collectionTitle == "Моя коллекция")
-        #expect(collectionTarget == .collection(55))
+        guard case .collection(let collectionID)? = collectionTarget else {
+            Issue.record("myCollection target is not a collection")
+            return
+        }
+        #expect(collectionID == 55)
 
         guard case .comment(_, _, _, _, _, _, let articleTarget) = page.content[7].payload else {
             Issue.record("eighth row is not a comment notification")
             return
         }
-        guard case .article(let compact) = articleTarget else {
+        guard case .article(let compact)? = articleTarget else {
             Issue.record("myArticle target is not an article")
             return
         }

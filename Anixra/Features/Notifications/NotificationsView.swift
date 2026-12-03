@@ -181,6 +181,7 @@ struct NotificationsView: View {
     @State private var model: NotificationsViewModel?
     @State private var article: CommunityArticle?
     @State private var actionMessage: String?
+    @State private var authMode: AuthMode?
 
     var body: some View {
         ScrollView {
@@ -201,8 +202,17 @@ struct NotificationsView: View {
             }
         }
         .refreshable { await model?.load(refresh: true) }
+        .onChange(of: environment.session.isSignedIn) { _, _ in
+            Task {
+                await model?.load(refresh: true)
+                await environment.notifications.refresh()
+            }
+        }
         .sheet(item: $article) { article in
             ArticleSheet(article: article)
+        }
+        .sheet(item: $authMode) { mode in
+            AuthView(initialMode: mode).environment(environment).environment(environment.session)
         }
         .alert("Не удалось отметить прочитанными", isPresented: Binding(
             get: { actionMessage != nil },
@@ -348,12 +358,23 @@ struct NotificationsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            HStack(spacing: 10) {
+                Button { authMode = .password } label: { Text("Войти").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+                Button { authMode = .qr } label: { Text("QR-код").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+            }
+            .controlSize(.large)
             Button {
-                Task { await environment.notifications.refresh() }
+                Task {
+                    await model?.load(refresh: true)
+                    await environment.notifications.refresh()
+                }
             } label: {
                 Label("Проверить снова", systemImage: "arrow.clockwise")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
+            .font(.footnote)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
