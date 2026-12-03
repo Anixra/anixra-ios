@@ -36,6 +36,9 @@ struct ReleaseDetailView: View {
     @State private var descriptionExpanded = false
     @State private var titleExpanded = false
     @State private var bookmarkError: String?
+    @State private var showsEpisodes = false
+    @State private var pendingEpisode: Int?
+    @State private var didAutoOpenEpisodes = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -61,10 +64,26 @@ struct ReleaseDetailView: View {
                 await model?.load()
             }
             await autoOpenPlaybackIfRequested()
+            autoOpenEpisodesIfRequested()
         }
         // Keep the system back button, its Liquid Glass treatment and the
         // interactive edge-swipe pop gesture: no custom chevron, no extra circle.
         .navigationBarTitleDisplayMode(.inline)
+        // The player is a full-screen cover, so it is opened only after the
+        // episode sheet has actually gone away; presenting both at once loses
+        // one of them.
+        .sheet(isPresented: $showsEpisodes, onDismiss: {
+            guard let position = pendingEpisode, let release = model?.release else { return }
+            pendingEpisode = nil
+            openPlayback(release, preferredEpisode: position)
+        }) {
+            if let release = model?.release {
+                ReleaseEpisodesSheet(release: release) { position in
+                    pendingEpisode = position
+                    showsEpisodes = false
+                }
+            }
+        }
         .alert("Закладки", isPresented: Binding(
             get: { bookmarkError != nil },
             set: { if !$0 { bookmarkError = nil } }
@@ -94,6 +113,17 @@ struct ReleaseDetailView: View {
         openPlayback(release)
     }
 
+    /// CI aid: `ANIXRA_OPEN_EPISODES=1` opens the episode sheet after the
+    /// release has loaded, so the screenshot job can capture it.
+    /// No effect in normal use.
+    private func autoOpenEpisodesIfRequested() {
+        guard ProcessInfo.processInfo.environment["ANIXRA_OPEN_EPISODES"] == "1",
+              !didAutoOpenEpisodes,
+              model?.release != nil else { return }
+        didAutoOpenEpisodes = true
+        showsEpisodes = true
+    }
+
     @ViewBuilder
     private func releaseContent(_ release: AnimeRelease) -> some View {
         ScrollView {
@@ -101,7 +131,6 @@ struct ReleaseDetailView: View {
                 hero(release)
                 facts(release)
                 watchAndBookmark(release)
-                progressRow(release)
                 socialRow(release)
                 genres(release)
                 description(release)
@@ -236,16 +265,7 @@ struct ReleaseDetailView: View {
 
     private func watchAndBookmark(_ release: AnimeRelease) -> some View {
         VStack(spacing: 12) {
-            Button {
-                openPlayback(release)
-            } label: {
-                Label(release.isPlayDisabled ? "Просмотр недоступен" : "Смотреть", systemImage: release.isPlayDisabled ? "play.slash" : "play.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(release.isPlayDisabled)
+            watchButton(release)
 
             Menu {
                 ForEach(BookmarkStatus.allCases) { status in
@@ -268,6 +288,77 @@ struct ReleaseDetailView: View {
         .padding(.horizontal)
     }
 
+    /// The play call to action is split: the wide left side starts (or resumes)
+    /// playback, the rounded right segment opens the episode list. Both live in
+    /// one shape, so the list is always one tap away without a second button
+    /// competing with the primary action.
+    private func watchButton(_ release: AnimeRelease) -> some View {
+        let record = environment.library.history.first { $0.release.id == release.id }
+        let fraction = record?.progressFraction ?? 0
+
+        return HStack(spacing: 0) {
+            Button {
+                openPlayback(release, preferredEpisode: record?.episode.position)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: release.isPlayDisabled ? "play.slash" : "play.fill")
+                        .font(.headline)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(playTitle(release, record: record))
+                            .font(.headline)
+                        if let record {
+                            Text(PlayerEpisodeTitle.subtitle(
+                                position: record.episode.position,
+                                name: record.episode.name
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.8))
+                            .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    if fraction > 0 {
+                        Text("\(Int(fraction * 100))%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Rectangle()
+                .fill(.white.opacity(0.24))
+                .frame(width: 1, height: 30)
+
+            Button {
+                showsEpisodes = true
+            } label: {
+                Image(systemName: "list.bullet.rectangle")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 58, height: 56)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Все серии")
+            .accessibilityHint("Открывает список серий с превью")
+        }
+        .foregroundStyle(.white)
+        .background(Color.indigo, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .opacity(release.isPlayDisabled ? 0.45 : 1)
+        .disabled(release.isPlayDisabled)
+    }
+
+    private func playTitle(_ release: AnimeRelease, record: WatchRecord?) -> String {
+        if release.isPlayDisabled { return "Просмотр недоступен" }
+        if let record, !record.isCompleted { return "Продолжить" }
+        return "Смотреть"
+    }
+
     private func updateBookmark(_ release: AnimeRelease, status: BookmarkStatus?) {
         Task {
             do {
@@ -275,51 +366,6 @@ struct ReleaseDetailView: View {
             } catch {
                 bookmarkError = "Сохранено локально. Сервер: \(error.localizedDescription)"
             }
-        }
-    }
-
-    /// "Продолжить с серии N" — the Android redesign shows the last watched episode as a
-    /// caption under the watch button; tapping it reopens that exact episode.
-    @ViewBuilder
-    private func progressRow(_ release: AnimeRelease) -> some View {
-        if let record = environment.library.history.first(where: { $0.release.id == release.id }),
-           !release.isPlayDisabled {
-            let episodeLabel = record.episode.name.isEmpty
-                ? "Серия \(record.episode.position)"
-                : "Серия \(record.episode.position) · \(record.episode.name)"
-            let percent = record.duration > 0
-                ? min(1, max(0, record.position / record.duration))
-                : 0
-            Button {
-                openPlayback(release, preferredEpisode: record.episode.position)
-            } label: {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "play.circle.fill")
-                            .font(.title3)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Продолжить просмотр").font(.subheadline.weight(.semibold))
-                            Text(episodeLabel)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        Text(percent > 0 ? "\(Int(percent * 100))%" : "с начала")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    if percent > 0 {
-                        ProgressView(value: percent)
-                            .tint(.indigo)
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal)
         }
     }
 

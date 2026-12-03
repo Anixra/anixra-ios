@@ -14,7 +14,6 @@ final class PlaybackPreferences {
     private(set) var rate: Double
     private(set) var autoPlayNext: Bool
     private(set) var autoPictureInPicture: Bool
-    private(set) var fillsScreen: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -25,7 +24,6 @@ final class PlaybackPreferences {
         static let rate = "playback.rate.v1"
         static let autoPlayNext = "playback.autoNext.v1"
         static let autoPiP = "playback.autoPiP.v1"
-        static let fillsScreen = "playback.fillsScreen.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -39,7 +37,6 @@ final class PlaybackPreferences {
         rate = Self.rates.contains(storedRate) ? storedRate : 1
         autoPlayNext = defaults.object(forKey: Key.autoPlayNext) as? Bool ?? true
         autoPictureInPicture = defaults.object(forKey: Key.autoPiP) as? Bool ?? false
-        fillsScreen = defaults.object(forKey: Key.fillsScreen) as? Bool ?? false
     }
 
     func setPreferredDubber(_ id: Int?) {
@@ -71,10 +68,5 @@ final class PlaybackPreferences {
     func setAutoPictureInPicture(_ value: Bool) {
         autoPictureInPicture = value
         defaults.set(value, forKey: Key.autoPiP)
-    }
-
-    func setFillsScreen(_ value: Bool) {
-        fillsScreen = value
-        defaults.set(value, forKey: Key.fillsScreen)
     }
 }

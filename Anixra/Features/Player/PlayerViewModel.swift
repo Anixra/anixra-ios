@@ -109,10 +109,10 @@ final class PlayerViewModel {
     var isSessionActive: Bool { !isShutDown }
     var rate: Double { preferences.rate }
 
-    /// Fill is a landscape preference only: the portrait video always keeps its
-    /// own aspect ratio and never crops.
+    /// Landscape fills the screen, so the layer crops instead of leaving black
+    /// bands; portrait keeps the exact 16:9 frame.
     func videoGravity(isLandscape: Bool) -> AVLayerVideoGravity {
-        isLandscape && preferences.fillsScreen ? .resizeAspectFill : .resizeAspect
+        isLandscape ? .resizeAspectFill : .resizeAspect
     }
 
     var episodeSubtitle: String? {
@@ -738,11 +738,6 @@ final class PlayerViewModel {
         // inline-to-PiP policy, and a stale value would auto-start PiP after
         // the user turned it off (or ignore the setting until the next open).
         onAutoPictureInPictureChanged?(preferences.autoPictureInPicture)
-    }
-
-    func toggleFillsScreen() {
-        preferences.setFillsScreen(!preferences.fillsScreen)
-        registerInteraction()
     }
 
     // MARK: - Scrubbing

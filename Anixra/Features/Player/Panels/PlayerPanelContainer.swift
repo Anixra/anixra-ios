@@ -42,7 +42,7 @@ struct PlayerPanelContainer: View {
                     .padding(isLandscape ? 12 : 0)
                     .padding(.top, isLandscape ? insets.top : 0)
                     .padding(.bottom, isLandscape ? insets.bottom : 0)
-                    .padding(.trailing, isLandscape ? insets.trailing : 0)
+                    .padding(.trailing, isLandscape ? insets.right : 0)
             }
         }
         .ignoresSafeArea(edges: isLandscape ? [.vertical, .trailing] : .bottom)
