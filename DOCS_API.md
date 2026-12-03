@@ -222,17 +222,42 @@ APK называет класс AniLibriaParser, UI/API ветка 11 — AniLib
 - `POST discover/watching/1` — HTTP 200, 60 323 байта. `discover/watching/0`, `/2`, `/3` — 404: зеркало отдаёт только страницу 1, поэтому «показать ещё» не строится.
 - `POST discover/recommendations/{page}` — 404 гостем (в APK — `code = 401`).
 
-`feed/latest`, `feed/latest/all/{page}`, `feed/all/{page}` — HTTP 200 с телом `{"code": 401}` без токена: лента только для вошедшего аккаунта. Статьи (`Article`) несут блочный `payload` (`blocks`), поэтому текст записи извлекается best-effort в порядке блоков, а полный рендер форматов ждёт живого ответа с токеном.
+`feed/latest`, `feed/latest/all/{page}`, `feed/all/{page}` — HTTP 200 с телом `{"code": 401}` без токена: лента только для вошедшего аккаунта.
 
 ## 14. Лента сообщества
 
-`GET feed/latest` — только с токеном. Ответ: `{code, articles[]}`.
+Контракт сверен с AnixDart `FeedApi` / `ChannelApi`, AnixartJS `feed.ts` / `channel.ts` и APK. Живая гостевая проба 03.12.2026 (тот же User-Agent, что в §1): все три ленточных эндпоинта вернули HTTP 200 и тело `{"code": 401}` — список статей гостю не отдаётся, поэтому в приложении это карточка входа, а не пустая лента.
 
-Поля записи (`Article` в APK): `id`, `author` (профильный сниппет `{id, login, avatar, ...}`), `creation_date` (unix), `comment_count`, `repost_count`, `vote_count`, `vote`, `is_pinned`, `payload`.
+Три разных эндпоинта, а не один:
 
-`payload` — версионированный документ `{version, blocks[], time, block_count, is_collapse_available, is_expand_available}`. Блоки типизированы (`ArticleHeaderBlock`, `ArticleParagraphBlock`, `ArticleMediaBlock`, `ArticleQuoteBlock`, `ArticleListBlock`, `ArticleEmbedBlock`, `ArticleDelimiterBlock`, `ArticleUnsupportedBlock`). Клиент берёт строки под ключами `text/title/caption/quote/description/content/name` в порядке документа; изображения, ссылки и разметка не воспроизводятся.
+- `GET feed/latest` — **не список**. В AnixDart это `LatestArticleResponse {code, articleId}`, в AnixartJS — `ILatestArticleResponse`; отдаёт только id самой свежей статьи.
+- `GET feed/latest/all/{page}` — «Свежее»: `Page<Article>` (`code, content[], total_count, total_page_count, current_page`), страницы с 0.
+- `GET feed/all/{page}` — «Моя лента»: `GET` с query `date` (всегда отправляется, по умолчанию `0`; AnixartJS: без `date` сервер возвращает пустой ответ) и необязательным `channel_id`. Ответ — тот же `Page<Article>`.
 
-Гостю экран показывает карточку входа — это ответ API, а не заглушка клиента.
+Поля записи (`Article`): `@id` и `id`, `channel` (обязателен), `author` (профильный сниппет `{id, login, avatar, ...}` или null), `repost_article` (объект, id или null), `payload`, `creation_date` и `last_update_date` (unix), `comment_count`, `repost_count`, `vote_count`, `vote`, `contains_repost_article`, `is_signed`, `is_pinned`, `is_muted`, `is_deleted`, `has_delete_enforcement`, `popular_comment`.
+
+`payload` — версионированный документ `{version, blocks[], time, block_count, is_collapse_available, is_expand_available}`. Каждый блок — `{id, type, name, data}`, семь типов и точные формы `data`:
+
+- `paragraph` — `{text, text_length}`;
+- `header` — `{text, text_length, level}`;
+- `quote` — `{text, caption, alignment, text_length, caption_length}`;
+- `list` — `{style, items[], item_count}`, `style` — `ordered`/`unordered`;
+- `media` — `{items: [{id, url, hash, width, height}], item_count}`;
+- `embed` — `{url, hash, embed, width, height, image, title, service, site_name, description}`, `embed` может быть null для обычной ссылки;
+- `delimiter` — `{}`.
+
+AnixDart бросает `FormatException` на неизвестный тип блока. Клиент так не делает: неизвестный или битый блок остаётся видимым как `unsupported` и не ломает запись. Разметка из `text` (HTML вида `<b>`, `<a href>`) не исполняется и показывается простым текстом; `embed` не запускается сам — ссылка открывается только явным действием.
+
+Каналы (только чтение, контракты из AnixDart `ChannelApi`):
+
+- `GET channel/{id}` — `{code, channel, suggestion_count}`.
+- `POST channel/all/{page}` — страница каналов.
+- `GET channel/subscription/all/{page}` — подписки вошедшего аккаунта, страницы с 0.
+- `POST channel/{id}/article/all/{page}` — статьи канала, POST без тела, страницы с 0.
+
+Поля канала (`Channel`): `id`, `title`, `description`, `cover`, `avatar`, `permission`, `article_count`, `subscriber_count`, `creation_date`, `last_update_date`, `is_blog`, `is_commenting_enabled`, `is_article_suggestion_enabled`, `is_episode_channel_widget_enabled`, `is_linked_to_type`, `recent_article_count`, `is_verified`, `is_deleted`, `blog_profile_id`, `is_subscribed`, `is_muted`, `is_blocked`, `is_perm_blocked`, `is_creator`, `is_administrator_or_higher`, `channel_badge_*`, `avatar_animation`, `cover_animation`. Компактная форма в статье (`ChannelCompact`) несёт `id, title, description, cover, avatar, is_blog, ...`; фикстуры присылают только `{id}`, поэтому остальные поля имеют значения по умолчанию.
+
+Мутации каналов и статей — подписка/отписка (`POST channel/subscribe/{id}`, `/unsubscribe`), реакции, создание/редактирование/удаление записи, управление каналом — в приложении не реализованы: контракты live не проверены, тестового аккаунта нет (SOC03).
 
 ## 15. Озвучки
 

@@ -33,9 +33,9 @@
 | CMT01 | Preview/all, threads, пагинация, episode metadata | U отсутствуют | 05 | contract + read |
 | CMT02 | Спойлеры, права, переходы профиля | R, iOS ? | 05 | fixture + UI |
 | CMT03 | Комментарии: write/reply/vote/edit/delete/report | R/часть ? | 05 | authorized test |
-| SOC01 | Auth и реальная лента, ошибки вместо пустоты | U не работает | 06 | authorized live read |
-| SOC02 | My/fresh, media/rich text, author/channel, unknown blocks | R/D partial | 06 | fixture + UI |
-| SOC03 | Подписки, реакции, каналы, редактор, публикации | R/часть ? | 06 | authorized test |
+| SOC01 | Auth и реальная лента, ошибки вместо пустоты | U: чтение реализовано (этап 6, `a9ff5fe`); гость `{"code":401}` → карточка входа, ошибка авторизованного запроса не «Пока тихо»; авторизованное чтение — NOT_TESTED | 06 | authorized live read |
+| SOC02 | My/fresh, media/rich text, author/channel, unknown blocks | R/D: реализовано (этап 6) — «Моя лента»/«Свежее», типизированные блоки, media/embed, unknown → unsupported | 06 | fixture + тесты `CommunityTests` |
+| SOC03 | Подписки, реакции, каналы, редактор, публикации | R/часть: чтение каналов и подписок реализовано; мутации (подписка, реакции, редактор, публикации) — BLOCKED_API/NOT_TESTED | 06 | authorized test |
 | PRF01 | Header, графики, counts, приватность | U partial, чтение реализовано (этап 5, `6daab9b`) | 06 | screenshot + fixture; own/other/private — NOT_TESTED без тестового аккаунта |
 | PRF02 | Табы, рейтинги, коллекции, badges, история, посты | R/D partial, друзья и badges с пагинацией реализованы (этап 5) | 06 | fixture + тесты `Stage5ProfileTests`; auth + pagination — NOT_TESTED |
 | PRF03 | Редактирование, друзья, заявки, блокировки | R/часть ? чтение друзей реализовано; редактирование/заявки/блокировки — BLOCKED_API/NOT_TESTED | 06 | authorized test (нет тестового аккаунта, контракты мутаций live не подтверждены) |
