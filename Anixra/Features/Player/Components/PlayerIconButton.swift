@@ -73,7 +73,7 @@ struct PlayerParameterChips: View {
             PlayerChip(
                 symbol: "list.number",
                 title: model.selectedEpisode.map { PlayerEpisodeTitle.compact(position: $0.position) } ?? "—",
-                accessibilityTitle: "Серии"
+                accessibilityTitle: "Серии: \(model.selectedEpisode.map { PlayerEpisodeTitle.compact(position: $0.position) } ?? "нет")"
             ) {
                 model.open(.episodes)
             }

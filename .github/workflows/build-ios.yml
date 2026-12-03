@@ -366,7 +366,7 @@ jobs:
           # screenshots show the real controls and the real API lists — never a
           # fake video or invented dubbers. Each launch is a fresh process.
           launch_player() {
-            local name="$1" panel="$2" hide="$3" landscape="$4" keep="$5" settle="$6"
+            local name="$1" panel="$2" hide="$3" landscape="$4" keep="$5" settle="$6" expanded="${7:-0}"
             xcrun simctl ui "$UDID" appearance dark
             xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
             sleep 2
@@ -376,6 +376,7 @@ jobs:
             SIMCTL_CHILD_ANIXRA_PLAYER_HIDE_CONTROLS="$hide" \
             SIMCTL_CHILD_ANIXRA_PLAYER_KEEP_CONTROLS="$keep" \
             SIMCTL_CHILD_ANIXRA_PLAYER_FORCE_LANDSCAPE="$landscape" \
+            SIMCTL_CHILD_ANIXRA_PLAYER_EXPANDED="$expanded" \
               xcrun simctl launch "$UDID" app.anixra.ios
             sleep "$settle"
             snap "$name" 2
@@ -386,6 +387,7 @@ jobs:
           launch_player 21-player-settings settings 0 0 1 22
           launch_player 22-player-clean "" 1 0 0 20
           launch_player 23-player-landscape "" 0 1 1 20
+          launch_player 24-player-landscape-expanded "" 0 1 1 20 1
 
           xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
           # Capture the log while this device is still booted: the next step may
