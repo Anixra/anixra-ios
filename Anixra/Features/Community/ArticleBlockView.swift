@@ -46,7 +46,7 @@ struct ArticleBlockView: View {
                 ForEach(items) { item in
                     Color.clear
                         .aspectRatio(item.aspectRatio, contentMode: .fit)
-                        .overlay { PosterImage(url: item.url) }
+                        .overlay { PosterImage(url: item.imageURL) }
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .accessibilityLabel("Изображение из записи")
                 }
