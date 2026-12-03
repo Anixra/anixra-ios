@@ -26,8 +26,8 @@ struct Stage2PlayerAndExtractorsTests {
         #expect(priv?.0 == "0123456789abcdef0123456789abcdef")
         #expect(priv?.1 == "secret")
 
-        let embed = RuTubeExtractor.extractVideoID(from: "https://rutube.ru/play/embed/abcdef0123456789abcdef0123456789ab")
-        #expect(embed?.0 == "abcdef0123456789abcdef0123456789ab")
+        let embed = RuTubeExtractor.extractVideoID(from: "https://rutube.ru/play/embed/abcdef0123456789abcdef0123456789")
+        #expect(embed?.0 == "abcdef0123456789abcdef0123456789")
         #expect(embed?.1 == nil)
 
         let optionsJSON = """

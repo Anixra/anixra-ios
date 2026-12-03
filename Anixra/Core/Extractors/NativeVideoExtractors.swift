@@ -121,7 +121,7 @@ struct RuTubeExtractor: VideoStreamExtractor {
 
     static func extractVideoID(from rawURL: String) -> (String, String?)? {
         if let match = ExtractorHTTP.firstCapture(
-            pattern: #"rutube\.ru/video/private/([a-f0-9]{32})(?:\?p=([^&]+))?"#,
+            pattern: #"rutube\.ru/video/private/([a-f0-9]{32})/?(?:\?p=([^&]+))?"#,
             in: rawURL
         ), match.count > 1 {
             let key = match.count > 2 && !match[2].isEmpty ? match[2] : nil
