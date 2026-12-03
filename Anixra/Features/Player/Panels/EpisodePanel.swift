@@ -44,9 +44,11 @@ struct EpisodePanel: View {
             model.select(episode: episode)
         } label: {
             VStack(spacing: 3) {
-                Text("\(episode.position)")
-                    .font(.system(size: 15, weight: .semibold))
+                Text(PlayerEpisodeTitle.compact(position: episode.position))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
+                    .minimumScaleFactor(0.75)
+                    .lineLimit(1)
                 if watched {
                     Image(systemName: "checkmark")
                         .font(.system(size: 9, weight: .bold))

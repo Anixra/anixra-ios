@@ -296,7 +296,7 @@ struct PlayerTimelineTests {
 
 @Suite("Player layout")
 struct PlayerLayoutTests {
-    @Test("Portrait keeps a 16:9 video on top and gives the rest to the info section")
+    @Test("Portrait keeps a 16:9 video below the island and gives the rest to the info section")
     func portrait() {
         let metrics = PlayerLayoutMetrics(
             size: CGSize(width: 393, height: 852),
@@ -306,14 +306,15 @@ struct PlayerLayoutTests {
             safeAreaBottom: 34
         )
         #expect(!metrics.isLandscape)
-        #expect(metrics.videoRect == CGRect(x: 0, y: 0, width: 393, height: 221.0625))
+        #expect(metrics.videoRect == CGRect(x: 0, y: 59, width: 393, height: 221.0625))
         #expect(metrics.infoRect.minY == metrics.videoRect.maxY)
-        #expect(metrics.infoRect.height == 852 - metrics.videoRect.height)
+        #expect(metrics.infoRect.height == 852 - metrics.videoRect.maxY)
         #expect(metrics.controlsInsets.top == 67)
+        #expect(metrics.controlsInsets.bottom == 42)
         #expect(metrics.infoInsets.bottom == 46)
     }
 
-    @Test("Landscape uses the whole screen and keeps the notch sides clear")
+    @Test("Landscape keeps the video inside the safe area until the user expands it")
     func landscape() {
         let metrics = PlayerLayoutMetrics(
             size: CGSize(width: 852, height: 393),
@@ -323,22 +324,38 @@ struct PlayerLayoutTests {
             safeAreaBottom: 21
         )
         #expect(metrics.isLandscape)
-        #expect(metrics.videoRect == CGRect(x: 0, y: 0, width: 852, height: 393))
+        #expect(metrics.safeRect == CGRect(x: 59, y: 0, width: 734, height: 372))
+        #expect(metrics.videoRect == metrics.safeRect)
         #expect(metrics.infoRect == .zero)
         #expect(metrics.controlsInsets.leading == 79)
         #expect(metrics.controlsInsets.trailing == 79)
+        #expect(metrics.controlsInsets.bottom == 29)
+
+        let expanded = PlayerLayoutMetrics(
+            size: CGSize(width: 852, height: 393),
+            safeAreaTop: 0,
+            safeAreaLeft: 59,
+            safeAreaRight: 59,
+            safeAreaBottom: 21,
+            expanded: true
+        )
+        #expect(expanded.videoRect == CGRect(x: 0, y: 0, width: 852, height: 393))
+        // Buttons never leave the safe area, even on an edge-to-edge video.
+        #expect(expanded.controlsInsets.leading == 79)
+        #expect(expanded.controlsInsets.trailing == 79)
     }
 
     @Test("A short portrait screen never gives the video more than half")
     func shortScreen() {
         let metrics = PlayerLayoutMetrics(
-            size: CGSize(width: 393, height: 300),
-            safeAreaTop: 0,
+            size: CGSize(width: 320, height: 480),
+            safeAreaTop: 20,
             safeAreaLeft: 0,
             safeAreaRight: 0,
             safeAreaBottom: 0
         )
-        #expect(metrics.videoRect.height == 150)
+        #expect(!metrics.isLandscape)
+        #expect(metrics.videoRect == CGRect(x: 0, y: 20, width: 320, height: 180))
     }
 }
 
@@ -356,6 +373,12 @@ struct PlayerEpisodeTitleTests {
         #expect(PlayerEpisodeTitle.subtitle(position: 2, name: "Финал") == "Серия 2 · Финал")
         #expect(PlayerEpisodeTitle.subtitle(position: 2, name: "   ") == "Серия 2")
         #expect(PlayerEpisodeTitle.subtitle(position: 2, name: "Серия 1") == "Серия 2 · Серия 1")
+    }
+
+    @Test("Chips and grids use the compact streaming label")
+    func compact() {
+        #expect(PlayerEpisodeTitle.compact(position: 1) == "E-1")
+        #expect(PlayerEpisodeTitle.compact(position: 12) == "E-12")
     }
 }
 
@@ -811,5 +834,47 @@ struct PlayerViewModelTests {
         model.shutdown()
 
         #expect(library.position(releaseId: 1, episode: 1) == 240)
+    }
+
+    @Test("A double tap seeks without waking the controls")
+    func gestureSeek() async throws {
+        let d10 = try makeDubber(10)
+        let s10 = try makeSource(100, typeId: 10)
+        let ep1 = try makeEpisode(1, sourceId: 100)
+
+        let resolver = PlayerStubResolver(
+            dubberList: [d10],
+            sourcesByDubber: [10: [s10]],
+            episodeList: [ep1],
+            streamsBySource: [
+                100: PlaybackStreamSet(direct: [makeStream("720p", "https://cdn.test/100.m3u8")], webURL: nil, providerName: nil),
+            ]
+        )
+        let engine = StubEngine()
+        let model = makeModel(
+            resolver: resolver,
+            engine: engine,
+            library: makeLibrary(),
+            preferences: makePreferences()
+        )
+
+        await model.start(preferredEpisode: nil)
+        model.toggleControls()
+        #expect(!model.controlsVisible)
+
+        engine.setCurrentTime(120)
+        model.seekByGesture(seconds: 10)
+        #expect(engine.snapshot.currentTime == 130)
+        #expect(model.gestureFeedback?.kind == .seek(direction: .forward, seconds: 10))
+        #expect(!model.controlsVisible)
+
+        model.seekByGesture(seconds: -10)
+        #expect(engine.snapshot.currentTime == 120)
+        #expect(model.gestureFeedback?.kind == .seek(direction: .backward, seconds: 10))
+
+        model.togglePlayPauseByGesture()
+        #expect(!model.isPlaying)
+        #expect(model.gestureFeedback?.kind == .playPause(isPlaying: false))
+        #expect(!model.controlsVisible)
     }
 }

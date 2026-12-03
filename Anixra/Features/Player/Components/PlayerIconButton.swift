@@ -30,32 +30,36 @@ struct PlayerIconButton: View {
     }
 }
 
+/// A compact parameter pill: an icon plus the current value, the way streaming
+/// apps show episode/dubber/source/quality. The full meaning lives in the
+/// accessibility label, so VoiceOver never reads a bare "E-3".
 struct PlayerChip: View {
+    var symbol: String?
     let title: String
-    var value: String?
+    var accessibilityTitle: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.65))
+                }
                 Text(title)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white)
-                if let value, !value.isEmpty {
-                    Text(value)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.65))
-                        .lineLimit(1)
-                        .frame(maxWidth: 150, alignment: .leading)
-                }
+                    .lineLimit(1)
+                    .frame(maxWidth: 132, alignment: .leading)
             }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
+            .padding(.horizontal, 11)
+            .frame(height: 34)
             .background(Color.white.opacity(0.10), in: Capsule())
         }
         .buttonStyle(.plain)
         .frame(minHeight: 44)
-        .accessibilityLabel(value.map { "\(title): \($0)" } ?? title)
+        .accessibilityLabel(accessibilityTitle)
     }
 }
 
@@ -67,18 +71,31 @@ struct PlayerParameterChips: View {
     var body: some View {
         HStack(spacing: 8) {
             PlayerChip(
-                title: "Серии",
-                value: model.selectedEpisode.map { "\($0.position)" }
+                symbol: "list.number",
+                title: model.selectedEpisode.map { PlayerEpisodeTitle.compact(position: $0.position) } ?? "—",
+                accessibilityTitle: "Серии"
             ) {
                 model.open(.episodes)
             }
-            PlayerChip(title: "Озвучка", value: model.selectedDubber?.name) {
+            PlayerChip(
+                symbol: "waveform",
+                title: model.selectedDubber?.name ?? "Озвучка",
+                accessibilityTitle: "Озвучка: \(model.selectedDubber?.name ?? "нет")"
+            ) {
                 model.open(.dubbers)
             }
-            PlayerChip(title: "Источник", value: model.selectedSource?.name) {
+            PlayerChip(
+                symbol: "server.rack",
+                title: model.selectedSource?.name ?? "Источник",
+                accessibilityTitle: "Источник: \(model.selectedSource?.name ?? "нет")"
+            ) {
                 model.open(.sources)
             }
-            PlayerChip(title: "Качество", value: model.selectedStream?.quality) {
+            PlayerChip(
+                symbol: "4k.tv",
+                title: model.selectedStream?.quality ?? "Качество",
+                accessibilityTitle: "Качество: \(model.selectedStream?.quality ?? "нет")"
+            ) {
                 model.open(.quality)
             }
         }

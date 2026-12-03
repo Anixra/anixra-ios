@@ -2,21 +2,42 @@ import CoreGraphics
 import UIKit
 
 /// Geometry of the two player compositions. Plain values, so the rules can be
-/// tested without SwiftUI: portrait keeps a 16:9 video at the top edge and
-/// puts the parameters below it, landscape uses the whole screen.
+/// tested without SwiftUI.
+///
+/// Portrait keeps a 16:9 video below the island and puts the parameters under
+/// it. Landscape keeps the video inside the safe area by default, so the
+/// rounded corners and the home indicator never cut the picture; the explicit
+/// expand toggle is the only way to go edge to edge.
 struct PlayerLayoutMetrics: Equatable, Sendable {
     let size: CGSize
     let safeAreaTop: CGFloat
     let safeAreaLeft: CGFloat
     let safeAreaRight: CGFloat
     let safeAreaBottom: CGFloat
+    /// Landscape only: the video fills the whole screen and may go under the
+    /// notch and the rounded corners. Toggled by the player button.
+    var expanded: Bool = false
 
     var isLandscape: Bool { size.width > size.height }
 
+    /// The rectangle the system says is fully visible.
+    var safeRect: CGRect {
+        CGRect(
+            x: safeAreaLeft,
+            y: safeAreaTop,
+            width: max(size.width - safeAreaLeft - safeAreaRight, 0),
+            height: max(size.height - safeAreaTop - safeAreaBottom, 0)
+        )
+    }
+
     var videoRect: CGRect {
-        guard !isLandscape else { return CGRect(origin: .zero, size: size) }
-        let height = min(size.width * 9 / 16, size.height * 0.5)
-        return CGRect(x: 0, y: 0, width: size.width, height: height)
+        guard !isLandscape else {
+            return expanded ? CGRect(origin: .zero, size: size) : safeRect
+        }
+        // The island and the status bar sit above the video in portrait.
+        let available = max(size.height - safeAreaTop, 0)
+        let height = min(size.width * 9 / 16, available * 0.5)
+        return CGRect(x: 0, y: safeAreaTop, width: size.width, height: height)
     }
 
     var infoRect: CGRect {
@@ -30,23 +51,22 @@ struct PlayerLayoutMetrics: Equatable, Sendable {
         )
     }
 
-    /// Content insets for the controls: the island on top, the home indicator
-    /// at the bottom, and the notch sides in landscape.
+    /// Content insets for the controls. They always stay inside the safe area,
+    /// whether the video is expanded or not, so no button can drift past the
+    /// rounded corners or under the home indicator.
     var controlsInsets: PlayerEdgeInsets {
-        if isLandscape {
-            return PlayerEdgeInsets(
-                top: 8,
-                leading: safeAreaLeft + 20,
-                bottom: 8,
-                trailing: safeAreaRight + 20
-            )
-        }
-        return PlayerEdgeInsets(
+        PlayerEdgeInsets(
             top: safeAreaTop + 8,
-            leading: 20,
-            bottom: 12,
-            trailing: 20
+            leading: safeAreaLeft + 20,
+            bottom: safeAreaBottom + 8,
+            trailing: safeAreaRight + 20
         )
+    }
+
+    /// The portrait controls live inside the video rect, which already starts
+    /// below the island, so they only need a small edge padding.
+    var videoControlsInsets: PlayerEdgeInsets {
+        PlayerEdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
     }
 
     /// The info section sits under the video and keeps clear of the home

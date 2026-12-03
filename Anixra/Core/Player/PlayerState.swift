@@ -105,9 +105,33 @@ enum PlayerTimelineMath {
     }
 }
 
+/// What a double tap just did. Shown as a short, non-interactive overlay so the
+/// gesture confirms itself without waking the controls.
+struct PlayerGestureFeedback: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case seek(direction: PlayerSeekDirection, seconds: Double)
+        case playPause(isPlaying: Bool)
+    }
+
+    let kind: Kind
+    /// Bumped on every gesture, so two identical seeks still restart the
+    /// animation.
+    let token: Int
+}
+
+enum PlayerSeekDirection: Equatable, Sendable {
+    case backward
+    case forward
+}
+
 /// One label for an episode. Providers sometimes put "Серия 3" in `name`
 /// already; prefixing it again would read "Серия 3 · Серия 3".
 enum PlayerEpisodeTitle {
+    /// The compact form streaming services use in chips and grids: `E-3`.
+    static func compact(position: Int) -> String {
+        "E-\(position)"
+    }
+
     static func subtitle(position: Int, name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "Серия \(position)" }

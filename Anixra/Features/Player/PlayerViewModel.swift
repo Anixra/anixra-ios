@@ -42,6 +42,7 @@ final class PlayerViewModel {
     private(set) var snapshot = PlaybackSnapshot()
     private(set) var isSwitching = false
     private(set) var notice: String?
+    private(set) var gestureFeedback: PlayerGestureFeedback?
 
     var activePanel: PlayerPanel?
     private(set) var controlsVisible = true
@@ -60,6 +61,8 @@ final class PlayerViewModel {
     @ObservationIgnored private var loadingTask: Task<Void, Never>?
     @ObservationIgnored private var hideControlsTask: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private var gestureFeedbackTask: Task<Void, Never>?
+    @ObservationIgnored private var gestureFeedbackToken = 0
     @ObservationIgnored private var operationID = UUID()
     @ObservationIgnored private var pendingPanel: PlayerPanel?
     @ObservationIgnored private var pendingEpisode: Int?
@@ -639,6 +642,28 @@ final class PlayerViewModel {
         registerInteraction()
     }
 
+    /// The double tap is its own transport: it seeks and confirms itself with
+    /// a short overlay, but it never wakes the controls the way a single tap
+    /// does.
+    func seekByGesture(seconds: Double) {
+        guard seconds != 0 else { return }
+        manager.seek(by: seconds)
+        let direction: PlayerSeekDirection = seconds < 0 ? .backward : .forward
+        presentGestureFeedback(.seek(direction: direction, seconds: abs(seconds)))
+    }
+
+    /// Center double tap. Like the seek gesture, it leaves the controls as
+    /// they were.
+    func togglePlayPauseByGesture() {
+        let willPlay = !snapshot.isPlaying
+        if snapshot.isPlaying {
+            manager.pause()
+        } else {
+            manager.play()
+        }
+        presentGestureFeedback(.playPause(isPlaying: willPlay))
+    }
+
     func seek(by seconds: Double) {
         manager.seek(by: seconds)
         registerInteraction()
@@ -666,6 +691,7 @@ final class PlayerViewModel {
 
     func toggleFillsScreen() {
         preferences.setFillsScreen(!preferences.fillsScreen)
+        registerInteraction()
     }
 
     // MARK: - Scrubbing
@@ -779,6 +805,22 @@ final class PlayerViewModel {
         }
     }
 
+    private func presentGestureFeedback(_ kind: PlayerGestureFeedback.Kind) {
+        gestureFeedbackToken += 1
+        let token = gestureFeedbackToken
+        gestureFeedback = PlayerGestureFeedback(kind: kind, token: token)
+        gestureFeedbackTask?.cancel()
+        gestureFeedbackTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(650))
+            } catch {
+                return
+            }
+            guard let self, self.gestureFeedback?.token == token, !self.isShutDown else { return }
+            self.gestureFeedback = nil
+        }
+    }
+
     // MARK: - History
 
     func saveProgressNow() {
@@ -862,6 +904,8 @@ final class PlayerViewModel {
         loadingTask?.cancel()
         hideControlsTask?.cancel()
         noticeTask?.cancel()
+        gestureFeedbackTask?.cancel()
+        gestureFeedback = nil
         manager.onSnapshot = nil
         manager.onProgress = nil
         manager.onEnded = nil

@@ -9,8 +9,8 @@ struct PlayerScrim: View {
     var body: some View {
         GeometryReader { proxy in
             let height = max(proxy.size.height, 1)
-            let topHeight = compact ? height * 0.42 : min(180, height * 0.35)
-            let bottomHeight = compact ? height * 0.54 : min(230, height * 0.4)
+            let topHeight = compact ? height * 0.38 : min(120, height * 0.30)
+            let bottomHeight = compact ? height * 0.36 : min(140, height * 0.34)
             VStack(spacing: 0) {
                 LinearGradient(
                     colors: [.black.opacity(0.75), .clear],
@@ -71,10 +71,13 @@ struct PlayerTopBar: View {
     let model: PlayerViewModel
     var compact = false
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private var pip: PictureInPictureManager { environment.playback.pictureInPicture }
 
     private var canUsePiP: Bool { pip.isPossible || pip.isActive }
+
+    private var isLandscape: Bool { verticalSizeClass == .compact }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -103,6 +106,20 @@ struct PlayerTopBar: View {
 
             Spacer(minLength: 8)
 
+            if isLandscape {
+                PlayerIconButton(
+                    symbol: model.preferences.fillsScreen
+                        ? "arrow.down.right.and.arrow.up.left"
+                        : "arrow.up.left.and.arrow.down.right",
+                    label: model.preferences.fillsScreen
+                        ? "Вписать видео в безопасную зону"
+                        : "Растянуть видео на весь экран",
+                    backgroundOpacity: 0
+                ) {
+                    model.toggleFillsScreen()
+                }
+            }
+
             PlayerIconButton(
                 symbol: pip.isActive ? "pip.exit" : "pip.enter",
                 label: pip.isActive ? "Выйти из картинки в картинке" : "Картинка в картинке",
@@ -114,6 +131,10 @@ struct PlayerTopBar: View {
             ) {
                 pip.toggle()
             }
+
+            PlayerRoutePicker()
+                .frame(width: 44, height: 44)
+                .accessibilityLabel("AirPlay")
 
             PlayerIconButton(
                 symbol: "gearshape",

@@ -1,8 +1,7 @@
 name: Build iOS
 
 # Resolve version -> build + test -> publish unsigned IPA.
-# Screenshots job is TEMPORARILY DISABLED (owner tests visuals manually);
-# re-enable by removing `if: false` from the screenshots job below.
+# Screenshots run only on manual dispatch, so ordinary pushes stay fast.
 #
 # Modelled on Noctwave/noctwave-app's single ci.yml. One workflow owns the whole
 # path so the release job can reuse this run's artifact directly instead of
@@ -144,9 +143,8 @@ jobs:
           if-no-files-found: error
 
   screenshots:
-    # TEMP: disabled 2026-12-03 by owner request — manual visual testing
-    # keeps CI fast. Remove this `if: false` to re-enable.
-    if: false
+    # Manual dispatch only: pushes stay fast, and a visual pass is one click.
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: macos-26
     timeout-minutes: 60

@@ -34,19 +34,24 @@ struct PlayerSettingsPanel: View {
                             model.toggleAutoPictureInPicture()
                         }
                         toggleRow(
-                            "Заполнить экран",
+                            "Видео на весь экран (ландшафт)",
                             isOn: model.preferences.fillsScreen
                         ) {
                             model.toggleFillsScreen()
                         }
                     }
+
+                    Text("На весь экран видео уходит под скругления и «остров», а кнопки остаются в безопасной зоне. В портрете видео всегда вписывается целиком.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 section("Сейчас") {
                     VStack(alignment: .leading, spacing: 8) {
                         infoRow("Озвучка", model.selectedDubber?.name)
                         infoRow("Источник", model.selectedSource?.name)
-                        infoRow("Серия", model.selectedEpisode.map { "\($0.position)" })
+                        infoRow("Серия", model.selectedEpisode.map { PlayerEpisodeTitle.compact(position: $0.position) })
                         infoRow("Качество", model.selectedStream?.quality)
                     }
                 }

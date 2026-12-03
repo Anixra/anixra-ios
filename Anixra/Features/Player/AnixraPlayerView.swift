@@ -67,7 +67,8 @@ private struct PlayerStage: View {
                 safeAreaTop: safeArea.top,
                 safeAreaLeft: safeArea.left,
                 safeAreaRight: safeArea.right,
-                safeAreaBottom: safeArea.bottom
+                safeAreaBottom: safeArea.bottom,
+                expanded: model.preferences.fillsScreen
             )
 
             ZStack(alignment: .topLeading) {
@@ -75,6 +76,16 @@ private struct PlayerStage: View {
 
                 videoLayer(metrics)
                 gestureLayer(metrics)
+
+                Group {
+                    if let feedback = model.gestureFeedback {
+                        PlayerGestureFeedbackOverlay(feedback: feedback)
+                            .frame(width: metrics.videoRect.width, height: metrics.videoRect.height)
+                            .position(x: metrics.videoRect.midX, y: metrics.videoRect.midY)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.18), value: model.gestureFeedback)
 
                 if !metrics.isLandscape, !model.controlsLocked {
                     PlayerPortraitInfo(model: model, insets: metrics.infoInsets)
@@ -112,9 +123,11 @@ private struct PlayerStage: View {
                     .zIndex(11)
                 }
             }
+            .onChange(of: proxy.size) { _, _ in
+                safeArea = PlayerSafeArea.insets
+            }
         }
         .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.2), value: model.controlsVisible)
         .animation(.easeInOut(duration: 0.24), value: model.activePanel)
         .animation(.easeInOut(duration: 0.24), value: model.phase)
         .animation(.easeInOut(duration: 0.2), value: model.notice)
@@ -152,24 +165,29 @@ private struct PlayerStage: View {
 
     @ViewBuilder
     private func controlsLayer(_ metrics: PlayerLayoutMetrics) -> some View {
-        if model.controlsVisible || model.controlsLocked {
-            if metrics.isLandscape {
-                PlayerControlsOverlay(
-                    model: model,
-                    compact: false,
-                    insets: metrics.controlsInsets
-                )
-                .transition(.opacity)
-            } else {
-                PlayerControlsOverlay(
-                    model: model,
-                    compact: true,
-                    insets: metrics.controlsInsets
-                )
-                .frame(width: metrics.videoRect.width, height: metrics.videoRect.height)
-                .position(x: metrics.videoRect.midX, y: metrics.videoRect.midY)
-                .transition(.opacity)
+        Group {
+            if model.controlsVisible || model.controlsLocked {
+                if metrics.isLandscape {
+                    PlayerControlsOverlay(
+                        model: model,
+                        compact: false,
+                        insets: metrics.controlsInsets
+                    )
+                    .transition(.opacity)
+                } else {
+                    PlayerControlsOverlay(
+                        model: model,
+                        compact: true,
+                        insets: metrics.videoControlsInsets
+                    )
+                    .frame(width: metrics.videoRect.width, height: metrics.videoRect.height)
+                    .position(x: metrics.videoRect.midX, y: metrics.videoRect.midY)
+                    .transition(.opacity)
+                }
             }
         }
+        // Scoped to the controls: showing or hiding them must never animate the
+        // video surface.
+        .animation(.easeInOut(duration: 0.2), value: model.controlsVisible)
     }
 }

@@ -8,73 +8,74 @@ struct PlayerPortraitInfo: View {
     var insets = PlayerEdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.release.title)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                if let subtitle = model.episodeSubtitle {
-                    Text(subtitle)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.65))
-                        .lineLimit(1)
-                }
-            }
-
-            HStack(spacing: 8) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    PlayerParameterChips(model: model)
-                }
-
-                PlayerIconButton(
-                    symbol: "lock.fill",
-                    label: "Заблокировать управление",
-                    size: 17,
-                    diameter: 40,
-                    backgroundOpacity: 0.12
-                ) {
-                    model.lockControls()
-                }
-            }
-
-            if model.openingSkipTarget != nil {
-                Button {
-                    model.skipOpening()
-                } label: {
-                    Label("Пропустить опенинг", systemImage: "forward.end.fill")
-                        .font(.system(size: 13, weight: .semibold))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.release.title)
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Color.white.opacity(0.12), in: Capsule())
+                        .lineLimit(2)
+                    if let subtitle = model.episodeSubtitle {
+                        Text(subtitle)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.white.opacity(0.65))
+                            .lineLimit(1)
+                    }
                 }
-                .buttonStyle(.plain)
-            }
 
-            if model.hasNextEpisode {
-                Button {
-                    model.playNext()
-                } label: {
-                    Label("Следующая серия", systemImage: "forward.end.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Color.white.opacity(0.12), in: Capsule())
+                HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        PlayerParameterChips(model: model)
+                    }
+
+                    PlayerIconButton(
+                        symbol: "lock.fill",
+                        label: "Заблокировать управление",
+                        size: 17,
+                        diameter: 40,
+                        backgroundOpacity: 0.12
+                    ) {
+                        model.lockControls()
+                    }
                 }
-                .buttonStyle(.plain)
+
+                if model.openingSkipTarget != nil {
+                    Button {
+                        model.skipOpening()
+                    } label: {
+                        Label("Пропустить опенинг", systemImage: "forward.end.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(Color.white.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if model.hasNextEpisode {
+                    Button {
+                        model.playNext()
+                    } label: {
+                        Label("Следующая серия", systemImage: "forward.end.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(Color.white.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                episodeStrip
             }
-
-            episodeStrip
-
-            Spacer(minLength: 0)
+            .padding(.top, insets.top)
+            .padding(.leading, insets.leading)
+            .padding(.trailing, insets.trailing)
+            .padding(.bottom, insets.bottom)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.top, insets.top)
-        .padding(.leading, insets.leading)
-        .padding(.trailing, insets.trailing)
-        .padding(.bottom, insets.bottom)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     @ViewBuilder
@@ -129,9 +130,11 @@ struct PlayerPortraitInfo: View {
             model.select(episode: episode)
         } label: {
             VStack(spacing: 3) {
-                Text("\(episode.position)")
-                    .font(.system(size: 15, weight: .semibold))
+                Text(PlayerEpisodeTitle.compact(position: episode.position))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
+                    .minimumScaleFactor(0.75)
+                    .lineLimit(1)
                 if watched {
                     Image(systemName: "checkmark")
                         .font(.system(size: 9, weight: .bold))
