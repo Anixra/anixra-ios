@@ -12,159 +12,79 @@ enum AuthMode: Int, Identifiable {
     var id: Int { rawValue }
 }
 
-/// Which destructive action the confirmation dialog is about.
-private enum LibraryClearTarget: String, Identifiable {
-    case bookmarks
-    case history
-
-    var id: String { rawValue }
-
-    var confirmTitle: String {
-        switch self {
-        case .bookmarks: "Удалить закладки"
-        case .history: "Очистить историю"
-        }
-    }
-
-    var message: String {
-        switch self {
-        case .bookmarks:
-            "Закладки и их статусы исчезнут с этого устройства. Если вы вошли в аккаунт, списки будут очищены и на сервере. Экспортированный файл останется."
-        case .history:
-            "История просмотров и позиции серий будут удалены с этого устройства. Закладки останутся; серверная история Anixart не затрагивается."
-        }
-    }
-}
-
 struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
-    @State private var mirrors: [URL] = []
-    @State private var selectedMirror: URL?
-    @State private var statusMessage: String?
-    @State private var isRefreshing = false
     @State private var authMode: AuthMode?
-    @State private var exportDocument: BookmarkArchiveDocument?
-    @State private var isExporting = false
-    @State private var isImporting = false
-    @State private var pendingClear: LibraryClearTarget?
-    @State private var dataMessage: String?
-    @State private var diagnostics: DiagnosticsReport?
-    @State private var diagnosticsMessage: String?
 
     var body: some View {
         Form {
             accountSection
-            appearanceSection
-            playbackSection
-            homeSection
-            Section {
-                if mirrors.isEmpty {
-                    HStack {
-                        ProgressView()
-                        Text("Загрузка зеркал…").foregroundStyle(.secondary)
-                    }
-                } else {
-                    Picker("Зеркало API", selection: $selectedMirror) {
-                        ForEach(mirrors, id: \.self) { mirror in
-                            Text(mirror.host ?? mirror.absoluteString).tag(mirror)
-                        }
-                    }
-                    Button {
-                        Task { await refresh() }
-                    } label: {
-                        if isRefreshing {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                Text("Обновление…")
-                            }
-                        } else {
-                            Text("Обновить список")
-                        }
-                    }
-                    .disabled(isRefreshing)
+
+            Section("Основные") {
+                NavigationLink {
+                    SettingsAppearanceView()
+                } label: {
+                    Label("Оформление и Главная", systemImage: "paintbrush")
                 }
-            } header: {
-                Text("API")
-            } footer: {
-                Text("Anixart 11 BETA 3 • versionCode \(AnixartAPIClient.versionCode)\nЗеркала загружаются с /config/urls")
+
+                NavigationLink {
+                    SettingsPlaybackView()
+                } label: {
+                    Label("Плеер и загрузки", systemImage: "play.rectangle")
+                }
+
+                NavigationLink(value: AppRoute.notifications) {
+                    Label("Уведомления", systemImage: "bell")
+                }
             }
 
-            dataSection
+            Section("Данные и сеть") {
+                NavigationLink {
+                    SettingsDataView()
+                } label: {
+                    Label("Данные и кэш", systemImage: "internaldrive")
+                }
 
-            diagnosticsSection
-
-            Section("О приложении") {
-                LabeledContent("Название", value: "Anixra")
-                LabeledContent("Bundle ID", value: "app.anixra.ios")
-                LabeledContent("API", value: "Anixart 11 BETA 3")
-                LabeledContent("Гостевой режим", value: "Включён по умолчанию")
+                NavigationLink {
+                    SettingsMirrorsView()
+                } label: {
+                    Label("Зеркала API", systemImage: "network")
+                }
             }
 
-            if let statusMessage {
-                Section {
-                    Text(statusMessage).font(.footnote).foregroundStyle(.secondary)
+            Section {
+                NavigationLink {
+                    SettingsAboutView()
+                } label: {
+                    LabeledContent {
+                        Text(appVersion)
+                            .foregroundStyle(.secondary)
+                    } label: {
+                        Label("О приложении", systemImage: "info.circle")
+                    }
                 }
             }
         }
         .navigationTitle("Настройки")
         .toolbarTitleDisplayMode(.inlineLarge)
-        .task {
-            await refresh()
-            await loadDiagnostics()
-        }
         .sheet(item: $authMode) { mode in
             AuthView(initialMode: mode)
                 .environment(environment)
                 .environment(environment.session)
         }
-        .onChange(of: selectedMirror) { _, newValue in
-            Task { await environment.api.selectMirror(newValue) }
-            statusMessage = newValue == nil ? "Автоматический выбор зеркала" : "Выбрано \(newValue?.host ?? "")"
-        }
-        .fileExporter(
-            isPresented: $isExporting,
-            document: exportDocument,
-            contentType: .json,
-            defaultFilename: Self.exportFilename()
-        ) { result in
-            switch result {
-            case .success:
-                dataMessage = "Закладки сохранены в файл"
-            case .failure(let error):
-                dataMessage = error.localizedDescription
-            }
-        }
-        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json]) { result in
-            switch result {
-            case .success(let url):
-                importArchive(from: url)
-            case .failure(let error):
-                dataMessage = error.localizedDescription
-            }
-        }
-        .confirmationDialog(
-            "Удалить данные?",
-            isPresented: Binding(
-                get: { pendingClear != nil },
-                set: { if !$0 { pendingClear = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: pendingClear
-        ) { target in
-            Button(target.confirmTitle, role: .destructive) { clear(target) }
-            Button("Отмена", role: .cancel) {}
-        } message: { target in
-            Text(target.message)
-        }
     }
 
-    /// Account management lives here, not in the catalog tabs. The guest mode
-    /// stays fully usable: no tab requires a session, and both sign-in methods
-    /// are offered without navigating away from Settings.
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(version) (\(build))"
+    }
+
     @ViewBuilder
     private var accountSection: some View {
         let session = environment.session
-        Section {
+        Section("Аккаунт") {
             if session.isSignedIn, let profile = session.profile {
                 HStack(spacing: 12) {
                     PosterImage(url: URL(string: profile.avatar))
@@ -185,7 +105,7 @@ struct SettingsView: View {
             } else {
                 Label("Гостевой режим", systemImage: "person.crop.circle.badge.questionmark")
                     .font(.headline)
-                Text("Каталог, поиск и закладки доступны без входа. Войдите, чтобы синхронизировать списки и историю между устройствами.")
+                Text("Каталог, поиск и списки доступны без входа. Войдите для синхронизации между устройствами.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button {
@@ -199,303 +119,6 @@ struct SettingsView: View {
                     Label("Войти по QR-коду", systemImage: "qrcode")
                 }
             }
-        } header: {
-            Text("Аккаунт")
-        } footer: {
-            Text(session.isSignedIn
-                 ? "Токен хранится в Keychain, профиль — в защищённом локальном хранилище."
-                 : "Без аккаунта приложение работает в гостевом режиме.")
-        }
-    }
-
-    private var appearanceSection: some View {
-        Section {
-            Picker("Тема", selection: Binding(
-                get: { environment.appearance.theme },
-                set: { environment.appearance.setTheme($0) }
-            )) {
-                ForEach(AppTheme.allCases) { theme in
-                    Text(theme.title).tag(theme)
-                }
-            }
-        } header: {
-            Text("Оформление")
-        } footer: {
-            Text("«Как в системе» следует за настройкой iOS и меняется на лету. Плеер всегда остаётся тёмным: светлая тема не должна поднимать яркость подписей над кадром.")
-        }
-    }
-
-    /// Only the two defaults that apply to every session. Dubber, source,
-    /// quality, PiP and the landscape mode are chosen in the player and
-    /// remembered there; a second copy of those controls here was noise.
-    private var playbackSection: some View {
-        let preferences = environment.playback.preferences
-        return Section {
-            Picker("Скорость", selection: Binding(
-                get: { preferences.rate },
-                set: { environment.playback.setRate($0) }
-            )) {
-                ForEach(PlaybackPreferences.rates, id: \.self) { rate in
-                    Text(rateLabel(rate)).tag(rate)
-                }
-            }
-            Toggle("Следующая серия автоматически", isOn: Binding(
-                get: { preferences.autoPlayNext },
-                set: { environment.playback.setAutoPlayNext($0) }
-            ))
-        } header: {
-            Text("Воспроизведение")
-        } footer: {
-            Text("Скорость и автопереход действуют на каждую сессию. Озвучка, источник, качество, PiP и режим экрана выбираются в плеере и запоминаются автоматически.")
-        }
-    }
-
-    private func rateLabel(_ rate: Double) -> String {
-        "\(rate.formatted(.number.precision(.fractionLength(0...2))))×"
-    }
-
-    private var homeSection: some View {
-        Section {
-            Picker("Вкладка по умолчанию", selection: Binding(
-                get: { environment.home.defaultSection },
-                set: { environment.home.setDefaultSection($0) }
-            )) {
-                ForEach(HomeSection.allCases) { section in
-                    Text(section.title).tag(section)
-                }
-            }
-            LabeledContent("Моя вкладка", value: environment.home.isCustomConfigured ? "Настроена" : "Не настроена")
-            Button("Сбросить настройки Главной", role: .destructive) {
-                environment.home.reset()
-            }
-        } header: {
-            Text("Главная")
-        } footer: {
-            Text("Вкладка по умолчанию открывается при запуске. Фильтр «Моей вкладки» хранится только на устройстве.")
-        }
-    }
-
-    /// Real sizes of what the app keeps on the device, a versioned backup of
-    /// the bookmark list, and the destructive actions behind a confirmation.
-    /// The numbers come from the encoded payloads, not from a row-count guess.
-    private var dataSection: some View {
-        let footprint = environment.library.footprint()
-        return Section {
-            LabeledContent("Закладки") {
-                Text("\(RussianPlural.bookmarks(footprint.bookmarksCount)) · \(Self.byteText(footprint.bookmarksBytes))")
-            }
-            LabeledContent("История") {
-                Text("\(RussianPlural.records(footprint.historyCount)) · \(Self.byteText(footprint.historyBytes))")
-            }
-            NavigationLink(value: AppRoute.downloads(nil)) {
-                LabeledContent("Загрузки") {
-                    Text(downloadsSummary)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Button {
-                prepareExport()
-            } label: {
-                Label("Экспортировать закладки", systemImage: "square.and.arrow.up")
-            }
-            .disabled(footprint.bookmarksCount == 0)
-            Button {
-                isImporting = true
-            } label: {
-                Label("Импортировать закладки", systemImage: "square.and.arrow.down")
-            }
-            Button("Очистить историю", role: .destructive) {
-                pendingClear = .history
-            }
-            .disabled(footprint.historyCount == 0)
-            Button("Очистить закладки", role: .destructive) {
-                pendingClear = .bookmarks
-            }
-            .disabled(footprint.bookmarksCount == 0)
-            Button("Очистить кэш изображений") {
-                ImagePipeline.shared.cache.removeAll()
-                dataMessage = "Кэш изображений очищен"
-            }
-        } header: {
-            Text("Данные и кэш")
-        } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Закладки выгружаются в JSON версии 1 вместе со статусами и датами. Импорт только добавляет и обновляет записи на этом устройстве — серверные списки он не меняет. Кэш изображений хранится отдельно и в размерах выше не учтён.")
-                if let dataMessage {
-                    Text(dataMessage)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    /// Version, mirror and the last failed calls in one place, with a copy
-    /// button for support. Everything here is safe to paste: no token, no
-    /// query string, no headers.
-    private var diagnosticsSection: some View {
-        Section {
-            if let diagnostics {
-                LabeledContent("Версия", value: "\(diagnostics.appVersion) (\(diagnostics.build))")
-                LabeledContent("API", value: "11 BETA 3 · \(diagnostics.apiVersionCode)")
-                LabeledContent("Зеркало", value: "\(diagnostics.mirrorHost) · из \(diagnostics.mirrorCount)")
-                LabeledContent("Режим", value: diagnostics.account)
-                if diagnostics.failures.isEmpty {
-                    LabeledContent("Ошибки", value: "Не было")
-                } else {
-                    ForEach(diagnostics.failures.suffix(5)) { failure in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(failure.path)
-                                .font(.footnote.monospaced())
-                            Text("\(failure.reason) · \(failure.host) · \(failure.date.formatted(date: .omitted, time: .standard))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    if diagnostics.failures.count > 5 {
-                        Text("Ещё \(diagnostics.failures.count - 5) в скопированном отчёте")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Button {
-                    UIPasteboard.general.string = diagnostics.text()
-                    diagnosticsMessage = "Отчёт скопирован"
-                } label: {
-                    Label("Скопировать отчёт", systemImage: "doc.on.doc")
-                }
-                Button {
-                    Task {
-                        await environment.api.clearFailures()
-                        await loadDiagnostics()
-                        diagnosticsMessage = "Список ошибок очищен"
-                    }
-                } label: {
-                    Label("Очистить список ошибок", systemImage: "trash")
-                }
-                .disabled(diagnostics.failures.isEmpty)
-            } else {
-                HStack {
-                    ProgressView()
-                    Text("Сбор диагностики…").foregroundStyle(.secondary)
-                }
-            }
-            if let diagnosticsMessage {
-                Text(diagnosticsMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("Диагностика")
-        } footer: {
-            Text("Отчёт содержит версию, выбранное зеркало и пути последних ошибок. Токены, query-параметры, заголовки и тела запросов в него не записываются.")
-        }
-    }
-
-    private func loadDiagnostics() async {
-        let configuration = await environment.api.configuration()
-        let failures = await environment.api.recentFailures()
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
-        let build = info?["CFBundleVersion"] as? String ?? "—"
-        let account: String
-        if environment.session.isSignedIn, let profile = environment.session.profile {
-            account = "аккаунт ID \(profile.id)"
-        } else {
-            account = "гость"
-        }
-        diagnostics = DiagnosticsReport(
-            appVersion: version,
-            build: build,
-            apiVersionCode: AnixartAPIClient.versionCode,
-            mirrorHost: configuration.selected.host ?? "—",
-            mirrorCount: configuration.mirrors.count,
-            account: account,
-            failures: failures
-        )
-    }
-
-    private static func byteText(_ bytes: Int) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-    }
-
-    private var downloadsSummary: String {
-        let records = environment.downloads.records
-        guard !records.isEmpty else { return "Нет" }
-        let completed = records.filter { $0.state == .completed }.count
-        let bytes = records.reduce(Int64(0)) { $0 + $1.bytes }
-        let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-        return "\(completed) · \(size)"
-    }
-
-    private func prepareExport() {
-        do {
-            let archive = BookmarkArchive(bookmarks: environment.library.bookmarks)
-            exportDocument = BookmarkArchiveDocument(data: try archive.encoded())
-            isExporting = true
-        } catch {
-            dataMessage = error.localizedDescription
-        }
-    }
-
-    private static func exportFilename() -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return "anixra-bookmarks-\(formatter.string(from: Date()))"
-    }
-
-    private func importArchive(from url: URL) {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer {
-            if accessed { url.stopAccessingSecurityScopedResource() }
-        }
-        do {
-            let archive = try BookmarkArchive.decode(from: Data(contentsOf: url))
-            guard !archive.bookmarks.isEmpty else {
-                dataMessage = "В файле нет закладок"
-                return
-            }
-            let result = environment.library.importBookmarks(archive.bookmarks)
-            guard result.total > 0 else {
-                dataMessage = "Новых закладок нет: всё из файла уже есть на устройстве"
-                return
-            }
-            var parts: [String] = []
-            if result.added > 0 { parts.append("добавлено \(result.added)") }
-            if result.updated > 0 { parts.append("обновлено \(result.updated)") }
-            dataMessage = "Импорт закладок: " + parts.joined(separator: ", ")
-        } catch {
-            dataMessage = error.localizedDescription
-        }
-    }
-
-    private func clear(_ target: LibraryClearTarget) {
-        switch target {
-        case .bookmarks:
-            Task {
-                let failures = await environment.clearBookmarks()
-                dataMessage = failures == 0
-                    ? "Закладки удалены"
-                    : "Закладки удалены на устройстве, \(failures) шт. не удалось удалить с сервера"
-            }
-        case .history:
-            environment.library.clearHistory()
-            dataMessage = "История и позиции просмотра удалены"
-        }
-    }
-
-    private func refresh() async {
-        isRefreshing = true
-        defer { isRefreshing = false }
-        do {
-            try await environment.api.refreshMirrors()
-            let configuration = await environment.api.configuration()
-            mirrors = configuration.mirrors
-            selectedMirror = configuration.selected
-            statusMessage = "Список зеркал обновлён"
-        } catch {
-            statusMessage = error.localizedDescription
         }
     }
 }

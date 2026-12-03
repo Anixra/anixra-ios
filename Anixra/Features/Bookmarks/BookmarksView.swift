@@ -3,47 +3,72 @@ import SwiftUI
 @Observable
 @MainActor
 final class BookmarksViewModel {
-    enum Tab: String, CaseIterable, Identifiable {
-        case history, watching, planned, completed, postponed, dropped
+    enum Mode: String, CaseIterable, Identifiable {
+        case lists
+        case history
+
         var id: String { rawValue }
+
         var title: String {
             switch self {
+            case .lists: "Списки"
             case .history: "История"
-            case .watching: BookmarkStatus.watching.title
-            case .planned: BookmarkStatus.planned.title
-            case .completed: BookmarkStatus.completed.title
-            case .postponed: BookmarkStatus.postponed.title
-            case .dropped: BookmarkStatus.dropped.title
-            }
-        }
-        var status: BookmarkStatus? {
-            switch self {
-            case .history: nil
-            case .watching: .watching
-            case .planned: .planned
-            case .completed: .completed
-            case .postponed: .postponed
-            case .dropped: .dropped
             }
         }
     }
 
-    var tab: Tab = .history
+    var mode: Mode = .lists
     private(set) var isLoading = false
+    private(set) var isLoadingMoreHistory = false
+    private(set) var remoteHistory: [AnimeRelease] = []
+    private(set) var hasMoreHistory = false
     var errorMessage: String?
+
+    private var historyPage = 0
+    private var generation = 0
 
     func synchronize(_ environment: AppEnvironment) async {
         guard !isLoading else { return }
+        generation += 1
+        let currentGen = generation
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
             await environment.synchronizeBookmarks()
             if environment.session.isSignedIn {
-                _ = try await environment.api.history(page: 0)
+                let page = try await environment.api.history(page: 0)
+                guard generation == currentGen else { return }
+                remoteHistory = page.content
+                historyPage = 1
+                hasMoreHistory = !page.content.isEmpty && (page.totalCount == 0 || page.content.count < page.totalCount)
+            } else {
+                remoteHistory = []
+                historyPage = 0
+                hasMoreHistory = false
             }
         } catch {
+            guard generation == currentGen else { return }
             errorMessage = "Локальные данные доступны, сервер недоступен: \(error.localizedDescription)"
+        }
+    }
+
+    func loadMoreHistory(_ environment: AppEnvironment) async {
+        guard environment.session.isSignedIn, hasMoreHistory, !isLoadingMoreHistory else { return }
+        let currentGen = generation
+        let nextPage = historyPage
+        isLoadingMoreHistory = true
+        defer { isLoadingMoreHistory = false }
+        do {
+            let page = try await environment.api.history(page: nextPage)
+            guard generation == currentGen else { return }
+            let existing = Set(remoteHistory.map(\.id))
+            let fresh = page.content.filter { !existing.contains($0.id) }
+            remoteHistory.append(contentsOf: fresh)
+            historyPage = nextPage + 1
+            hasMoreHistory = !fresh.isEmpty && (page.totalCount == 0 || remoteHistory.count < page.totalCount)
+        } catch {
+            // Keep existing rows visible if paging fails.
         }
     }
 }
@@ -54,30 +79,50 @@ struct BookmarksView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                // Account management lives in the profile page now. This tab is
-                // only the user's local lists, so no profile/auth card takes
-                // space here.
-                picker
+            LazyVStack(alignment: .leading, spacing: 20) {
                 if let model {
+                    Picker("Режим", selection: Binding(
+                        get: { model.mode },
+                        set: { model.mode = $0 }
+                    )) {
+                        ForEach(BookmarksViewModel.Mode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+
                     content(model)
+
                     if let message = model.errorMessage {
                         Text(message)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal)
+                            .padding(.horizontal, 16)
                     }
                 } else {
-                    ContentUnavailableView("Загрузка…", systemImage: "bookmark",
-                                          description: Text("Подготавливаем ваши списки"))
-                        .frame(maxWidth: .infinity, minHeight: 260)
+                    ContentUnavailableView(
+                        "Загрузка…",
+                        systemImage: "bookmark",
+                        description: Text("Подготавливаем ваши списки")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 260)
                 }
             }
-            .padding(.bottom, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
-        .navigationTitle("Закладки")
+        .navigationTitle("Списки")
         .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: AppRoute.profile(nil)) {
+                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
+                }
+                .accessibilityLabel("Профиль")
+            }
+        }
         .refreshable { await model?.synchronize(environment) }
         .task {
             guard model == nil else { return }
@@ -86,74 +131,381 @@ struct BookmarksView: View {
         }
     }
 
-    private var picker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    ForEach(BookmarksViewModel.Tab.allCases) { tab in
-                        Button {
-                            model?.tab = tab
-                        } label: {
-                            Text(tab.title)
-                                .anixraFilterChip(isSelected: model?.tab == tab)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(model?.tab == tab ? .isSelected : [])
+    @ViewBuilder
+    private func content(_ model: BookmarksViewModel) -> some View {
+        switch model.mode {
+        case .lists:
+            listsContent
+        case .history:
+            historyContent(model)
+        }
+    }
+
+    private var listsContent: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            ForEach(BookmarkStatus.allCases) { status in
+                let records = environment.library.bookmarks.filter { $0.status == status }
+                BookmarkCarouselSection(
+                    status: status,
+                    records: records,
+                    onMove: { release, target in
+                        Task { try? await environment.setBookmark(release, status: target) }
+                    },
+                    onRemove: { release in
+                        Task { try? await environment.removeBookmark(releaseID: release.id) }
                     }
-                }
+                )
             }
         }
-        .contentMargins(.horizontal, 16, for: .scrollContent)
     }
 
     @ViewBuilder
-    private func content(_ model: BookmarksViewModel) -> some View {
-        if model.tab == .history {
-            let records = environment.library.latestHistoryByRelease
-            if records.isEmpty {
-                empty("История пуста", "Начните просмотр, и серия появится здесь")
+    private func historyContent(_ model: BookmarksViewModel) -> some View {
+        let localRecords = environment.library.latestHistoryByRelease
+        let localIDs = Set(localRecords.map(\.release.id))
+        let remoteOnly = model.remoteHistory.filter { !localIDs.contains($0.id) }
+
+        if localRecords.isEmpty && remoteOnly.isEmpty {
+            ContentUnavailableView(
+                "История пуста",
+                systemImage: "clock.arrow.circlepath",
+                description: Text("Начните просмотр, и серия появится здесь")
+            )
+            .frame(maxWidth: .infinity, minHeight: 260)
+        } else {
+            LazyVStack(spacing: 12) {
+                ForEach(localRecords) { record in
+                    localHistoryRow(record)
+                }
+                ForEach(remoteOnly) { release in
+                    remoteHistoryRow(release)
+                        .task {
+                            if release.id == remoteOnly.last?.id {
+                                await model.loadMoreHistory(environment)
+                            }
+                        }
+                }
+                if model.isLoadingMoreHistory {
+                    ProgressView()
+                        .padding(.vertical, 8)
+                }
             }
-            ForEach(records) { record in
-                historyRow(record)
-            }
-        } else if let status = model.tab.status {
-            let records = environment.library.bookmarks.filter { $0.status == status }
-            if records.isEmpty {
-                empty(status.title, "Добавьте релиз со страницы аниме")
-            }
-            ReleaseGrid(releases: records.map(\.release))
+            .padding(.horizontal, 16)
         }
     }
 
-    private func historyRow(_ record: WatchRecord) -> some View {
+    private func localHistoryRow(_ record: WatchRecord) -> some View {
         NavigationLink(value: AppRoute.release(record.release.id)) {
             HStack(spacing: 12) {
                 PosterImage(url: record.release.imageURL)
-                    .frame(width: 74, height: 104)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .frame(width: 72, height: 102)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(record.release.title).font(.body.weight(.semibold)).lineLimit(2)
+                    Text(record.release.title)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                     Text(record.episode.name.isEmpty ? "Серия \(record.episode.position)" : record.episode.name)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     Text(record.duration > 0
                          ? "Серия \(record.episode.position) · \(AnixraFormatters.clock(record.position)) / \(AnixraFormatters.clock(record.duration))"
                          : "Серия \(record.episode.position)")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
             .padding(10)
             .anixraCardSurface(cornerRadius: 18)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal)
     }
 
-    private func empty(_ title: String, _ message: String) -> some View {
-        ContentUnavailableView(title, systemImage: "bookmark", description: Text(message))
-            .frame(maxWidth: .infinity, minHeight: 260)
+    private func remoteHistoryRow(_ release: AnimeRelease) -> some View {
+        NavigationLink(value: AppRoute.release(release.id)) {
+            HStack(spacing: 12) {
+                PosterImage(url: release.imageURL)
+                    .frame(width: 72, height: 102)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(release.title)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text([release.year, release.category?.name].compactMap { $0 }.joined(separator: " • "))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Text("Из истории аккаунта")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(10)
+            .anixraCardSurface(cornerRadius: 18)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - UserCollectionsV2-style Section
+
+private struct BookmarkCarouselSection: View {
+    let status: BookmarkStatus
+    let records: [BookmarkRecord]
+    let onMove: (AnimeRelease, BookmarkStatus) -> Void
+    let onRemove: (AnimeRelease) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(status.tintColor.opacity(0.18))
+                    .frame(width: 28, height: 28)
+                    .overlay {
+                        Image(systemName: status.symbolName)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(status.tintColor)
+                    }
+
+                Text(status.title)
+                    .font(.title3.weight(.bold))
+
+                if !records.isEmpty {
+                    Text("(\(records.count))")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 8)
+
+                if !records.isEmpty {
+                    NavigationLink {
+                        BookmarkListDetailView(status: status)
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("Все")
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.indigo)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+
+            if records.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: status.symbolName)
+                        .foregroundStyle(.secondary)
+                    Text("Список «\(status.title)» пока пуст")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 16)
+                .anixraCardSurface(cornerRadius: 14)
+                .padding(.horizontal, 16)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(records.prefix(15)) { record in
+                            ReleaseCard(release: record.release)
+                                .frame(width: 128)
+                                .contextMenu {
+                                    statusMenu(for: record.release)
+                                }
+                        }
+                    }
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func statusMenu(for release: AnimeRelease) -> some View {
+        ForEach(BookmarkStatus.allCases) { target in
+            if target != status {
+                Button {
+                    onMove(release, target)
+                } label: {
+                    Label("В «\(target.title)»", systemImage: target.symbolName)
+                }
+            }
+        }
+        Divider()
+        Button(role: .destructive) {
+            onRemove(release)
+        } label: {
+            Label("Убрать из списка", systemImage: "trash")
+        }
+    }
+}
+
+// MARK: - Drilldown List View
+
+struct BookmarkListDetailView: View {
+    enum SortOption: String, CaseIterable, Identifiable {
+        case recent, title, rating, year
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .recent: "По дате добавления"
+            case .title: "По названию"
+            case .rating: "По рейтингу"
+            case .year: "По году"
+            }
+        }
+    }
+
+    let status: BookmarkStatus
+    @Environment(AppEnvironment.self) private var environment
+    @State private var query = ""
+    @State private var sortOption: SortOption = .recent
+    @State private var isCompactList = false
+
+    private var filteredRecords: [BookmarkRecord] {
+        var items = environment.library.bookmarks.filter { $0.status == status }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            items = items.filter {
+                $0.release.title.localizedCaseInsensitiveContains(trimmed)
+                    || $0.release.titleOriginal.localizedCaseInsensitiveContains(trimmed)
+            }
+        }
+        switch sortOption {
+        case .recent:
+            items.sort { $0.updatedAt > $1.updatedAt }
+        case .title:
+            items.sort { $0.release.title.localizedCompare($1.release.title) == .orderedAscending }
+        case .rating:
+            items.sort { $0.release.grade > $1.release.grade }
+        case .year:
+            items.sort { ($0.release.year ?? "") > ($1.release.year ?? "") }
+        }
+        return items
+    }
+
+    var body: some View {
+        ScrollView {
+            let items = filteredRecords
+            if items.isEmpty {
+                ContentUnavailableView(
+                    query.isEmpty ? "Список пуст" : "Ничего не найдено",
+                    systemImage: status.symbolName,
+                    description: Text(query.isEmpty ? "Добавьте релизы со страницы аниме" : "Измените поисковый запрос")
+                )
+                .frame(maxWidth: .infinity, minHeight: 280)
+            } else if isCompactList {
+                LazyVStack(spacing: 10) {
+                    ForEach(items) { record in
+                        compactRow(record.release)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            } else {
+                ReleaseGrid(releases: items.map(\.release))
+                    .padding(.vertical, 12)
+            }
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .navigationTitle(status.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .searchable(text: $query, prompt: "Поиск в списке")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Сортировка", selection: $sortOption) {
+                        ForEach(SortOption.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    Divider()
+                    Button {
+                        isCompactList.toggle()
+                    } label: {
+                        Label(
+                            isCompactList ? "Вид: Сетка" : "Вид: Список",
+                            systemImage: isCompactList ? "square.grid.2x2" : "list.bullet"
+                        )
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down.circle")
+                }
+                .accessibilityLabel("Сортировка и вид")
+            }
+        }
+    }
+
+    private func compactRow(_ release: AnimeRelease) -> some View {
+        NavigationLink(value: AppRoute.release(release.id)) {
+            HStack(spacing: 12) {
+                PosterImage(url: release.imageURL)
+                    .frame(width: 58, height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(release.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        if release.grade > 0 {
+                            Label(
+                                release.grade.formatted(.number.precision(.fractionLength(1))),
+                                systemImage: "star.fill"
+                            )
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.yellow)
+                        }
+                        Text([release.year, release.category?.name].compactMap { $0 }.joined(separator: " • "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(10)
+            .anixraCardSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private extension BookmarkStatus {
+    var symbolName: String {
+        switch self {
+        case .watching: "play.circle.fill"
+        case .planned: "bookmark.fill"
+        case .completed: "checkmark.circle.fill"
+        case .postponed: "pause.circle.fill"
+        case .dropped: "xmark.circle.fill"
+        }
+    }
+
+    var tintColor: Color {
+        switch self {
+        case .watching: .indigo
+        case .planned: .orange
+        case .completed: .green
+        case .postponed: .blue
+        case .dropped: .secondary
+        }
     }
 }

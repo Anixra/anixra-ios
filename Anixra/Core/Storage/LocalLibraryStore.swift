@@ -75,6 +75,8 @@ final class LocalLibraryStore {
     private let historyKey = "local.history.v1"
     private let positionsKey = "local.positions.v1"
     private let hiddenContinueKey = "local.continue.hidden.v1"
+    @ObservationIgnored private var historyPersistTask: Task<Void, Never>?
+    @ObservationIgnored private var lastHistoryPersistAt: Date = .distantPast
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -200,7 +202,7 @@ final class LocalLibraryStore {
         ))
         sort()
         defaults.set(positions, forKey: positionsKey)
-        persistHistory()
+        persistHistoryDebounced()
     }
 
     /// One entry per release for the Home continue rail: the most recently
@@ -305,6 +307,43 @@ final class LocalLibraryStore {
     }
 
     private func persistHistory() {
+        historyPersistTask?.cancel()
+        lastHistoryPersistAt = Date()
         defaults.set(try? JSONEncoder().encode(history), forKey: historyKey)
+    }
+
+    /// Throttles `UserDefaults` JSON encoding on playback progress ticks for
+    /// `.standard`, while keeping synchronous persistence for isolated test suites.
+    private func persistHistoryDebounced() {
+        guard defaults === UserDefaults.standard else {
+            persistHistory()
+            return
+        }
+        let now = Date()
+        if now.timeIntervalSince(lastHistoryPersistAt) >= 1.5 {
+            lastHistoryPersistAt = now
+            let snapshot = history
+            historyPersistTask?.cancel()
+            historyPersistTask = Task {
+                let data = await Task.detached(priority: .utility) {
+                    try? JSONEncoder().encode(snapshot)
+                }.value
+                guard !Task.isCancelled, let data else { return }
+                defaults.set(data, forKey: historyKey)
+            }
+            return
+        }
+        historyPersistTask?.cancel()
+        let snapshot = history
+        historyPersistTask = Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            let data = await Task.detached(priority: .utility) {
+                try? JSONEncoder().encode(snapshot)
+            }.value
+            guard !Task.isCancelled, let data else { return }
+            lastHistoryPersistAt = Date()
+            defaults.set(data, forKey: historyKey)
+        }
     }
 }
