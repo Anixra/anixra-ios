@@ -151,7 +151,7 @@ struct BookmarksView: View {
                         Task { try? await environment.setBookmark(release, status: target) }
                     },
                     onRemove: { release in
-                        Task { try? await environment.removeBookmark(releaseID: release.id) }
+                        Task { try? await environment.setBookmark(release, status: nil) }
                     }
                 )
             }
