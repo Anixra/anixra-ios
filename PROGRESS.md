@@ -315,5 +315,16 @@
 4. APNs — BLOCKED_PLATFORM: без серверной подписи push не делается и кнопкой не имитируется.
 5. Загрузки: «скачать все серии» и лимит хранилища.
 
+## Anixra 2.1 — Этап 0: Светлая тема, настоящий Liquid Glass iOS 26 и фиксы UI/CI
+
+- [x] **Семантические поверхности и настоящий Liquid Glass (`ReleaseComponents.swift`, `Formatters.swift`):** убрана подмена стекла через `.ultraThinMaterial` на статичном контенте — введены `anixraCardSurface(cornerRadius:)` (контрастная адаптивная подложка для светлой и тёмной тем), `anixraTagChip()` и `anixraFilterChip(isSelected:)` на нативном `.glassEffect(...interactive(), in: Capsule())` + `GlassEffectContainer`; усилен скрам на `ReleaseCard` для читаемости на светлых постерах; добавлен `AnixraSegmentedBar` на `Canvas` (без `GeometryReader` в `LazyVStack`) и общий кэшированный `AnixraFormatters` (`clock`, `relativeDate`, `mediumDate`) без аллокаций форматтеров внутри `body`. Тесты `Stage0ThemeAndFormattersTests`.
+- [x] **Фиксы UI и навигации по итогам CI-скринов `47161005327`:**
+  - `HomeView`: убран дублирующий `ToolbarItem` фильтров из `.topBarTrailing` (возвращена видимость колокольчика уведомлений под `.inlineLarge`, фильтр каталога доступен в `slider.horizontal.3` меню и вкладке Поиск), добавлен `.scrollEdgeEffectStyle(.soft, for: .top)`, убран `.ultraThinMaterial` с «Продолжить просмотр».
+  - `BookmarksView`: отступ чипов перенесён на `.contentMargins(.horizontal, 16, for: .scrollContent)` (устранён срез «Просмот» на `04-bookmarks-dark`), добавлены `GlassEffectContainer`, `anixraCardSurface`, `.scrollEdgeEffectStyle(.soft, for: .top)`.
+  - `SearchView` (`FiltersView`): исправлена вёрстка `Toggle("Исключить выбранные")` при `AX5` Dynamic Type (`25-filters-genres-large-text`, `26-filters-compact-large-text`).
+  - `PlayerSettingsPanel`: 6 вертикальных строк скорости переведены в компактную сетку пилюль (`21-player-settings`), чтобы переключатель автоследующей серии помещался полностью.
+  - `ReleaseDetailView`, `DiscoverView`, `ProfileView`, `CommunityView`, `NotificationsView`, `ProfileSectionsView`: удалена служебная dev-заглушка в оценках релиза, убран `GeometryReader` из `LazyVStack` на странице релиза, смягчён светлый градиент `ambientBackground`, убран `.ultraThinMaterial` со статичных карточек и тегов, унифицировано форматирование дат.
+
+
 
 

@@ -1,6 +1,12 @@
-# HANDOFF — этап 8 (Anixra 2.0), итог плана
+# HANDOFF — Anixra 2.1, Этап 0 (Светлая тема, Liquid Glass iOS 26 и фиксы UI/CI)
 
-- Дата / агент / ветка / base SHA / final SHA: 03.12.2026 / lead-сессия OpenChamber / `main` / base `6880435` / final `aa56d32` (плюс коммит этой документации).
+- Дата / ветка / base SHA: 03.12.2026 / `main` / base `1473e3b`.
+- Что сделано на Этапе 0:
+  - Создан `Anixra/Core/Formatting/Formatters.swift` (`AnixraFormatters`: кэшированные `RelativeDateTimeFormatter`, `DateFormatter` и `clock(_:)`) — убрано дублирование `clock()` и пересоздание форматтеров в `body` у `HomeView`, `BookmarksView`, `DiscoverView`, `CommunityView`, `NotificationsView`, `ProfileSectionsView`, `ReleaseCommentsView`.
+  - В `Anixra/Features/Shared/ReleaseComponents.swift` добавлены `anixraCardSurface(cornerRadius:)`, `anixraTagChip()`, `anixraFilterChip(isSelected:)` (нативный `.glassEffect(..., in: Capsule())`), `AnixraSegmentedBar` (`Canvas` без `GeometryReader`) и усилен скрам `ReleaseCard` для светлой темы.
+  - Закрыты дефекты CI-скринов `47161005327`: пропавший колокольчик на `HomeView` (убран 3-й `ToolbarItem`), клип чипов в `BookmarksView` (`.contentMargins`), перенос `Toggle("Исключить выбранные")` на AX5 в `SearchView`, обрезка «Следующая серия автоматически» в `PlayerSettingsPanel`, dev-заглушка и `GeometryReader` в `ReleaseDetailView`, `.ultraThinMaterial` на статичных карточках `DiscoverView`/`ProfileView`.
+  - Добавлены юнит-тесты `AnixraTests/Stage0ThemeAndFormattersTests.swift`.
+- Следующий шаг: дождаться зелёного CI после пуша (и при необходимости снять свежие скриншоты через `workflow_dispatch`), затем переходить к Этапу 1 (перегруппировка `SettingsView` + редизайн Закладок в «Списки» по механике `anilibria-ios` `UserCollectionsV2`).
 - Этап и acceptance IDs: этап 8 по `09_ROADMAP.md` — SET, AUTH, NTF, DWN, DAT. Предыдущие этапы 0–7 закрыты, их evidence — в `PROGRESS.md` и разделах ниже.
 - Что сделано на этапе 8 (в порядке коммитов):
   - `5218c5a` — тема `AppTheme` (system/light/dark) в `AppearancePreferences` + `UserDefaults`, применяется `preferredColorScheme` на `RootTabView`; плеер всегда тёмный; раздел «Оформление»; CI-хук `ANIXRA_THEME` и снимок `26-settings-theme-light`; `AppearancePreferencesTests`. Раздел «Воспроизведение» — только скорость и автопереход (те же `PlaybackPreferences`, скорость уходит в живой `AVPlayer`); PiP/режим экрана/озвучка/источник/качество остались в панели плеера по отзыву владельца.

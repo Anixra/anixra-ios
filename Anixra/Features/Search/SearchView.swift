@@ -598,6 +598,7 @@ struct FiltersView: View {
     let model: SearchViewModel
     let apply: (FilterRequest) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var draft: FilterRequest
     @State private var showYears = false
     @State private var showGenres = false
@@ -799,11 +800,20 @@ struct FiltersView: View {
                         ("Любой из выбранных", 1)
                     ]
                 )
-                Toggle(
-                    "Исключить выбранные",
-                    isOn: $draft.isGenresExcludeModeEnabled
-                )
-                .fixedSize(horizontal: false, vertical: true)
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Исключить выбранные")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Toggle("Исключить выбранные", isOn: $draft.isGenresExcludeModeEnabled)
+                            .labelsHidden()
+                    }
+                    .accessibilityElement(children: .combine)
+                } else {
+                    Toggle(
+                        "Исключить выбранные",
+                        isOn: $draft.isGenresExcludeModeEnabled
+                    )
+                }
                 // The genre grid does not fit a List row: it would be laid out
                 // at the row's ideal width and clipped by the disclosure.
                 GenreSelector(selected: $draft.genres)

@@ -395,12 +395,11 @@ struct HomeView: View {
         // iOS 26's inline-large title keeps the prominent title in the toolbar
         // instead of reserving the tall legacy large-title band, so the feed
         // starts right under the status area and stays consistent with Search.
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
-            // Both items sit on the trailing side on purpose: with
-            // `.inlineLarge` the title owns the leading slot on iOS 26, so a
-            // leading toolbar item is demoted into the "…" overflow menu and
-            // the profile avatar disappears behind it.
+            // Two trailing items keep both Notifications and Profile visible on
+            // iOS 26 `.inlineLarge` without overflow-hiding the bell.
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.notifications) {
                     Image(systemName: environment.notifications.unread > 0 ? "bell.badge.fill" : "bell")
@@ -408,16 +407,6 @@ struct HomeView: View {
                 .accessibilityLabel(environment.notifications.unread > 0
                     ? "Уведомления, непрочитанных: \(environment.notifications.unread)"
                     : "Уведомления")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showFilters = true
-                } label: {
-                    Image(systemName: environment.search.activeFilterCount > 0
-                          ? "line.3.horizontal.decrease.circle.fill"
-                          : "line.3.horizontal.decrease.circle")
-                }
-                .accessibilityLabel("Фильтры")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.profile(nil)) {
@@ -467,18 +456,6 @@ struct HomeView: View {
         Array(environment.library.resumeEntries.prefix(12))
     }
 
-    private func clock(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds > 0 else { return "0:00" }
-        let total = Int(seconds)
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let secs = total % 60
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
-        }
-        return String(format: "%d:%02d", minutes, secs)
-    }
-
     private func continueRail(_ entries: [WatchRecord]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Продолжить просмотр")
@@ -498,13 +475,13 @@ struct HomeView: View {
                                 .font(.caption.weight(.semibold))
                         }
                         .frame(minWidth: 92, minHeight: 76)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .anixraCardSurface(cornerRadius: 14)
                     }
                     .buttonStyle(.plain)
                 }
                 .scrollTargetLayout()
-                .padding(.horizontal)
             }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
         }
     }
@@ -514,7 +491,7 @@ struct HomeView: View {
             ? "Серия \(record.episode.position)"
             : "Серия \(record.episode.position) · \(record.episode.name)"
         let timeLabel = record.duration > 0
-            ? "\(episodeLabel) · \(clock(record.position)) / \(clock(record.duration))"
+            ? "\(episodeLabel) · \(AnixraFormatters.clock(record.position)) / \(AnixraFormatters.clock(record.duration))"
             : episodeLabel
         return Button {
             // Direct resume: the main area opens Player 2.0 on the saved
@@ -545,7 +522,7 @@ struct HomeView: View {
             }
             .padding(10)
             .frame(minHeight: 76)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .anixraCardSurface(cornerRadius: 14)
         }
         .buttonStyle(.plain)
         .containerRelativeFrame(.horizontal, count: 5, span: 4, spacing: 10)
@@ -565,6 +542,8 @@ struct HomeView: View {
     private var sectionPicker: some View {
         HStack(spacing: 8) {
             Menu {
+                Button("Фильтры каталога…") { showFilters = true }
+                Divider()
                 Button("Настроить Мою вкладку") { showCustomFilters = true }
                 Button("Сбросить Мою вкладку", role: .destructive) {
                     environment.home.setCustomFilter(nil)
@@ -575,36 +554,28 @@ struct HomeView: View {
                 Image(systemName: "slider.horizontal.3")
                     .frame(minWidth: 44, minHeight: 44)
             }
-            .accessibilityLabel("Настройка вкладок")
+            .accessibilityLabel("Настройка вкладок и фильтров")
             .padding(.leading, 16)
 
             ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(HomeSection.allCases) { section in
-                    Button {
-                        select(section)
-                    } label: {
-                        Text(section.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(model?.section == section ? .white : .primary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .background {
-                                if model?.section == section {
-                                    Capsule().fill(.indigo)
-                                } else {
-                                    Capsule().fill(.ultraThinMaterial)
-                                }
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(HomeSection.allCases) { section in
+                            Button {
+                                select(section)
+                            } label: {
+                                Text(section.title)
+                                    .anixraFilterChip(isSelected: model?.section == section)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(model?.section == section ? .isSelected : [])
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(model?.section == section ? .isSelected : [])
                 }
             }
-        }
-        // Inset the scrollable content instead of the ScrollView itself: the
-        // chips scroll edge-to-edge and keep the same 16pt gutter as the grid.
-        .contentMargins(.trailing, 16, for: .scrollContent)
+            // Inset the scrollable content instead of the ScrollView itself: the
+            // chips scroll edge-to-edge and keep the same 16pt gutter as the grid.
+            .contentMargins(.trailing, 16, for: .scrollContent)
         }
     }
 

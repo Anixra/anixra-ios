@@ -418,10 +418,8 @@ struct WatchDynamicsChart: View {
         .accessibilityLabel("Динамика просмотра по дням")
     }
 
+    @MainActor
     static func label(for entry: WatchDynamicsEntry) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.dateStyle = .medium
-        return "\(formatter.string(from: entry.date)): \(entry.count)"
+        "\(AnixraFormatters.mediumDate(entry.date)): \(entry.count)"
     }
 }

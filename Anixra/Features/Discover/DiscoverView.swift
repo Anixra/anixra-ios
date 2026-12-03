@@ -126,6 +126,7 @@ struct DiscoverView: View {
             // must refill the hub instead of leaving the prompt behind.
             Task { await model?.load(refresh: true) }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle("Обзор")
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
@@ -263,53 +264,55 @@ struct DiscoverView: View {
     private func quickActions(_ hub: DiscoverHub) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Button {
-                        var popular = FilterRequest()
-                        popular.sort = 3
-                        Task {
-                            environment.router.tab = .search
-                            await environment.search.applyAndSearch(popular)
-                        }
-                    } label: {
-                        Label("Популярное", systemImage: "flame")
-                            .glassChip()
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        showSchedule = true
-                    } label: {
-                        Label("Расписание", systemImage: "calendar")
-                            .glassChip()
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        showCollections = true
-                    } label: {
-                        Label("Коллекции", systemImage: "square.stack")
-                            .glassChip()
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(hub.collections.isEmpty)
-                    Button {
-                        showFilters = true
-                    } label: {
-                        Label("Фильтр", systemImage: "line.3.horizontal.decrease.circle")
-                            .glassChip()
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        Task {
-                            if let release = await model?.fetchRandom() {
-                                randomRelease = release
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button {
+                            var popular = FilterRequest()
+                            popular.sort = 3
+                            Task {
+                                environment.router.tab = .search
+                                await environment.search.applyAndSearch(popular)
                             }
+                        } label: {
+                            Label("Популярное", systemImage: "flame")
+                                .anixraFilterChip()
                         }
-                    } label: {
-                        Label(model?.isLoadingRandom == true ? "Загрузка…" : "Случайный", systemImage: "shuffle")
-                            .glassChip()
+                        .buttonStyle(.plain)
+                        Button {
+                            showSchedule = true
+                        } label: {
+                            Label("Расписание", systemImage: "calendar")
+                                .anixraFilterChip()
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            showCollections = true
+                        } label: {
+                            Label("Коллекции", systemImage: "square.stack")
+                                .anixraFilterChip()
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(hub.collections.isEmpty)
+                        Button {
+                            showFilters = true
+                        } label: {
+                            Label("Фильтр", systemImage: "line.3.horizontal.decrease.circle")
+                                .anixraFilterChip()
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            Task {
+                                if let release = await model?.fetchRandom() {
+                                    randomRelease = release
+                                }
+                            }
+                        } label: {
+                            Label(model?.isLoadingRandom == true ? "Загрузка…" : "Случайный", systemImage: "shuffle")
+                                .anixraFilterChip()
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model?.isLoadingRandom == true)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(model?.isLoadingRandom == true)
                 }
             }
             .contentMargins(.horizontal, 16, for: .scrollContent)
@@ -356,7 +359,7 @@ struct DiscoverView: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .anixraCardSurface(cornerRadius: 18)
         .padding(.horizontal, 16)
     }
 
@@ -500,13 +503,9 @@ private struct CommentCard: View {
         )
     }
 
+    @MainActor
     private static func relative(_ timestamp: Int) -> String {
-        guard timestamp > 0 else { return "" }
-        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: date, relativeTo: Date())
+        AnixraFormatters.relativeDate(unixSeconds: timestamp)
     }
 }
 

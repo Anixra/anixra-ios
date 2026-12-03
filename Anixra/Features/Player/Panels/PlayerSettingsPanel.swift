@@ -7,14 +7,26 @@ struct PlayerSettingsPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 section("Скорость") {
-                    LazyVStack(spacing: 2) {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 72), spacing: 8)],
+                        spacing: 8
+                    ) {
                         ForEach(PlaybackPreferences.rates, id: \.self) { rate in
-                            PlayerPanelRow(
-                                title: rateLabel(rate),
-                                isSelected: abs(model.preferences.rate - rate) < 0.001
-                            ) {
+                            let selected = abs(model.preferences.rate - rate) < 0.001
+                            Button {
                                 model.setRate(rate)
+                            } label: {
+                                Text(rateLabel(rate))
+                                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, minHeight: 38)
+                                    .background(
+                                        selected ? Color.indigo : Color.white.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    )
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                 }

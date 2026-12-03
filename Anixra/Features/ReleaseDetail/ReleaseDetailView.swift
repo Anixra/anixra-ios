@@ -31,6 +31,7 @@ final class ReleaseDetailViewModel {
 struct ReleaseDetailView: View {
     let releaseID: Int
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.colorScheme) private var colorScheme
     @State private var model: ReleaseDetailViewModel?
     @State private var didAutoOpenPlayback = false
     @State private var descriptionExpanded = false
@@ -68,6 +69,7 @@ struct ReleaseDetailView: View {
         }
         // Keep the system back button, its Liquid Glass treatment and the
         // interactive edge-swipe pop gesture: no custom chevron, no extra circle.
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationBarTitleDisplayMode(.inline)
         // The player is a full-screen cover, so it is opened only after the
         // episode sheet has actually gone away; presenting both at once loses
@@ -152,16 +154,19 @@ struct ReleaseDetailView: View {
     /// that can pop back into view underneath the title.
     private func ambientBackground(_ release: AnimeRelease) -> some View {
         let background = Color(uiColor: .systemBackground)
+        let topScrim = colorScheme == .light ? Color.white.opacity(0.28) : Color.black.opacity(0.26)
+        let midScrim = colorScheme == .light ? Color.white.opacity(0.18) : Color.black.opacity(0.10)
         return PosterImage(url: release.imageURL)
             .frame(height: 520)
-            .blur(radius: 32)
+            .blur(radius: 34)
+            .opacity(colorScheme == .light ? 0.55 : 0.90)
             .overlay {
                 LinearGradient(
                     stops: [
-                        .init(color: .black.opacity(0.26), location: 0.00),
-                        .init(color: .black.opacity(0.10), location: 0.22),
-                        .init(color: background.opacity(0.70), location: 0.48),
-                        .init(color: background.opacity(0.94), location: 0.66),
+                        .init(color: topScrim, location: 0.00),
+                        .init(color: midScrim, location: 0.22),
+                        .init(color: background.opacity(0.75), location: 0.48),
+                        .init(color: background.opacity(0.95), location: 0.66),
                         .init(color: background, location: 0.80),
                         .init(color: background, location: 1.00),
                     ],
@@ -399,7 +404,7 @@ struct ReleaseDetailView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    .anixraCardSurface(cornerRadius: 14)
                 }
             }
             .padding(.horizontal)
@@ -414,11 +419,11 @@ struct ReleaseDetailView: View {
                     ForEach(release.genreList, id: \.self) { genre in
                         Text(genre)
                             .font(.caption.weight(.medium))
-                            .glassChip()
+                            .anixraTagChip()
                     }
                 }
-                .padding(.horizontal)
             }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
         }
     }
 
@@ -531,21 +536,16 @@ struct ReleaseDetailView: View {
                             let fraction = Double(count) / Double(distributionTotal)
                             HStack(spacing: 8) {
                                 Text("\(star)").font(.caption.weight(.semibold)).frame(width: 12, alignment: .trailing)
-                                GeometryReader { proxy in
-                                    ZStack(alignment: .leading) {
-                                        Capsule().fill(Color.secondary.opacity(0.18))
-                                        Capsule().fill(Color.yellow).frame(width: proxy.size.width * fraction)
-                                    }
-                                }
-                                .frame(height: 8)
+                                AnixraSegmentedBar(
+                                    segments: [.init(id: "\(star)", value: count, color: .yellow)],
+                                    total: distributionTotal
+                                )
                                 Text(count.formatted()).font(.caption).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
                             }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel("Оценка \(star): \(count) голосов, \(Int((fraction * 100).rounded())) процентов")
                         }
                     }
-                    Text("Оценка своей 1–5 и избранное требуют входа и тестового аккаунта для проверки мутаций — здесь показана только серверная статистика.")
-                        .font(.caption).foregroundStyle(.tertiary)
                 }
                 .padding(.horizontal)
             }
@@ -566,16 +566,10 @@ struct ReleaseDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle(title: "В списках у людей")
                 VStack(alignment: .leading, spacing: 10) {
-                    GeometryReader { proxy in
-                        HStack(spacing: 0) {
-                            ForEach(segments, id: \.0) { segment in
-                                if segment.1 > 0 {
-                                    Rectangle().fill(segment.2).frame(width: proxy.size.width * Double(segment.1) / Double(total))
-                                }
-                            }
-                        }.clipShape(Capsule())
-                    }
-                    .frame(height: 8)
+                    AnixraSegmentedBar(
+                        segments: segments.map { .init(id: $0.0, value: $0.1, color: $0.2) },
+                        total: total
+                    )
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Всего в списках: \(total)")
                     ForEach(segments, id: \.0) { segment in

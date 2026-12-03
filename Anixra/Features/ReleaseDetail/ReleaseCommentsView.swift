@@ -264,11 +264,8 @@ struct ReleaseCommentRow: View {
         }
     }
 
+    @MainActor
     static func relative(_ timestamp: Int) -> String {
-        guard timestamp > 0 else { return "" }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: Date(timeIntervalSince1970: TimeInterval(timestamp)), relativeTo: Date())
+        AnixraFormatters.relativeDate(unixSeconds: timestamp)
     }
 }

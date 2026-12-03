@@ -59,7 +59,6 @@ struct BookmarksView: View {
                 // only the user's local lists, so no profile/auth card takes
                 // space here.
                 picker
-                    .padding(.horizontal)
                 if let model {
                     content(model)
                     if let message = model.errorMessage {
@@ -76,6 +75,7 @@ struct BookmarksView: View {
             }
             .padding(.bottom, 20)
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle("Закладки")
         .toolbarTitleDisplayMode(.inlineLarge)
         .refreshable { await model?.synchronize(environment) }
@@ -88,28 +88,22 @@ struct BookmarksView: View {
 
     private var picker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(BookmarksViewModel.Tab.allCases) { tab in
-                    Button {
-                        model?.tab = tab
-                    } label: {
-                        Text(tab.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(model?.tab == tab ? .white : .primary)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 8)
-                            .background {
-                                if model?.tab == tab {
-                                    Capsule().fill(.indigo)
-                                } else {
-                                    Capsule().fill(.ultraThinMaterial)
-                                }
-                            }
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(BookmarksViewModel.Tab.allCases) { tab in
+                        Button {
+                            model?.tab = tab
+                        } label: {
+                            Text(tab.title)
+                                .anixraFilterChip(isSelected: model?.tab == tab)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(model?.tab == tab ? .isSelected : [])
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
     }
 
     @ViewBuilder
@@ -143,7 +137,7 @@ struct BookmarksView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Text(record.duration > 0
-                         ? "Серия \(record.episode.position) · \(Self.clock(record.position)) / \(Self.clock(record.duration))"
+                         ? "Серия \(record.episode.position) · \(AnixraFormatters.clock(record.position)) / \(AnixraFormatters.clock(record.duration))"
                          : "Серия \(record.episode.position)")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
@@ -152,22 +146,10 @@ struct BookmarksView: View {
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }
             .padding(10)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .anixraCardSurface(cornerRadius: 18)
         }
         .buttonStyle(.plain)
         .padding(.horizontal)
-    }
-
-    static func clock(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds > 0 else { return "0:00" }
-        let total = Int(seconds)
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let secs = total % 60
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
-        }
-        return String(format: "%d:%02d", minutes, secs)
     }
 
     private func empty(_ title: String, _ message: String) -> some View {

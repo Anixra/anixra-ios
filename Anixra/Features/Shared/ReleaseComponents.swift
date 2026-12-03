@@ -56,7 +56,11 @@ struct ReleaseCard: View {
                 }
                 .overlay {
                     LinearGradient(
-                        colors: [.clear, .black.opacity(0.10), .black.opacity(0.88)],
+                        stops: [
+                            .init(color: .clear, location: 0.32),
+                            .init(color: .black.opacity(0.24), location: 0.62),
+                            .init(color: .black.opacity(0.90), location: 1.00),
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -175,10 +179,106 @@ struct ProfileAvatar: View {
     }
 }
 
-extension View {
-    func glassChip() -> some View {
-        padding(.horizontal, 12)
+/// Semantic elevated surface for static scrolling cards (light & dark tuned,
+/// avoiding `.ultraThinMaterial` wash-out on white backgrounds).
+private struct AnixraCardSurfaceModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .overlay {
+                shape.stroke(Color.primary.opacity(colorScheme == .light ? 0.08 : 0.06), lineWidth: 0.75)
+            }
+            .shadow(
+                color: .black.opacity(colorScheme == .light ? 0.05 : 0),
+                radius: 6,
+                y: 2
+            )
+    }
+}
+
+/// Interactive pill for horizontal section/quick-action bars. Uses authentic
+/// iOS 26 Liquid Glass when unselected and a crisp indigo fill when selected.
+private struct AnixraFilterChipModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let isSelected: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(isSelected ? .white : .primary)
+            .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: Capsule())
+            .background {
+                if isSelected {
+                    Capsule().fill(.indigo)
+                } else {
+                    Capsule()
+                        .fill(Color(uiColor: colorScheme == .light ? .secondarySystemBackground : .tertiarySystemBackground))
+                        .overlay {
+                            Capsule().stroke(Color.primary.opacity(colorScheme == .light ? 0.10 : 0.08), lineWidth: 0.75)
+                        }
+                }
+            }
+            .glassEffect(isSelected ? .regular.tint(.indigo).interactive() : .regular.interactive(), in: Capsule())
+    }
+}
+
+/// Single-pass proportional horizontal bar without `GeometryReader`.
+struct AnixraSegmentedBar: View {
+    struct Segment: Identifiable {
+        let id: String
+        let value: Int
+        let color: Color
+    }
+
+    let segments: [Segment]
+    let total: Int
+    var trackColor: Color = .secondary.opacity(0.18)
+
+    var body: some View {
+        Canvas { context, size in
+            let fullRect = CGRect(origin: .zero, size: size)
+            let capsule = Path(roundedRect: fullRect, cornerRadius: size.height / 2)
+            context.clip(to: capsule)
+            context.fill(Path(fullRect), with: .color(trackColor))
+
+            guard total > 0 else { return }
+            var x: CGFloat = 0
+            for segment in segments where segment.value > 0 {
+                let width = size.width * CGFloat(segment.value) / CGFloat(total)
+                let rect = CGRect(x: x, y: 0, width: width, height: size.height)
+                context.fill(Path(rect), with: .color(segment.color))
+                x += width
+            }
+        }
+        .frame(height: 8)
+    }
+}
+
+extension View {
+    func anixraCardSurface(cornerRadius: CGFloat = 16) -> some View {
+        modifier(AnixraCardSurfaceModifier(cornerRadius: cornerRadius))
+    }
+
+    func anixraTagChip() -> some View {
+        padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+            .overlay {
+                Capsule().stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
+            }
+    }
+
+    func anixraFilterChip(isSelected: Bool = false) -> some View {
+        modifier(AnixraFilterChipModifier(isSelected: isSelected))
+    }
+
+    /// Legacy name retained for untouched callers; routes to the semantic tag chip.
+    func glassChip() -> some View {
+        anixraTagChip()
     }
 }

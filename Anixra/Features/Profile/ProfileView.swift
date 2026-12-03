@@ -489,9 +489,7 @@ struct ProfileView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .font(.caption.weight(.medium))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .anixraTagChip()
                     }
                 }
             }
