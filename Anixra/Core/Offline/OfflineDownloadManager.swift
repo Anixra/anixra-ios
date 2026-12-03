@@ -38,7 +38,7 @@ final class OfflineDownloadManager: OfflineLibraryReading {
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         self.transport.onProgress = { [weak self] key, value in self?.progress(key, value: value) }
         self.transport.onFinish = { [weak self] key, location in self?.finish(key: key, location: location) }
-        self.transport.onFailure = { [weak self] key, message in self?.transportFailed(key, message: message) }
+        self.transport.onFailure = { [weak self] key, message in self?.transportFailed(key: key, message: message) }
         restore()
     }
 
