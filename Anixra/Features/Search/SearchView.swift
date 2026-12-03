@@ -818,7 +818,7 @@ struct FiltersView: View {
     }
 
     private var detailsSection: some View {
-        Section("Страна, студия, источник") {
+        Section {
             TextField("Страна, например Япония", text: Binding(
                 get: { draft.country ?? "" },
                 set: { draft.country = $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
@@ -831,6 +831,8 @@ struct FiltersView: View {
                 get: { draft.source ?? "" },
                 set: { draft.source = $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
             ))
+        } header: {
+            Text("Страна, студия, источник")
         } footer: {
             Text("Аниме — Япония, Дунхуа — Китай: проверено вживую 03.12.2026.")
         }
@@ -867,7 +869,7 @@ struct FiltersView: View {
     }
 
     private var ageRatingsSection: some View {
-        Section("Возрастной рейтинг") {
+        Section {
             ForEach([(1, "0+"), (2, "6+"), (3, "12+"), (4, "16+"), (5, "18+")], id: \.0) { rating in
                 Toggle(rating.1, isOn: Binding(
                     get: { draft.ageRatings.contains(rating.0) },
@@ -877,13 +879,15 @@ struct FiltersView: View {
                     }
                 ))
             }
+        } header: {
+            Text("Возрастной рейтинг")
         } footer: {
             Text("Значения 1–5 и подписи 0+/6+/12+/16+/18+ — из AniX FiltersModal; в AnixDart enum только 1–4, поэтому 18+ требует живой проверки.")
         }
     }
 
     private var exclusionsSection: some View {
-        Section("Исключить из выдачи списки") {
+        Section {
             ForEach(BookmarkStatus.allCases) { status in
                 Toggle(status.title, isOn: Binding(
                     get: { draft.profileListExclusions.contains(status.rawValue) },
@@ -893,6 +897,8 @@ struct FiltersView: View {
                     }
                 ))
             }
+        } header: {
+            Text("Исключить из выдачи списки")
         } footer: {
             Text("Исключит релизы, которые уже есть в выбранных списках закладок.")
         }
