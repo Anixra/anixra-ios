@@ -122,6 +122,26 @@ final class AppEnvironment {
         }
     }
 
+    /// Clears the local list and, when signed in, the server lists too —
+    /// otherwise the next sync would bring the same bookmarks back and the
+    /// button would look broken. Returns how many server deletions failed, so
+    /// Settings can say so instead of claiming a clean result.
+    @discardableResult
+    func clearBookmarks() async -> Int {
+        let removed = library.bookmarks
+        library.clearBookmarks()
+        guard session.isSignedIn else { return 0 }
+        var failures = 0
+        for record in removed {
+            do {
+                try await api.deleteBookmark(releaseId: record.release.id, status: record.status.rawValue)
+            } catch {
+                failures += 1
+            }
+        }
+        return failures
+    }
+
     func synchronizeBookmarks() async {
         guard session.isSignedIn else { return }
         let api = self.api

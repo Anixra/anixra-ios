@@ -3,12 +3,37 @@ import Nuke
 import NukeUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 enum AuthMode: Int, Identifiable {
     case password
     case qr
 
     var id: Int { rawValue }
+}
+
+/// Which destructive action the confirmation dialog is about.
+private enum LibraryClearTarget: String, Identifiable {
+    case bookmarks
+    case history
+
+    var id: String { rawValue }
+
+    var confirmTitle: String {
+        switch self {
+        case .bookmarks: "Удалить закладки"
+        case .history: "Очистить историю"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .bookmarks:
+            "Закладки и их статусы исчезнут с этого устройства. Если вы вошли в аккаунт, списки будут очищены и на сервере. Экспортированный файл останется."
+        case .history:
+            "История просмотров и позиции серий будут удалены с этого устройства. Закладки останутся; серверная история Anixart не затрагивается."
+        }
+    }
 }
 
 struct SettingsView: View {
@@ -18,6 +43,11 @@ struct SettingsView: View {
     @State private var statusMessage: String?
     @State private var isRefreshing = false
     @State private var authMode: AuthMode?
+    @State private var exportDocument: BookmarkArchiveDocument?
+    @State private var isExporting = false
+    @State private var isImporting = false
+    @State private var pendingClear: LibraryClearTarget?
+    @State private var dataMessage: String?
 
     var body: some View {
         Form {
@@ -57,12 +87,7 @@ struct SettingsView: View {
                 Text("Anixart 11 BETA 3 • versionCode \(AnixartAPIClient.versionCode)\nЗеркала загружаются с /config/urls")
             }
 
-            Section("Кэш") {
-                Button("Очистить кэш изображений") {
-                    ImagePipeline.shared.cache.removeAll()
-                    statusMessage = "Кэш Nuke очищен"
-                }
-            }
+            dataSection
 
             Section("О приложении") {
                 LabeledContent("Название", value: "Anixra")
@@ -88,6 +113,41 @@ struct SettingsView: View {
         .onChange(of: selectedMirror) { _, newValue in
             Task { await environment.api.selectMirror(newValue) }
             statusMessage = newValue == nil ? "Автоматический выбор зеркала" : "Выбрано \(newValue?.host ?? "")"
+        }
+        .fileExporter(
+            isPresented: $isExporting,
+            document: exportDocument,
+            contentType: .json,
+            defaultFilename: Self.exportFilename()
+        ) { result in
+            switch result {
+            case .success:
+                dataMessage = "Закладки сохранены в файл"
+            case .failure(let error):
+                dataMessage = error.localizedDescription
+            }
+        }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                importArchive(from: url)
+            case .failure(let error):
+                dataMessage = error.localizedDescription
+            }
+        }
+        .confirmationDialog(
+            "Удалить данные?",
+            isPresented: Binding(
+                get: { pendingClear != nil },
+                set: { if !$0 { pendingClear = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingClear
+        ) { target in
+            Button(target.confirmTitle, role: .destructive) { clear(target) }
+            Button("Отмена", role: .cancel) {}
+        } message: { target in
+            Text(target.message)
         }
     }
 
@@ -205,6 +265,115 @@ struct SettingsView: View {
             Text("Главная")
         } footer: {
             Text("Вкладка по умолчанию открывается при запуске. Фильтр «Моей вкладки» хранится только на устройстве.")
+        }
+    }
+
+    /// Real sizes of what the app keeps on the device, a versioned backup of
+    /// the bookmark list, and the destructive actions behind a confirmation.
+    /// The numbers come from the encoded payloads, not from a row-count guess.
+    private var dataSection: some View {
+        let footprint = environment.library.footprint()
+        return Section {
+            LabeledContent("Закладки") {
+                Text("\(RussianPlural.bookmarks(footprint.bookmarksCount)) · \(Self.byteText(footprint.bookmarksBytes))")
+            }
+            LabeledContent("История") {
+                Text("\(RussianPlural.records(footprint.historyCount)) · \(Self.byteText(footprint.historyBytes))")
+            }
+            Button {
+                prepareExport()
+            } label: {
+                Label("Экспортировать закладки", systemImage: "square.and.arrow.up")
+            }
+            .disabled(footprint.bookmarksCount == 0)
+            Button {
+                isImporting = true
+            } label: {
+                Label("Импортировать закладки", systemImage: "square.and.arrow.down")
+            }
+            Button("Очистить историю", role: .destructive) {
+                pendingClear = .history
+            }
+            .disabled(footprint.historyCount == 0)
+            Button("Очистить закладки", role: .destructive) {
+                pendingClear = .bookmarks
+            }
+            .disabled(footprint.bookmarksCount == 0)
+            Button("Очистить кэш изображений") {
+                ImagePipeline.shared.cache.removeAll()
+                dataMessage = "Кэш изображений очищен"
+            }
+        } header: {
+            Text("Данные и кэш")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Закладки выгружаются в JSON версии 1 вместе со статусами и датами. Импорт только добавляет и обновляет записи на этом устройстве — серверные списки он не меняет. Кэш изображений хранится отдельно и в размерах выше не учтён.")
+                if let dataMessage {
+                    Text(dataMessage)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private static func byteText(_ bytes: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    private func prepareExport() {
+        do {
+            let archive = BookmarkArchive(bookmarks: environment.library.bookmarks)
+            exportDocument = BookmarkArchiveDocument(data: try archive.encoded())
+            isExporting = true
+        } catch {
+            dataMessage = error.localizedDescription
+        }
+    }
+
+    private static func exportFilename() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return "anixra-bookmarks-\(formatter.string(from: Date()))"
+    }
+
+    private func importArchive(from url: URL) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { url.stopAccessingSecurityScopedResource() }
+        }
+        do {
+            let archive = try BookmarkArchive.decode(from: Data(contentsOf: url))
+            guard !archive.bookmarks.isEmpty else {
+                dataMessage = "В файле нет закладок"
+                return
+            }
+            let result = environment.library.importBookmarks(archive.bookmarks)
+            guard result.total > 0 else {
+                dataMessage = "Новых закладок нет: всё из файла уже есть на устройстве"
+                return
+            }
+            var parts: [String] = []
+            if result.added > 0 { parts.append("добавлено \(result.added)") }
+            if result.updated > 0 { parts.append("обновлено \(result.updated)") }
+            dataMessage = "Импорт закладок: " + parts.joined(separator: ", ")
+        } catch {
+            dataMessage = error.localizedDescription
+        }
+    }
+
+    private func clear(_ target: LibraryClearTarget) {
+        switch target {
+        case .bookmarks:
+            Task {
+                let failures = await environment.clearBookmarks()
+                dataMessage = failures == 0
+                    ? "Закладки удалены"
+                    : "Закладки удалены на устройстве, \(failures) шт. не удалось удалить с сервера"
+            }
+        case .history:
+            environment.library.clearHistory()
+            dataMessage = "История и позиции просмотра удалены"
         }
     }
 

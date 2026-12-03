@@ -12,6 +12,14 @@ enum RussianPlural {
         "\(count) \(form(count, one: "просмотр", few: "просмотра", many: "просмотров"))"
     }
 
+    static func bookmarks(_ count: Int) -> String {
+        "\(count) \(form(count, one: "закладка", few: "закладки", many: "закладок"))"
+    }
+
+    static func records(_ count: Int) -> String {
+        "\(count) \(form(count, one: "запись", few: "записи", many: "записей"))"
+    }
+
     private static func form(
         _ count: Int,
         one: String,

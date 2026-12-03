@@ -1,6 +1,6 @@
 import Foundation
 
-enum BookmarkStatus: Int, CaseIterable, Identifiable, Codable, Sendable {
+enum BookmarkStatus: Int, CaseIterable, Identifiable, Codable, Sendable, Hashable {
     case watching = 1
     case planned = 2
     case completed = 3
@@ -19,7 +19,7 @@ enum BookmarkStatus: Int, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-struct BookmarkRecord: Codable, Sendable, Identifiable {
+struct BookmarkRecord: Codable, Sendable, Identifiable, Equatable {
     var id: Int { release.id }
     var release: AnimeRelease
     var status: BookmarkStatus
@@ -49,6 +49,17 @@ struct WatchRecord: Codable, Sendable, Identifiable {
         guard duration > 0, duration.isFinite, position.isFinite else { return nil }
         return min(1, max(0, position / duration))
     }
+}
+
+/// What the library occupies in `UserDefaults`, measured from the payloads the
+/// store writes. Plain values, so the numbers can be tested without SwiftUI.
+struct LibraryFootprint: Equatable, Sendable {
+    var bookmarksCount = 0
+    var historyCount = 0
+    var bookmarksBytes = 0
+    var historyBytes = 0
+
+    var totalBytes: Int { bookmarksBytes + historyBytes }
 }
 
 @Observable
@@ -235,6 +246,53 @@ final class LocalLibraryStore {
         positions = [:]
         defaults.removeObject(forKey: positionsKey)
         persistHistory()
+    }
+
+    func clearBookmarks() {
+        bookmarks = []
+        persistBookmarks()
+    }
+
+    /// Merges a backup into the local list without losing anything the device
+    /// already has: an unknown release is added, an existing one is replaced
+    /// only by a strictly newer copy. A tie keeps the local record, so
+    /// re-importing the same file changes nothing.
+    @discardableResult
+    func importBookmarks(_ incoming: [BookmarkRecord]) -> BookmarkImportResult {
+        var result = BookmarkImportResult()
+        for record in incoming {
+            if let index = bookmarks.firstIndex(where: { $0.release.id == record.release.id }) {
+                guard record.updatedAt > bookmarks[index].updatedAt else { continue }
+                bookmarks[index] = record
+                result.updated += 1
+            } else {
+                bookmarks.append(record)
+                result.added += 1
+            }
+        }
+        guard result.total > 0 else { return result }
+        sort()
+        persistBookmarks()
+        return result
+    }
+
+    /// The bytes the store actually writes, measured from the encoded payloads
+    /// instead of guessed from a row count. Settings shows these numbers and
+    /// the clear buttons free exactly them.
+    func footprint() -> LibraryFootprint {
+        LibraryFootprint(
+            bookmarksCount: bookmarks.count,
+            historyCount: history.count,
+            bookmarksBytes: bookmarks.isEmpty
+                ? 0
+                : (try? JSONEncoder().encode(bookmarks))?.count ?? 0,
+            // Progress lives in a separate payload; the row promises the whole
+            // history, so both count. An empty history stores nothing.
+            historyBytes: history.isEmpty
+                ? 0
+                : ((try? JSONEncoder().encode(history))?.count ?? 0)
+                    + ((try? JSONEncoder().encode(positions))?.count ?? 0)
+        )
     }
 
     private func sort() {
