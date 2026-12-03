@@ -402,7 +402,7 @@ struct BookmarksView: View {
                 .padding(.horizontal, 16)
 
             LazyVStack(spacing: 10) {
-                ForEach(items) { collection in
+                ForEach(items) { (collection: ProfileCollection) in
                     NavigationLink(value: AppRoute.collection(collection.id)) {
                         HStack(spacing: 12) {
                             PosterImage(url: collection.imageURL)
@@ -413,7 +413,13 @@ struct BookmarksView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
-                                Text("Тайтлов: \(collection.releaseCount) · В избранном: \(collection.favoriteCount)")
+                                if !collection.details.isEmpty {
+                                    Text(collection.details)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                                Text("Тайтлов: \(collection.releaseCount) · В избранном: \(collection.favoritesCount)")
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
                             }
