@@ -100,8 +100,8 @@ struct LibraryHistoryTests {
 
     @Test("Clock formatting uses m:ss and h:mm:ss")
     func clock() {
-        #expect(BookmarksView.clock(0) == "0:00")
-        #expect(BookmarksView.clock(125) == "2:05")
-        #expect(BookmarksView.clock(3725) == "1:02:05")
+        #expect(AnixraFormatters.clock(0) == "0:00")
+        #expect(AnixraFormatters.clock(125) == "2:05")
+        #expect(AnixraFormatters.clock(3725) == "1:02:05")
     }
 }
