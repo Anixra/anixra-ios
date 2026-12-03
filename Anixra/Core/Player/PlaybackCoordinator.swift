@@ -220,7 +220,7 @@ final class PlaybackCoordinator {
             center.nextTrackCommand.addTarget { [weak self] _ in
                 Task { @MainActor [weak self] in
                     if let next = self?.viewModel?.nextEpisode {
-                        self?.viewModel?.select(episode: next, autoplay: true)
+                        self?.viewModel?.select(episode: next)
                     }
                 }
                 return .success
@@ -228,7 +228,7 @@ final class PlaybackCoordinator {
             center.previousTrackCommand.addTarget { [weak self] _ in
                 Task { @MainActor [weak self] in
                     if let prev = self?.viewModel?.previousEpisode {
-                        self?.viewModel?.select(episode: prev, autoplay: true)
+                        self?.viewModel?.select(episode: prev)
                     }
                 }
                 return .success
