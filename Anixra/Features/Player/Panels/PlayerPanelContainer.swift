@@ -12,7 +12,7 @@ struct PlayerPanelContainer: View {
     var body: some View {
         GeometryReader { proxy in
             let width = isLandscape ? min(340, proxy.size.width * 0.55) : proxy.size.width
-            let height = isLandscape ? proxy.size.height : min(proxy.size.height * 0.72, 640)
+            let height = isLandscape ? proxy.size.height : panelHeight(in: proxy.size)
 
             ZStack(alignment: isLandscape ? .trailing : .bottom) {
                 Color.black.opacity(0.35)
@@ -31,6 +31,29 @@ struct PlayerPanelContainer: View {
             }
         }
         .ignoresSafeArea(edges: isLandscape ? [.vertical, .trailing] : .bottom)
+    }
+
+    /// A sheet sized to its content, not one fixed 72% for every panel. The
+    /// quality panel with two streams stays small; a long dubber list scrolls
+    /// inside the same 70% ceiling.
+    private func panelHeight(in size: CGSize) -> CGFloat {
+        let maxHeight = min(size.height * 0.7, 640)
+        let rows: Int
+        switch panel {
+        case .episodes:
+            let count = max(model.episodes.count, 1)
+            rows = min(max((count + 4) / 5, 1), 6)
+        case .dubbers:
+            rows = min(max(model.dubbers.count, 1), 6)
+        case .sources:
+            rows = max(model.sources.count, 1)
+        case .quality:
+            rows = max(model.streams.count, 1)
+        case .settings:
+            rows = 8
+        }
+        let content = 56 + CGFloat(rows) * 48 + 24
+        return min(max(content, 200), maxHeight)
     }
 
     private var panelBody: some View {

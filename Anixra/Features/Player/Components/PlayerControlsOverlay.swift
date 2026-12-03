@@ -1,34 +1,45 @@
 import SwiftUI
 
-/// Two gradients, never a solid black wash over the middle of the video.
+/// Two gradients, never a solid black wash over the middle of the video. The
+/// heights follow the video surface, so the portrait 16:9 area is not covered
+/// by a landscape-sized scrim.
 struct PlayerScrim: View {
+    var compact = false
+
     var body: some View {
-        VStack(spacing: 0) {
-            LinearGradient(
-                colors: [.black.opacity(0.75), .clear],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 180)
-            Spacer(minLength: 0)
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.9)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 230)
+        GeometryReader { proxy in
+            let height = max(proxy.size.height, 1)
+            let topHeight = compact ? height * 0.42 : min(180, height * 0.35)
+            let bottomHeight = compact ? height * 0.54 : min(230, height * 0.4)
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [.black.opacity(0.75), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: topHeight)
+                Spacer(minLength: 0)
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.9)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: bottomHeight)
+            }
         }
     }
 }
 
 struct PlayerControlsOverlay: View {
     let model: PlayerViewModel
+    var compact = false
+    var insets = PlayerEdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20)
 
     var body: some View {
         ZStack {
-            PlayerScrim()
+            PlayerScrim(compact: compact)
                 .allowsHitTesting(false)
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: compact ? [] : .all)
 
             if model.controlsLocked {
                 PlayerIconButton(
@@ -41,12 +52,14 @@ struct PlayerControlsOverlay: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    PlayerTopBar(model: model)
+                    PlayerTopBar(model: model, compact: compact)
                     Spacer(minLength: 0)
-                    PlayerBottomBar(model: model)
+                    PlayerBottomBar(model: model, compact: compact)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+                .padding(.top, insets.top)
+                .padding(.bottom, insets.bottom)
+                .padding(.leading, insets.leading)
+                .padding(.trailing, insets.trailing)
 
                 PlayerCenterControls(model: model)
             }
@@ -56,9 +69,12 @@ struct PlayerControlsOverlay: View {
 
 struct PlayerTopBar: View {
     let model: PlayerViewModel
+    var compact = false
     @Environment(AppEnvironment.self) private var environment
 
     private var pip: PictureInPictureManager { environment.playback.pictureInPicture }
+
+    private var canUsePiP: Bool { pip.isPossible || pip.isActive }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -70,29 +86,33 @@ struct PlayerTopBar: View {
                 model.requestClose()
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.release.title)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                if let subtitle = model.episodeSubtitle {
-                    Text(subtitle)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.7))
+            if !compact {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.release.title)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
+                    if let subtitle = model.episodeSubtitle {
+                        Text(subtitle)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1)
+                    }
                 }
             }
 
             Spacer(minLength: 8)
 
-            if pip.isPossible || pip.isActive {
-                PlayerIconButton(
-                    symbol: pip.isActive ? "pip.exit" : "pip.enter",
-                    label: pip.isActive ? "Выйти из картинки в картинке" : "Картинка в картинке",
-                    backgroundOpacity: 0
-                ) {
-                    pip.toggle()
-                }
+            PlayerIconButton(
+                symbol: pip.isActive ? "pip.exit" : "pip.enter",
+                label: pip.isActive ? "Выйти из картинки в картинке" : "Картинка в картинке",
+                backgroundOpacity: 0,
+                isEnabled: canUsePiP,
+                hint: canUsePiP
+                    ? nil
+                    : "Недоступно, пока видео готовится или поток не поддерживает PiP"
+            ) {
+                pip.toggle()
             }
 
             PlayerIconButton(
@@ -108,10 +128,11 @@ struct PlayerTopBar: View {
 
 struct PlayerBottomBar: View {
     let model: PlayerViewModel
+    var compact = false
 
     var body: some View {
         VStack(spacing: 4) {
-            if model.openingSkipTarget != nil {
+            if !compact, model.openingSkipTarget != nil {
                 Button {
                     model.skipOpening()
                 } label: {
@@ -128,50 +149,36 @@ struct PlayerBottomBar: View {
 
             PlayerTimeline(model: model)
 
-            HStack(spacing: 8) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        PlayerChip(
-                            title: "Серии",
-                            value: model.selectedEpisode.map { "\($0.position)" }
-                        ) {
-                            model.open(.episodes)
-                        }
-                        PlayerChip(title: "Озвучка", value: model.selectedDubber?.name) {
-                            model.open(.dubbers)
-                        }
-                        PlayerChip(title: "Источник", value: model.selectedSource?.name) {
-                            model.open(.sources)
-                        }
-                        PlayerChip(title: "Качество", value: model.selectedStream?.quality) {
-                            model.open(.quality)
-                        }
+            if !compact {
+                HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        PlayerParameterChips(model: model)
                     }
-                }
 
-                PlayerIconButton(
-                    symbol: "lock.open",
-                    label: "Заблокировать управление",
-                    size: 17,
-                    diameter: 40,
-                    backgroundOpacity: 0
-                ) {
-                    model.lockControls()
-                }
-
-                if model.hasNextEpisode {
                     PlayerIconButton(
-                        symbol: "forward.end.fill",
-                        label: "Следующая серия",
-                        size: 18,
+                        symbol: "lock.fill",
+                        label: "Заблокировать управление",
+                        size: 17,
                         diameter: 40,
                         backgroundOpacity: 0
                     ) {
-                        model.playNext()
+                        model.lockControls()
+                    }
+
+                    if model.hasNextEpisode {
+                        PlayerIconButton(
+                            symbol: "forward.end.fill",
+                            label: "Следующая серия",
+                            size: 18,
+                            diameter: 40,
+                            backgroundOpacity: 0
+                        ) {
+                            model.playNext()
+                        }
                     }
                 }
+                .frame(height: 44)
             }
-            .frame(height: 44)
         }
     }
 }

@@ -98,14 +98,15 @@ final class PlayerViewModel {
     var isSessionActive: Bool { !isShutDown }
     var rate: Double { preferences.rate }
 
-    var videoGravity: AVLayerVideoGravity {
-        preferences.fillsScreen ? .resizeAspectFill : .resizeAspect
+    /// Fill is a landscape preference only: the portrait video always keeps its
+    /// own aspect ratio and never crops.
+    func videoGravity(isLandscape: Bool) -> AVLayerVideoGravity {
+        isLandscape && preferences.fillsScreen ? .resizeAspectFill : .resizeAspect
     }
 
     var episodeSubtitle: String? {
         guard let episode = selectedEpisode else { return nil }
-        let name = episode.name.isEmpty ? "Серия \(episode.position)" : "Серия \(episode.position) · \(episode.name)"
-        return name
+        return PlayerEpisodeTitle.subtitle(position: episode.position, name: episode.name)
     }
 
     var nextEpisode: Episode? {

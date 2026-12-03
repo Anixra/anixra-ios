@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Full-screen custom player. The composition order is fixed: black, video,
 /// gestures, gradients and controls, loading/error, then the active panel.
@@ -49,6 +50,10 @@ private struct PlayerStage: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
+    /// Read from the key window because a `GeometryReader` that ignores the
+    /// safe area reports zero insets.
+    @State private var safeArea: UIEdgeInsets = .zero
+
     private var panelTransition: AnyTransition {
         verticalSizeClass == .compact
             ? .move(edge: .trailing).combined(with: .opacity)
@@ -56,61 +61,115 @@ private struct PlayerStage: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black
-                .ignoresSafeArea()
-
-            PlayerSurface(
-                player: model.avPlayer,
-                gravity: model.videoGravity,
-                onLayerReady: { layer in
-                    // Registering the PiP controller mutates observable state;
-                    // do it after the view update, never during it.
-                    Task { @MainActor in
-                        guard environment.playback.viewModel === model else { return }
-                        environment.playback.pictureInPicture.configure(layer: layer)
-                    }
-                }
+        GeometryReader { proxy in
+            let metrics = PlayerLayoutMetrics(
+                size: proxy.size,
+                safeAreaTop: safeArea.top,
+                safeAreaLeft: safeArea.left,
+                safeAreaRight: safeArea.right,
+                safeAreaBottom: safeArea.bottom
             )
-            .ignoresSafeArea()
 
-            PlayerGestureSurface(model: model)
-                .ignoresSafeArea()
+            ZStack(alignment: .topLeading) {
+                Color.black
 
-            if model.controlsVisible || model.controlsLocked {
-                PlayerControlsOverlay(model: model)
-                    .transition(.opacity)
-            }
+                videoLayer(metrics)
+                gestureLayer(metrics)
 
-            PlayerLoadingOverlay(model: model)
-
-            if let panel = model.activePanel {
-                PlayerPanelContainer(panel: panel, model: model)
-                    .transition(panelTransition)
-                    .zIndex(10)
-            }
-
-            if let notice = model.notice {
-                VStack {
-                    Spacer()
-                    Text(notice)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 120)
-                        .onTapGesture { model.dismissNotice() }
+                if !metrics.isLandscape, !model.controlsLocked {
+                    PlayerPortraitInfo(model: model, insets: metrics.infoInsets)
+                        .frame(width: metrics.infoRect.width, height: metrics.infoRect.height)
+                        .position(x: metrics.infoRect.midX, y: metrics.infoRect.midY)
                 }
-                .transition(.opacity)
-                .zIndex(11)
+
+                controlsLayer(metrics)
+
+                PlayerLoadingOverlay(model: model)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if let panel = model.activePanel {
+                    PlayerPanelContainer(panel: panel, model: model)
+                        .transition(panelTransition)
+                        .zIndex(10)
+                }
+
+                if let notice = model.notice {
+                    VStack {
+                        Spacer()
+                        Text(notice)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, 120)
+                            .onTapGesture { model.dismissNotice() }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+                    .zIndex(11)
+                }
             }
         }
+        .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.2), value: model.controlsVisible)
         .animation(.easeInOut(duration: 0.24), value: model.activePanel)
         .animation(.easeInOut(duration: 0.24), value: model.phase)
         .animation(.easeInOut(duration: 0.2), value: model.notice)
+        .onAppear { safeArea = PlayerSafeArea.insets }
+        .onChange(of: verticalSizeClass) { _, _ in
+            safeArea = PlayerSafeArea.insets
+        }
+    }
+
+    /// One stable `PlayerSurface` for both compositions. Only its frame and
+    /// position change on rotation, so the AVPlayerLayer and the PiP controller
+    /// are never recreated.
+    private func videoLayer(_ metrics: PlayerLayoutMetrics) -> some View {
+        PlayerSurface(
+            player: model.avPlayer,
+            gravity: model.videoGravity(isLandscape: metrics.isLandscape),
+            onLayerReady: { layer in
+                // Registering the PiP controller mutates observable state;
+                // do it after the view update, never during it.
+                Task { @MainActor in
+                    guard environment.playback.viewModel === model else { return }
+                    environment.playback.pictureInPicture.configure(layer: layer)
+                }
+            }
+        )
+        .frame(width: metrics.videoRect.width, height: metrics.videoRect.height)
+        .position(x: metrics.videoRect.midX, y: metrics.videoRect.midY)
+    }
+
+    private func gestureLayer(_ metrics: PlayerLayoutMetrics) -> some View {
+        PlayerGestureSurface(model: model)
+            .frame(width: metrics.videoRect.width, height: metrics.videoRect.height)
+            .position(x: metrics.videoRect.midX, y: metrics.videoRect.midY)
+    }
+
+    @ViewBuilder
+    private func controlsLayer(_ metrics: PlayerLayoutMetrics) -> some View {
+        if model.controlsVisible || model.controlsLocked {
+            if metrics.isLandscape {
+                PlayerControlsOverlay(
+                    model: model,
+                    compact: false,
+                    insets: metrics.controlsInsets
+                )
+                .transition(.opacity)
+            } else {
+                PlayerControlsOverlay(
+                    model: model,
+                    compact: true,
+                    insets: metrics.controlsInsets
+                )
+                .frame(width: metrics.videoRect.width, height: metrics.videoRect.height)
+                .position(x: metrics.videoRect.midX, y: metrics.videoRect.midY)
+                .transition(.opacity)
+            }
+        }
     }
 }

@@ -105,6 +105,29 @@ enum PlayerTimelineMath {
     }
 }
 
+/// One label for an episode. Providers sometimes put "Серия 3" in `name`
+/// already; prefixing it again would read "Серия 3 · Серия 3".
+enum PlayerEpisodeTitle {
+    static func subtitle(position: Int, name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "Серия \(position)" }
+        guard !hasSeriesPrefix(trimmed, position: position) else { return trimmed }
+        return "Серия \(position) · \(trimmed)"
+    }
+
+    private static func hasSeriesPrefix(_ name: String, position: Int) -> Bool {
+        let lowered = name.lowercased()
+        for prefix in ["серия", "эпизод", "series", "episode"] where lowered.hasPrefix(prefix) {
+            let rest = lowered
+                .dropFirst(prefix.count)
+                .drop(while: { $0 == " " || $0 == "#" || $0 == "." || $0 == ":" })
+            let digits = rest.prefix(while: { $0.isNumber })
+            if !digits.isEmpty, Int(digits) == position { return true }
+        }
+        return false
+    }
+}
+
 enum PlayerTimeFormatter {
     static func string(from seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }

@@ -292,6 +292,73 @@ struct PlayerTimelineTests {
     }
 }
 
+// MARK: - Layout and episode titles
+
+@Suite("Player layout")
+struct PlayerLayoutTests {
+    @Test("Portrait keeps a 16:9 video on top and gives the rest to the info section")
+    func portrait() {
+        let metrics = PlayerLayoutMetrics(
+            size: CGSize(width: 393, height: 852),
+            safeAreaTop: 59,
+            safeAreaLeft: 0,
+            safeAreaRight: 0,
+            safeAreaBottom: 34
+        )
+        #expect(!metrics.isLandscape)
+        #expect(metrics.videoRect == CGRect(x: 0, y: 0, width: 393, height: 221.0625))
+        #expect(metrics.infoRect.minY == metrics.videoRect.maxY)
+        #expect(metrics.infoRect.height == 852 - metrics.videoRect.height)
+        #expect(metrics.controlsInsets.top == 67)
+        #expect(metrics.infoInsets.bottom == 46)
+    }
+
+    @Test("Landscape uses the whole screen and keeps the notch sides clear")
+    func landscape() {
+        let metrics = PlayerLayoutMetrics(
+            size: CGSize(width: 852, height: 393),
+            safeAreaTop: 0,
+            safeAreaLeft: 59,
+            safeAreaRight: 59,
+            safeAreaBottom: 21
+        )
+        #expect(metrics.isLandscape)
+        #expect(metrics.videoRect == CGRect(x: 0, y: 0, width: 852, height: 393))
+        #expect(metrics.infoRect == .zero)
+        #expect(metrics.controlsInsets.leading == 79)
+        #expect(metrics.controlsInsets.trailing == 79)
+    }
+
+    @Test("A short portrait screen never gives the video more than half")
+    func shortScreen() {
+        let metrics = PlayerLayoutMetrics(
+            size: CGSize(width: 393, height: 300),
+            safeAreaTop: 0,
+            safeAreaLeft: 0,
+            safeAreaRight: 0,
+            safeAreaBottom: 0
+        )
+        #expect(metrics.videoRect.height == 150)
+    }
+}
+
+@Suite("Episode titles")
+struct PlayerEpisodeTitleTests {
+    @Test("A provider-supplied series prefix is not duplicated")
+    func prefix() {
+        #expect(PlayerEpisodeTitle.subtitle(position: 3, name: "Серия 3") == "Серия 3")
+        #expect(PlayerEpisodeTitle.subtitle(position: 3, name: "серия #3. Финал") == "серия #3. Финал")
+        #expect(PlayerEpisodeTitle.subtitle(position: 12, name: "Episode 12") == "Episode 12")
+    }
+
+    @Test("A real name is appended exactly once")
+    func named() {
+        #expect(PlayerEpisodeTitle.subtitle(position: 2, name: "Финал") == "Серия 2 · Финал")
+        #expect(PlayerEpisodeTitle.subtitle(position: 2, name: "   ") == "Серия 2")
+        #expect(PlayerEpisodeTitle.subtitle(position: 2, name: "Серия 1") == "Серия 2 · Серия 1")
+    }
+}
+
 // MARK: - Preferences
 
 @Suite("Playback preferences")
