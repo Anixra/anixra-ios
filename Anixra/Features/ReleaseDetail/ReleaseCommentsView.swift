@@ -8,7 +8,7 @@ final class ReleaseCommentsViewModel {
         case failed(String)
     }
 
-    static let pageSize = 25
+    nonisolated static let pageSize = 25
     private static let requestTimeout: Double = 30
 
     let releaseID: Int
