@@ -398,15 +398,27 @@ struct HomeView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
-            // Two trailing items keep both Notifications and Profile visible on
-            // iOS 26 `.inlineLarge` without overflow-hiding the bell.
+            // Keep Notifications + Filters grouped in the first trailing item
+            // and Profile in the second so iOS 26 `.inlineLarge` keeps all
+            // three actions visible without overflowing the bell.
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: AppRoute.notifications) {
-                    Image(systemName: environment.notifications.unread > 0 ? "bell.badge.fill" : "bell")
+                HStack(spacing: 14) {
+                    NavigationLink(value: AppRoute.notifications) {
+                        Image(systemName: environment.notifications.unread > 0 ? "bell.badge.fill" : "bell")
+                    }
+                    .accessibilityLabel(environment.notifications.unread > 0
+                        ? "Уведомления, непрочитанных: \(environment.notifications.unread)"
+                        : "Уведомления")
+
+                    Button {
+                        showFilters = true
+                    } label: {
+                        Image(systemName: environment.search.activeFilterCount > 0
+                              ? "line.3.horizontal.decrease.circle.fill"
+                              : "line.3.horizontal.decrease.circle")
+                    }
+                    .accessibilityLabel("Фильтры")
                 }
-                .accessibilityLabel(environment.notifications.unread > 0
-                    ? "Уведомления, непрочитанных: \(environment.notifications.unread)"
-                    : "Уведомления")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.profile(nil)) {
@@ -558,18 +570,16 @@ struct HomeView: View {
             .padding(.leading, 16)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        ForEach(HomeSection.allCases) { section in
-                            Button {
-                                select(section)
-                            } label: {
-                                Text(section.title)
-                                    .anixraFilterChip(isSelected: model?.section == section)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(model?.section == section ? .isSelected : [])
+                HStack(spacing: 8) {
+                    ForEach(HomeSection.allCases) { section in
+                        Button {
+                            select(section)
+                        } label: {
+                            Text(section.title)
+                                .anixraFilterChip(isSelected: model?.section == section)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(model?.section == section ? .isSelected : [])
                     }
                 }
             }

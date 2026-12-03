@@ -6,6 +6,7 @@ final class BookmarksViewModel {
     enum Mode: String, CaseIterable, Identifiable {
         case lists
         case history
+        case collections
 
         var id: String { rawValue }
 
@@ -13,18 +14,32 @@ final class BookmarksViewModel {
             switch self {
             case .lists: "Списки"
             case .history: "История"
+            case .collections: "Коллекции"
             }
         }
     }
 
     var mode: Mode = .lists
     private(set) var isLoading = false
-    private(set) var isLoadingMoreHistory = false
-    private(set) var remoteHistory: [AnimeRelease] = []
-    private(set) var hasMoreHistory = false
-    var errorMessage: String?
 
+    // Remote history
+    private(set) var remoteHistory: [AnimeRelease] = []
+    private(set) var isLoadingMoreHistory = false
+    private(set) var hasMoreHistory = false
     private var historyPage = 0
+
+    // Favorites (authenticated)
+    private(set) var favoriteReleases: [AnimeRelease] = []
+    private(set) var favoritesTotal = 0
+
+    // Collections (authenticated)
+    private(set) var savedCollections: [ProfileCollection] = []
+    private(set) var myCollections: [ProfileCollection] = []
+    private(set) var isLoadingMoreSavedCollections = false
+    private(set) var hasMoreSavedCollections = false
+    private var savedCollectionsPage = 0
+
+    var errorMessage: String?
     private var generation = 0
 
     func synchronize(_ environment: AppEnvironment) async {
@@ -36,16 +51,46 @@ final class BookmarksViewModel {
         defer { isLoading = false }
         do {
             await environment.synchronizeBookmarks()
-            if environment.session.isSignedIn {
-                let page = try await environment.api.history(page: 0)
-                guard generation == currentGen else { return }
-                remoteHistory = page.content
-                historyPage = 1
-                hasMoreHistory = !page.content.isEmpty && (page.totalCount == 0 || page.content.count < page.totalCount)
-            } else {
+            guard environment.session.isSignedIn else {
                 remoteHistory = []
                 historyPage = 0
                 hasMoreHistory = false
+                favoriteReleases = []
+                favoritesTotal = 0
+                savedCollections = []
+                myCollections = []
+                savedCollectionsPage = 0
+                hasMoreSavedCollections = false
+                return
+            }
+
+            async let historyTask = environment.api.history(page: 0)
+            async let favoritesTask = environment.api.favoriteReleases(page: 0)
+            async let savedCollectionsTask = environment.api.favoriteCollections(page: 0)
+
+            let historyPageResult = try await historyTask
+            guard generation == currentGen else { return }
+            remoteHistory = historyPageResult.content
+            historyPage = 1
+            hasMoreHistory = !historyPageResult.content.isEmpty
+                && (historyPageResult.totalCount == 0 || historyPageResult.content.count < historyPageResult.totalCount)
+
+            if let favs = try? await favoritesTask, generation == currentGen {
+                favoriteReleases = favs.content
+                favoritesTotal = favs.totalCount > 0 ? favs.totalCount : favs.content.count
+            }
+
+            if let saved = try? await savedCollectionsTask, generation == currentGen {
+                savedCollections = saved.content
+                savedCollectionsPage = 1
+                hasMoreSavedCollections = !saved.content.isEmpty
+                    && (saved.totalCount == 0 || saved.content.count < saved.totalCount)
+            }
+
+            if let profileID = environment.session.profile?.id,
+               let mine = try? await environment.api.profileCollections(profileId: profileID, page: 0),
+               generation == currentGen {
+                myCollections = mine.content
             }
         } catch {
             guard generation == currentGen else { return }
@@ -71,11 +116,31 @@ final class BookmarksViewModel {
             // Keep existing rows visible if paging fails.
         }
     }
+
+    func loadMoreSavedCollections(_ environment: AppEnvironment) async {
+        guard environment.session.isSignedIn, hasMoreSavedCollections, !isLoadingMoreSavedCollections else { return }
+        let currentGen = generation
+        let nextPage = savedCollectionsPage
+        isLoadingMoreSavedCollections = true
+        defer { isLoadingMoreSavedCollections = false }
+        do {
+            let page = try await environment.api.favoriteCollections(page: nextPage)
+            guard generation == currentGen else { return }
+            let existing = Set(savedCollections.map(\.id))
+            let fresh = page.content.filter { !existing.contains($0.id) }
+            savedCollections.append(contentsOf: fresh)
+            savedCollectionsPage = nextPage + 1
+            hasMoreSavedCollections = !fresh.isEmpty && (page.totalCount == 0 || savedCollections.count < page.totalCount)
+        } catch {
+            // Keep existing rows visible if paging fails.
+        }
+    }
 }
 
 struct BookmarksView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: BookmarksViewModel?
+    @State private var authMode: AuthMode?
 
     var body: some View {
         ScrollView {
@@ -123,7 +188,15 @@ struct BookmarksView: View {
                 .accessibilityLabel("Профиль")
             }
         }
+        .sheet(item: $authMode) { mode in
+            AuthView(initialMode: mode)
+                .environment(environment)
+                .environment(environment.session)
+        }
         .refreshable { await model?.synchronize(environment) }
+        .onChange(of: environment.session.isSignedIn) { _, _ in
+            Task { await model?.synchronize(environment) }
+        }
         .task {
             guard model == nil else { return }
             model = BookmarksViewModel()
@@ -135,13 +208,15 @@ struct BookmarksView: View {
     private func content(_ model: BookmarksViewModel) -> some View {
         switch model.mode {
         case .lists:
-            listsContent
+            listsContent(model)
         case .history:
             historyContent(model)
+        case .collections:
+            collectionsContent(model)
         }
     }
 
-    private var listsContent: some View {
+    private func listsContent(_ model: BookmarksViewModel) -> some View {
         VStack(alignment: .leading, spacing: 22) {
             ForEach(BookmarkStatus.allCases) { (status: BookmarkStatus) in
                 BookmarkCarouselSection(
@@ -154,6 +229,91 @@ struct BookmarksView: View {
                         Task { try? await environment.setBookmark(release, status: nil) }
                     }
                 )
+            }
+
+            favoritesSection(model)
+        }
+    }
+
+    private func favoritesSection(_ model: BookmarksViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.pink.opacity(0.18))
+                    .frame(width: 28, height: 28)
+                    .overlay {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.pink)
+                    }
+
+                Text("Избранное")
+                    .font(.title3.weight(.bold))
+
+                if model.favoritesTotal > 0 {
+                    Text("(\(model.favoritesTotal))")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 8)
+
+                if environment.session.isSignedIn && !model.favoriteReleases.isEmpty {
+                    NavigationLink {
+                        FavoriteReleasesDetailView()
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("Все")
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.indigo)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+
+            if !environment.session.isSignedIn {
+                HStack(spacing: 10) {
+                    Image(systemName: "heart")
+                        .foregroundStyle(.secondary)
+                    Text("Войдите, чтобы видеть избранные релизы")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("Войти") { authMode = .password }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .anixraCardSurface(cornerRadius: 14)
+                .padding(.horizontal, 16)
+            } else if model.favoriteReleases.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "heart")
+                        .foregroundStyle(.secondary)
+                    Text("В избранном пока пусто")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 16)
+                .anixraCardSurface(cornerRadius: 14)
+                .padding(.horizontal, 16)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(model.favoriteReleases.prefix(15)) { release in
+                            ReleaseCard(release: release)
+                                .frame(width: 128)
+                        }
+                    }
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
             }
         }
     }
@@ -187,6 +347,99 @@ struct BookmarksView: View {
                 if model.isLoadingMoreHistory {
                     ProgressView()
                         .padding(.vertical, 8)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    @ViewBuilder
+    private func collectionsContent(_ model: BookmarksViewModel) -> some View {
+        if !environment.session.isSignedIn {
+            VStack(spacing: 14) {
+                ContentUnavailableView(
+                    "Коллекции аккаунта",
+                    systemImage: "square.stack.3d.up",
+                    description: Text("Войдите, чтобы открыть сохранённые и собственные подборки аниме")
+                )
+                HStack(spacing: 12) {
+                    Button("Войти") { authMode = .password }
+                        .buttonStyle(.borderedProminent)
+                    Button("QR-код") { authMode = .qr }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 260)
+            .padding(.horizontal, 16)
+        } else if model.savedCollections.isEmpty && model.myCollections.isEmpty {
+            ContentUnavailableView(
+                "Коллекций пока нет",
+                systemImage: "square.stack.3d.up",
+                description: Text("Сохраняйте подборки из раздела «Обзор» — они появятся здесь")
+            )
+            .frame(maxWidth: .infinity, minHeight: 260)
+        } else {
+            VStack(alignment: .leading, spacing: 20) {
+                if !model.myCollections.isEmpty {
+                    collectionGroup(title: "Мои коллекции", items: model.myCollections, isPagedSaved: false, model: model)
+                }
+                if !model.savedCollections.isEmpty {
+                    collectionGroup(title: "Сохранённые коллекции", items: model.savedCollections, isPagedSaved: true, model: model)
+                }
+            }
+        }
+    }
+
+    private func collectionGroup(
+        title: String,
+        items: [ProfileCollection],
+        isPagedSaved: Bool,
+        model: BookmarksViewModel
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, 16)
+
+            LazyVStack(spacing: 10) {
+                ForEach(items) { collection in
+                    NavigationLink(value: AppRoute.collection(collection.id)) {
+                        HStack(spacing: 12) {
+                            PosterImage(url: collection.imageURL)
+                                .frame(width: 62, height: 86)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(collection.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                if !collection.description.isEmpty {
+                                    Text(collection.description)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                                Text("Тайтлов: \(collection.releaseCount) · В избранном: \(collection.favoriteCount)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(10)
+                        .anixraCardSurface(cornerRadius: 16)
+                    }
+                    .buttonStyle(.plain)
+                    .task {
+                        if isPagedSaved && collection.id == items.last?.id {
+                            await model.loadMoreSavedCollections(environment)
+                        }
+                    }
+                }
+                if isPagedSaved && model.isLoadingMoreSavedCollections {
+                    ProgressView().padding(.vertical, 8)
                 }
             }
             .padding(.horizontal, 16)
@@ -353,7 +606,7 @@ private struct BookmarkCarouselSection: View {
     }
 }
 
-// MARK: - Drilldown List View
+// MARK: - Drilldown List Views
 
 struct BookmarkListDetailView: View {
     enum SortOption: String, CaseIterable, Identifiable {
@@ -374,9 +627,13 @@ struct BookmarkListDetailView: View {
     @State private var query = ""
     @State private var sortOption: SortOption = .recent
     @State private var isCompactList = false
+    @State private var hideAnnounced = false
 
     private var filteredRecords: [BookmarkRecord] {
         var items = environment.library.bookmarks.filter { $0.status == status }
+        if hideAnnounced {
+            items = items.filter { $0.release.statusId != 3 }
+        }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             items = items.filter {
@@ -404,7 +661,7 @@ struct BookmarkListDetailView: View {
                 ContentUnavailableView(
                     query.isEmpty ? "Список пуст" : "Ничего не найдено",
                     systemImage: status.symbolName,
-                    description: Text(query.isEmpty ? "Добавьте релизы со страницы аниме" : "Измените поисковый запрос")
+                    description: Text(query.isEmpty ? "Добавьте релизы со страницы аниме" : "Измените запрос или фильтры")
                 )
                 .frame(maxWidth: .infinity, minHeight: 280)
             } else if isCompactList {
@@ -433,6 +690,7 @@ struct BookmarkListDetailView: View {
                             Text(option.label).tag(option)
                         }
                     }
+                    Toggle("Скрыть анонсы", isOn: $hideAnnounced)
                     Divider()
                     Button {
                         isCompactList.toggle()
@@ -484,6 +742,110 @@ struct BookmarkListDetailView: View {
             .anixraCardSurface(cornerRadius: 16)
         }
         .buttonStyle(.plain)
+    }
+}
+
+struct FavoriteReleasesDetailView: View {
+    @Environment(AppEnvironment.self) private var environment
+    @State private var releases: [AnimeRelease] = []
+    @State private var isLoading = false
+    @State private var isLoadingMore = false
+    @State private var hasMore = false
+    @State private var page = 0
+    @State private var sort: Int = 0
+    @State private var hideAnnounced = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        ScrollView {
+            if isLoading && releases.isEmpty {
+                ProgressView("Загрузка избранного…")
+                    .frame(maxWidth: .infinity, minHeight: 280)
+            } else if let errorMessage, releases.isEmpty {
+                ErrorRetryView(message: errorMessage) { Task { await load(refresh: true) } }
+            } else if releases.isEmpty {
+                ContentUnavailableView(
+                    "В избранном пусто",
+                    systemImage: "heart",
+                    description: Text("Отмечайте понравившиеся релизы сердечком")
+                )
+                .frame(maxWidth: .infinity, minHeight: 280)
+            } else {
+                LazyVStack(spacing: 14) {
+                    ReleaseGrid(releases: releases)
+                    if hasMore {
+                        ProgressView()
+                            .padding(.vertical, 10)
+                            .task { await loadMore() }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .navigationTitle("Избранное")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Сортировка", selection: $sort) {
+                        Text("По умолчанию").tag(0)
+                        Text("По алфавиту").tag(1)
+                        Text("По дате добавления").tag(2)
+                    }
+                    Toggle("Скрыть анонсы", isOn: $hideAnnounced)
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                }
+                .accessibilityLabel("Фильтр избранного")
+            }
+        }
+        .refreshable { await load(refresh: true) }
+        .onChange(of: sort) { _, _ in Task { await load(refresh: true) } }
+        .onChange(of: hideAnnounced) { _, _ in Task { await load(refresh: true) } }
+        .task {
+            if releases.isEmpty { await load(refresh: true) }
+        }
+    }
+
+    private func load(refresh: Bool) async {
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let result = try await environment.api.favoriteReleases(
+                page: 0,
+                sort: sort == 0 ? nil : sort,
+                filterAnnounce: hideAnnounced ? 1 : nil
+            )
+            releases = result.content
+            page = 1
+            hasMore = !result.content.isEmpty && (result.totalCount == 0 || result.content.count < result.totalCount)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func loadMore() async {
+        guard hasMore, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        do {
+            let result = try await environment.api.favoriteReleases(
+                page: page,
+                sort: sort == 0 ? nil : sort,
+                filterAnnounce: hideAnnounced ? 1 : nil
+            )
+            let existing = Set(releases.map(\.id))
+            let fresh = result.content.filter { !existing.contains($0.id) }
+            releases.append(contentsOf: fresh)
+            page += 1
+            hasMore = !fresh.isEmpty && (result.totalCount == 0 || releases.count < result.totalCount)
+        } catch {
+            // Keep existing items visible.
+        }
     }
 }
 

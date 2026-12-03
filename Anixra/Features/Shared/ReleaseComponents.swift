@@ -200,8 +200,8 @@ private struct AnixraCardSurfaceModifier: ViewModifier {
     }
 }
 
-/// Interactive pill for horizontal section/quick-action bars. Uses authentic
-/// iOS 26 Liquid Glass when unselected and a crisp indigo fill when selected.
+/// Interactive pill for horizontal section/quick-action bars. Uses crisp
+/// semantic contrast in both Light and Dark mode without specular glare.
 private struct AnixraFilterChipModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     let isSelected: Bool
@@ -219,11 +219,10 @@ private struct AnixraFilterChipModifier: ViewModifier {
                     Capsule()
                         .fill(Color(uiColor: colorScheme == .light ? .secondarySystemBackground : .tertiarySystemBackground))
                         .overlay {
-                            Capsule().stroke(Color.primary.opacity(colorScheme == .light ? 0.10 : 0.08), lineWidth: 0.75)
+                            Capsule().stroke(Color.primary.opacity(colorScheme == .light ? 0.12 : 0.10), lineWidth: 0.75)
                         }
                 }
             }
-            .glassEffect(isSelected ? .regular.tint(.indigo).interactive() : .regular.interactive(), in: Capsule())
     }
 }
 

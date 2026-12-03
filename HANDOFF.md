@@ -1,11 +1,11 @@
-# HANDOFF — Anixra 2.1, Этап 1 (Списки + Настройки)
+# HANDOFF — Anixra 2.1, Этап 1.1 (фикс чипов, кнопка фильтров Home, Избранное и Коллекции в Списках)
 
-- Дата / ветка / base SHA: 03.12.2026 / `main` / base `d88fae4` (Этап 0 `build` зелёный на CI `47197454195`, job `release` споткнулся на `503 Egress is over the account limit` на стороне GitHub Actions Blob).
-- Что сделано на Этапе 1:
-  - `BookmarksView.swift` переработан в «Списки» по механике `anilibria-ios` (`UserCollectionsV2`): `Списки | История`, секции-карусели с цветными иконками, счётчиками и `Все ›` → `BookmarkListDetailView` (поиск, сортировка, сетка/список, смена статуса), а также реальная постраничная загрузка `api.history(page:)` на вкладке История.
-  - `LocalLibraryStore.swift`: добавлен `persistHistoryDebounced()` для фонового JSON-кодирования при тиках воспроизведения на `.standard`.
-  - `SettingsView.swift` + `SettingsSubscreens.swift`: чистая 4-блочная структура Настроек без `Bundle ID`, `versionCode` и логов ошибок на главном экране — вся тех. диагностика перенесена в «О приложении → Диагностика для поддержки».
-- Следующий шаг: дождаться зелёного CI после пуша Этапа 1, затем переходить к Этапу 2 (Плеер 2.0 + нативные видеоэкстракторы Sibnet/RuTube/VK/OK/MailRu/SovetRomantica/StudioMir).
+- Дата / ветка / base SHA: 04.12.2026 / `main` / base `20cfbf5` (CI `47202456804` зелёный).
+- Что исправлено и добавлено по итогам dev40:
+  - `ReleaseComponents.swift`: убран двойной слой `.glassEffect` поверх `.background` у `AnixraFilterChipModifier` (исправлен засвет чипов и нечитаемость выбранной вкладки на Главной и в Обзоре).
+  - `HomeView.swift`: кнопка «Фильтры» возвращена в `.topBarTrailing` в группе с колокольчиком уведомлений (`HStack`) + отдельным пунктом `ProfileAvatar` — все 3 иконки видны под `.inlineLarge`.
+  - `AnixartAPIClient.swift` + `BookmarksView.swift`: добавлены `favoriteReleases` (`favorite/all/{page}`) и `favoriteCollections` (`collectionFavorite/all/{page}`); в «Списки» добавлены секция «Избранное» с детальным экраном `FavoriteReleasesDetailView` (сортировка + скрытие анонсов), вкладка «Коллекции» (мои + сохранённые коллекции) и скрытие анонсов в `BookmarkListDetailView`.
+- Следующий шаг: прогнать `workflow_dispatch` для снятия свежих CI-скринов, проанализировать их и перейти к Этапу 2 (Плеер 2.0 + нативные видеоэкстракторы).
 - Этап и acceptance IDs: этап 8 по `09_ROADMAP.md` — SET, AUTH, NTF, DWN, DAT. Предыдущие этапы 0–7 закрыты, их evidence — в `PROGRESS.md` и разделах ниже.
 - Что сделано на этапе 8 (в порядке коммитов):
   - `5218c5a` — тема `AppTheme` (system/light/dark) в `AppearancePreferences` + `UserDefaults`, применяется `preferredColorScheme` на `RootTabView`; плеер всегда тёмный; раздел «Оформление»; CI-хук `ANIXRA_THEME` и снимок `26-settings-theme-light`; `AppearancePreferencesTests`. Раздел «Воспроизведение» — только скорость и автопереход (те же `PlaybackPreferences`, скорость уходит в живой `AVPlayer`); PiP/режим экрана/озвучка/источник/качество остались в панели плеера по отзыву владельца.

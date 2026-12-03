@@ -337,6 +337,17 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "profile/list/all/\(status)/\(page)"))
     }
 
+    func favoriteReleases(page: Int = 0, sort: Int? = nil, filterAnnounce: Int? = nil) async throws -> Page<AnimeRelease> {
+        var query: [URLQueryItem] = []
+        if let sort { query.append(URLQueryItem(name: "sort", value: "\(sort)")) }
+        if let filterAnnounce { query.append(URLQueryItem(name: "filter_announce", value: "\(filterAnnounce)")) }
+        return try await send(Endpoint(path: "favorite/all/\(page)", query: query))
+    }
+
+    func favoriteCollections(page: Int = 0) async throws -> Page<ProfileCollection> {
+        try await send(Endpoint(path: "collectionFavorite/all/\(page)"))
+    }
+
     @discardableResult
     func addBookmark(releaseId: Int, status: Int) async throws -> APIResult {
         try await send(Endpoint(path: "profile/list/add/\(status)/\(releaseId)"))
