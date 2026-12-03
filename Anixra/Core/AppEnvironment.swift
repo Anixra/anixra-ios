@@ -78,6 +78,8 @@ final class AppEnvironment {
     /// The active playback session, its Picture in Picture controller and the
     /// preferences that survive a restart.
     let playback: PlaybackCoordinator
+    /// Unread notifications behind the bell in the Home toolbar.
+    let notifications: NotificationBadgeStore
     let router = AppRouter()
 
     init() {
@@ -101,6 +103,7 @@ final class AppEnvironment {
             session: session,
             preferences: PlaybackPreferences()
         )
+        self.notifications = NotificationBadgeStore(api: api, account: session)
         Task { try? await api.refreshMirrors() }
     }
 

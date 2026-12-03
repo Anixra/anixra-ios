@@ -386,6 +386,10 @@ struct HomeView: View {
                 model = HomeViewModel(api: environment.api, initialSection: initialSection, customFilter: environment.home.customFilter)
             }
             await model?.ensureLoaded()
+            await environment.notifications.refresh()
+        }
+        .onChange(of: environment.session.isSignedIn) { _, _ in
+            Task { await environment.notifications.refresh() }
         }
         .navigationTitle("Anixra")
         // iOS 26's inline-large title keeps the prominent title in the toolbar
@@ -397,6 +401,14 @@ struct HomeView: View {
             // `.inlineLarge` the title owns the leading slot on iOS 26, so a
             // leading toolbar item is demoted into the "…" overflow menu and
             // the profile avatar disappears behind it.
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: AppRoute.notifications) {
+                    Image(systemName: environment.notifications.unread > 0 ? "bell.badge.fill" : "bell")
+                }
+                .accessibilityLabel(environment.notifications.unread > 0
+                    ? "Уведомления, непрочитанных: \(environment.notifications.unread)"
+                    : "Уведомления")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showFilters = true

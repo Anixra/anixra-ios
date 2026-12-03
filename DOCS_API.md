@@ -316,6 +316,14 @@ AnixDart бросает `FormatException` на неизвестный тип б�
 
 Общие поля уведомления: `type` (`friend`, `episode`, `releaseComment`, `collectionComment`, `myCollection`, `article`, `articleComment`, `myArticle`, `relatedRelease`), `id`, `timestamp`, `is_new`, `is_pushed`, плюс полезная нагрузка по типу: `profile`, `status` (`REQUEST`/`ACCEPT`), `comment`/`parent_comment`, `article`, `release`, `episode` (`EpisodeCompact`). Страницы — с 0, как у остальных `Page`-эндпоинтов.
 
+Уточнения из APK 11 BETA 3 (`ProfileNotification` с `@JsonSubTypes`, `NotificationApi`, `NotificationsPresenter`):
+
+- `all` — полиморфная лента: `type` выбирает подкласс, поэтому каждый элемент несёт свою нагрузку, а не только `id`. Официальное приложение грузит её одним запросом; отдельные пути нужны для вкладок фильтра.
+- `myCollection` отдаёт комментарий под ключом `collection_comment`, `myArticle` — под `article_comment`; у `releaseComment`/`collectionComment`/`articleComment` — `comment` и `parent_comment`.
+- В `CommentCompact` id вложенного объекта — camelCase `embeddableId`, плюс `embeddableTitle`; у статьи ещё `embeddableDescription`.
+- `relatedRelease.release` может быть объектом `ReleaseCompact` или голым числом (`EntityReference`).
+- Фильтр «Только ответы» в приложении — это слияние трёх лент: `releaseComments`, `collectionComments`, `articleComments`; сортировка по `timestamp` по убыванию.
+
 Мутации — `GET /notification/read`, `GET /notification/delete/{type}/{id}`, `GET /notification/delete/all`, правки предпочтений (`.../edit`, POST `.../status/edit`, `.../type/edit`, `.../release/type/edit`) — вживую не проверялись и на чужом аккаунте не тестируются: NTF — NOT_TESTED до тестового аккаунта. Push (APNs) без серверной подписи — BLOCKED_PLATFORM; inbox от него не зависит.
 
 Источник контракта: AnixDart `lib/src/api/notification/*`, `lib/src/models/notification/{types,enums}.dart`. Проба — `_refs/notification_probe.py`, результат — `_refs/notification_probe.json`.

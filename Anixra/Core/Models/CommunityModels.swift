@@ -78,6 +78,48 @@ struct CommunityArticle: Decodable, Sendable, Identifiable, Hashable {
     }
 }
 
+extension CommunityArticle {
+    /// A row built from a compact article — a notification carries the channel
+    /// and the same block document, which is all the article sheet reads. Counts
+    /// and flags are not part of `ArticleCompact` and stay at zero here; the
+    /// sheet does not show them.
+    init(id: Int, channel: FeedChannelCompact?, document: ArticlePayload, creationDate: Int = 0) {
+        self.id = id
+        self.channel = channel
+        self.author = nil
+        self.creationDate = creationDate
+        self.lastUpdateDate = creationDate
+        self.commentCount = 0
+        self.repostCount = 0
+        self.voteCount = 0
+        self.vote = 0
+        self.isPinned = false
+        self.isMuted = false
+        self.isDeleted = false
+        self.document = document
+    }
+}
+
+extension FeedChannelCompact {
+    init(
+        id: Int,
+        title: String,
+        details: String = "",
+        cover: String? = nil,
+        avatar: String? = nil,
+        isBlog: Bool = false,
+        permission: Int = 0
+    ) {
+        self.id = id
+        self.title = title
+        self.details = details
+        self.cover = cover
+        self.avatar = avatar
+        self.isBlog = isBlog
+        self.permission = permission
+    }
+}
+
 /// The versioned block document of an article (AnixDart `ArticlePayload`).
 /// A payload that arrives as `{}` (contract fixtures) decodes to an empty
 /// document instead of failing the whole article.

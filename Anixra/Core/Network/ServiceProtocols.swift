@@ -74,7 +74,17 @@ protocol FeedAPI: Sendable {
     func channelArticles(channelId: Int, page: Int) async throws -> Page<CommunityArticle>
 }
 
-extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI, ReleaseCommentsAPI, ProfileSectionsAPI, FeedAPI {}
+/// The notification inbox reads of DOCS_API §19. Every path is confirmed to
+/// exist (guest probe 03.12.2026: HTTP 200, `{"code":401}`), but no list has
+/// been read live yet — it needs an account. Delete/clear stay out: they are
+/// destructive and need an authorized test account.
+protocol NotificationsAPI: Sendable {
+    func notifications(_ endpoint: NotificationEndpoint, page: Int) async throws -> NotificationPage
+    func notificationCount() async throws -> NotificationCountResponse
+    func markNotificationsRead() async throws -> APIResult
+}
+
+extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI, ReleaseCommentsAPI, ProfileSectionsAPI, FeedAPI, NotificationsAPI {}
 extension VideoExtractorResolver: StreamResolving {}
 
 /// Human readable names for providers that only offer an embedded web player.

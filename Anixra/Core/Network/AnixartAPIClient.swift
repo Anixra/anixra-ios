@@ -268,6 +268,26 @@ actor AnixartAPIClient {
         return response.types
     }
 
+    // MARK: - Notifications (DOCS_API §19)
+
+    /// One page of one notification feed. `all` is the polymorphic feed of the
+    /// official app; the other paths are its filtered tabs. Every path needs a
+    /// token: a guest gets HTTP 200 with `{"code":401}`.
+    func notifications(_ endpoint: NotificationEndpoint, page: Int = 0) async throws -> NotificationPage {
+        try await send(Endpoint(path: "notification/\(endpoint.path)/\(page)"))
+    }
+
+    func notificationCount() async throws -> NotificationCountResponse {
+        try await send(Endpoint(path: "notification/count"))
+    }
+
+    /// Marks every notification read. The only mutation the inbox performs, and
+    /// only on an explicit tap: the count badge would otherwise never clear.
+    @discardableResult
+    func markNotificationsRead() async throws -> APIResult {
+        try await send(Endpoint(path: "notification/read"))
+    }
+
     func episodeTypes(releaseId: Int) async throws -> [Dubber] {
         let response: DubberListResponse = try await send(Endpoint(path: "episode/\(releaseId)"))
         return response.types

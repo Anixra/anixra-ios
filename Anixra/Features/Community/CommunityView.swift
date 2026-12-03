@@ -290,7 +290,9 @@ private struct CommunityCard: View {
     }
 }
 
-private struct ArticleSheet: View {
+/// The full article as a sheet. Shared with the notifications inbox, which
+/// opens a compact article from a notification with the same block renderer.
+struct ArticleSheet: View {
     let article: CommunityArticle
     @Environment(\.dismiss) private var dismiss
     var body: some View {

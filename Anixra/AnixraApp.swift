@@ -53,6 +53,9 @@ enum AppRoute: Hashable {
     case profileCollections(Int)
     /// Full video list of one profile (DOCS_API §18).
     case profileVideos(Int)
+    /// The notification inbox (DOCS_API §19). Needs an account; a guest sees
+    /// the sign-in card, never an empty list.
+    case notifications
 }
 
 extension View {
@@ -84,6 +87,8 @@ extension View {
                     ProfileCollectionsView(profileID: id)
                 case .profileVideos(let id):
                     ProfileVideosView(profileID: id)
+                case .notifications:
+                    NotificationsView()
                 }
             }
             .toolbarVisibility(.hidden, for: .tabBar)
