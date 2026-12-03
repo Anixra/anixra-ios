@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import UIKit
 
@@ -5,22 +6,30 @@ import UIKit
 /// tested without SwiftUI.
 ///
 /// Portrait keeps a 16:9 video below the island and puts the parameters under
-/// it. Landscape has two modes, both of them a clean filled rectangle: the
-/// default fills the safe area exactly (the picture is cropped, never
-/// letterboxed, so there is no black band on any side), and the expand toggle
-/// lets the same picture run under the rounded corners and the island. The
-/// controls stay inside the safe area in both modes.
+/// it. Landscape covers the whole screen in both modes, and only the gravity
+/// changes: the normal mode fits the complete 16:9 frame (the screen is wider
+/// than 16:9, so the bars are symmetric on the sides and nothing is cut off),
+/// the «на весь экран» mode crops the picture to fill every pixel. The controls
+/// stay inside the safe area either way.
 struct PlayerLayoutMetrics: Equatable, Sendable {
     let size: CGSize
     let safeAreaTop: CGFloat
     let safeAreaLeft: CGFloat
     let safeAreaRight: CGFloat
     let safeAreaBottom: CGFloat
-    /// Landscape only: the video fills the whole screen and may go under the
-    /// notch and the rounded corners. Toggled by the player button.
-    var expanded: Bool = false
+    /// Landscape only: crop the picture to fill the screen instead of fitting
+    /// the whole frame. Toggled by the player button.
+    var fillsScreen: Bool = false
 
     var isLandscape: Bool { size.width > size.height }
+
+    /// The layer covers the whole screen in landscape; the gravity decides
+    /// whether the picture is fitted or cropped. Portrait always fits the exact
+    /// 16:9 frame, so it never shows bars.
+    var videoGravity: AVLayerVideoGravity {
+        guard isLandscape else { return .resizeAspect }
+        return fillsScreen ? .resizeAspectFill : .resizeAspect
+    }
 
     /// The rectangle the system says is fully visible.
     var safeRect: CGRect {
@@ -33,9 +42,9 @@ struct PlayerLayoutMetrics: Equatable, Sendable {
     }
 
     var videoRect: CGRect {
-        guard !isLandscape else {
-            return expanded ? CGRect(origin: .zero, size: size) : safeRect
-        }
+        // Landscape is edge to edge: the picture must never leave a black strip
+        // at the bottom or shift up to make room for the home indicator.
+        guard !isLandscape else { return CGRect(origin: .zero, size: size) }
         // The island and the status bar sit above the video in portrait.
         let available = max(size.height - safeAreaTop, 0)
         let height = min(size.width * 9 / 16, available * 0.5)

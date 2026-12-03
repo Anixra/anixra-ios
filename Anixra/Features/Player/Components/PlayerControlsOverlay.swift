@@ -113,7 +113,7 @@ struct PlayerTopBar: View {
                         ? "arrow.down.right.and.arrow.up.left"
                         : "arrow.up.left.and.arrow.down.right",
                     label: model.preferences.fillsScreen
-                        ? "Вписать видео в безопасную зону"
+                        ? "Показать кадр целиком"
                         : "Растянуть видео на весь экран",
                     backgroundOpacity: 0
                 ) {

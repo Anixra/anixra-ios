@@ -75,7 +75,7 @@ private struct PlayerStage: View {
                 safeAreaLeft: safeArea.left,
                 safeAreaRight: safeArea.right,
                 safeAreaBottom: safeArea.bottom,
-                expanded: model.preferences.fillsScreen
+                fillsScreen: model.preferences.fillsScreen
             )
 
             ZStack(alignment: .topLeading) {
@@ -156,7 +156,7 @@ private struct PlayerStage: View {
     private func videoLayer(_ metrics: PlayerLayoutMetrics) -> some View {
         PlayerSurface(
             player: model.avPlayer,
-            gravity: model.videoGravity(isLandscape: metrics.isLandscape),
+            gravity: metrics.videoGravity,
             onLayerReady: { layer in
                 // Registering the PiP controller mutates observable state;
                 // do it after the view update, never during it.

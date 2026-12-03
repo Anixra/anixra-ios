@@ -109,14 +109,6 @@ final class PlayerViewModel {
     var isSessionActive: Bool { !isShutDown }
     var rate: Double { preferences.rate }
 
-    /// Landscape always fills the rectangle it is given: the normal mode gives
-    /// it the safe area, the expanded mode the whole screen. Filling means
-    /// cropping instead of letterboxing, so neither mode shows a black band.
-    /// Portrait keeps the exact 16:9 frame.
-    func videoGravity(isLandscape: Bool) -> AVLayerVideoGravity {
-        isLandscape ? .resizeAspectFill : .resizeAspect
-    }
-
     var episodeSubtitle: String? {
         guard let episode = selectedEpisode else { return nil }
         return PlayerEpisodeTitle.subtitle(position: episode.position, name: episode.name)
