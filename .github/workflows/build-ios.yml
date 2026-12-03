@@ -376,7 +376,7 @@ jobs:
           # screenshots show the real controls and the real API lists — never a
           # fake video or invented dubbers. Each launch is a fresh process.
           launch_player() {
-            local name="$1" panel="$2" hide="$3" landscape="$4" keep="$5" settle="$6"
+            local name="$1" panel="$2" hide="$3" landscape="$4" keep="$5" settle="$6" expanded="${7:-0}"
             xcrun simctl ui "$UDID" appearance dark
             xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
             sleep 2
@@ -386,6 +386,7 @@ jobs:
             SIMCTL_CHILD_ANIXRA_PLAYER_HIDE_CONTROLS="$hide" \
             SIMCTL_CHILD_ANIXRA_PLAYER_KEEP_CONTROLS="$keep" \
             SIMCTL_CHILD_ANIXRA_PLAYER_FORCE_LANDSCAPE="$landscape" \
+            SIMCTL_CHILD_ANIXRA_PLAYER_EXPANDED="$expanded" \
               xcrun simctl launch "$UDID" app.anixra.ios
             sleep "$settle"
             snap "$name" 2
@@ -396,12 +397,15 @@ jobs:
           launch_player 21-player-settings settings 0 0 1 22
           launch_player 22-player-clean "" 1 0 0 20
           launch_player 23-player-landscape "" 0 1 1 20
+          launch_player 24-player-landscape-expanded "" 0 1 1 20 1
 
           # `simctl io screenshot` stores the framebuffer in the device's native
           # orientation, so a landscape UI lands rotated 90° inside a portrait
-          # PNG. Rotate the landscape frame back so the artifact reads the way
-          # the player actually looks.
-          sips --rotate 270 "screenshots/23-player-landscape.png" >/dev/null
+          # PNG. Rotate the two landscape frames back so the artifacts read the
+          # way the player actually looks.
+          for name in 23-player-landscape 24-player-landscape-expanded; do
+            sips --rotate 270 "screenshots/$name.png" >/dev/null
+          done
 
           xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
           # Capture the log while this device is still booted: the next step may

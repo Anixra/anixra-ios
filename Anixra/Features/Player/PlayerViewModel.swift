@@ -109,8 +109,10 @@ final class PlayerViewModel {
     var isSessionActive: Bool { !isShutDown }
     var rate: Double { preferences.rate }
 
-    /// Landscape fills the screen, so the layer crops instead of leaving black
-    /// bands; portrait keeps the exact 16:9 frame.
+    /// Landscape always fills the rectangle it is given: the normal mode gives
+    /// it the safe area, the expanded mode the whole screen. Filling means
+    /// cropping instead of letterboxing, so neither mode shows a black band.
+    /// Portrait keeps the exact 16:9 frame.
     func videoGravity(isLandscape: Bool) -> AVLayerVideoGravity {
         isLandscape ? .resizeAspectFill : .resizeAspect
     }
@@ -738,6 +740,11 @@ final class PlayerViewModel {
         // inline-to-PiP policy, and a stale value would auto-start PiP after
         // the user turned it off (or ignore the setting until the next open).
         onAutoPictureInPictureChanged?(preferences.autoPictureInPicture)
+    }
+
+    func toggleFillsScreen() {
+        preferences.setFillsScreen(!preferences.fillsScreen)
+        registerInteraction()
     }
 
     // MARK: - Scrubbing

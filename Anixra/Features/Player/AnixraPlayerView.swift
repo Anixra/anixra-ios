@@ -32,6 +32,9 @@ struct AnixraPlayerView: View {
         .task {
             OrientationController.shared.enterPlayer()
             coordinator.open(request)
+            if let flag = ProcessInfo.processInfo.environment["ANIXRA_PLAYER_EXPANDED"] {
+                coordinator.preferences.setFillsScreen(flag == "1")
+            }
             if ProcessInfo.processInfo.environment["ANIXRA_PLAYER_FORCE_LANDSCAPE"] == "1" {
                 OrientationController.shared.requestLandscape()
             }
@@ -71,7 +74,8 @@ private struct PlayerStage: View {
                 safeAreaTop: safeArea.top,
                 safeAreaLeft: safeArea.left,
                 safeAreaRight: safeArea.right,
-                safeAreaBottom: safeArea.bottom
+                safeAreaBottom: safeArea.bottom,
+                expanded: model.preferences.fillsScreen
             )
 
             ZStack(alignment: .topLeading) {

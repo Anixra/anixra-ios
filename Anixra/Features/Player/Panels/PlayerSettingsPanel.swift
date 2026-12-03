@@ -33,7 +33,18 @@ struct PlayerSettingsPanel: View {
                         ) {
                             model.toggleAutoPictureInPicture()
                         }
+                        toggleRow(
+                            "Видео на весь экран (ландшафт)",
+                            isOn: model.preferences.fillsScreen
+                        ) {
+                            model.toggleFillsScreen()
+                        }
                     }
+
+                    Text("Обычный ландшафт заполняет безопасную зону целиком, без чёрных полей; «на весь экран» уводит кадр под скругления и «остров». Кнопки в обоих режимах остаются в безопасной зоне.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 section("Сейчас") {

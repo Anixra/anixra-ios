@@ -4,16 +4,21 @@ import UIKit
 /// Geometry of the two player compositions. Plain values, so the rules can be
 /// tested without SwiftUI.
 ///
-/// The picture is always edge to edge: portrait starts at the very top edge
-/// with the island floating over it, landscape fills the whole screen. Only
-/// the controls stay inside the safe area, so no button drifts under the
-/// island, the rounded corners or the home indicator.
+/// Portrait keeps a 16:9 video below the island and puts the parameters under
+/// it. Landscape has two modes, both of them a clean filled rectangle: the
+/// default fills the safe area exactly (the picture is cropped, never
+/// letterboxed, so there is no black band on any side), and the expand toggle
+/// lets the same picture run under the rounded corners and the island. The
+/// controls stay inside the safe area in both modes.
 struct PlayerLayoutMetrics: Equatable, Sendable {
     let size: CGSize
     let safeAreaTop: CGFloat
     let safeAreaLeft: CGFloat
     let safeAreaRight: CGFloat
     let safeAreaBottom: CGFloat
+    /// Landscape only: the video fills the whole screen and may go under the
+    /// notch and the rounded corners. Toggled by the player button.
+    var expanded: Bool = false
 
     var isLandscape: Bool { size.width > size.height }
 
@@ -29,12 +34,12 @@ struct PlayerLayoutMetrics: Equatable, Sendable {
 
     var videoRect: CGRect {
         guard !isLandscape else {
-            return CGRect(origin: .zero, size: size)
+            return expanded ? CGRect(origin: .zero, size: size) : safeRect
         }
-        // A clean 16:9 rectangle from the top edge: the island floats over the
-        // picture instead of pushing it down with a black band.
-        let height = min(size.width * 9 / 16, size.height * 0.5)
-        return CGRect(x: 0, y: 0, width: size.width, height: height)
+        // The island and the status bar sit above the video in portrait.
+        let available = max(size.height - safeAreaTop, 0)
+        let height = min(size.width * 9 / 16, available * 0.5)
+        return CGRect(x: 0, y: safeAreaTop, width: size.width, height: height)
     }
 
     var infoRect: CGRect {
@@ -49,8 +54,8 @@ struct PlayerLayoutMetrics: Equatable, Sendable {
     }
 
     /// Content insets for the controls. They always stay inside the safe area,
-    /// whether the video is edge to edge or not, so no button can drift past
-    /// the rounded corners or under the home indicator.
+    /// whether the video is expanded or not, so no button can drift past the
+    /// rounded corners or under the home indicator.
     var controlsInsets: PlayerEdgeInsets {
         PlayerEdgeInsets(
             top: safeAreaTop + 8,
@@ -60,10 +65,10 @@ struct PlayerLayoutMetrics: Equatable, Sendable {
         )
     }
 
-    /// The portrait controls live inside the video rect, which now starts at
-    /// the very top of the screen, so they clear the island themselves.
+    /// The portrait controls live inside the video rect, which already starts
+    /// below the island, so they only need a small edge padding.
     var videoControlsInsets: PlayerEdgeInsets {
-        PlayerEdgeInsets(top: safeAreaTop + 10, leading: 16, bottom: 10, trailing: 16)
+        PlayerEdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
     }
 
     /// The info section sits under the video and keeps clear of the home

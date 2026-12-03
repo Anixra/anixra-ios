@@ -304,7 +304,7 @@ struct PlayerTimelineTests {
 
 @Suite("Player layout")
 struct PlayerLayoutTests {
-    @Test("Portrait is a clean 16:9 frame from the top edge and gives the rest to the info section")
+    @Test("Portrait keeps a 16:9 video below the island and gives the rest to the info section")
     func portrait() {
         let metrics = PlayerLayoutMetrics(
             size: CGSize(width: 393, height: 852),
@@ -314,17 +314,16 @@ struct PlayerLayoutTests {
             safeAreaBottom: 34
         )
         #expect(!metrics.isLandscape)
-        #expect(metrics.videoRect == CGRect(x: 0, y: 0, width: 393, height: 221.0625))
+        #expect(metrics.videoRect == CGRect(x: 0, y: 59, width: 393, height: 221.0625))
         #expect(metrics.infoRect.minY == metrics.videoRect.maxY)
         #expect(metrics.infoRect.height == 852 - metrics.videoRect.maxY)
-        // The island floats over the picture, so the controls clear it themselves.
-        #expect(metrics.videoControlsInsets.top == 69)
+        #expect(metrics.videoControlsInsets.top == 10)
         #expect(metrics.controlsInsets.top == 67)
         #expect(metrics.controlsInsets.bottom == 42)
         #expect(metrics.infoInsets.bottom == 46)
     }
 
-    @Test("Landscape fills the whole screen, controls stay inside the safe area")
+    @Test("Landscape fills the safe area by default and the whole screen when expanded")
     func landscape() {
         let metrics = PlayerLayoutMetrics(
             size: CGSize(width: 852, height: 393),
@@ -335,12 +334,26 @@ struct PlayerLayoutTests {
         )
         #expect(metrics.isLandscape)
         #expect(metrics.safeRect == CGRect(x: 59, y: 0, width: 734, height: 372))
-        #expect(metrics.videoRect == CGRect(x: 0, y: 0, width: 852, height: 393))
+        // The normal mode is the safe rect itself: the layer fills it, so no
+        // black band is left on any side.
+        #expect(metrics.videoRect == metrics.safeRect)
         #expect(metrics.infoRect == .zero)
-        // Buttons never leave the safe area, even on an edge-to-edge video.
         #expect(metrics.controlsInsets.leading == 79)
         #expect(metrics.controlsInsets.trailing == 79)
         #expect(metrics.controlsInsets.bottom == 29)
+
+        let expanded = PlayerLayoutMetrics(
+            size: CGSize(width: 852, height: 393),
+            safeAreaTop: 0,
+            safeAreaLeft: 59,
+            safeAreaRight: 59,
+            safeAreaBottom: 21,
+            expanded: true
+        )
+        #expect(expanded.videoRect == CGRect(x: 0, y: 0, width: 852, height: 393))
+        // Buttons never leave the safe area, even on an edge-to-edge video.
+        #expect(expanded.controlsInsets.leading == 79)
+        #expect(expanded.controlsInsets.trailing == 79)
     }
 
     @Test("A short portrait screen never gives the video more than half")
@@ -353,7 +366,7 @@ struct PlayerLayoutTests {
             safeAreaBottom: 0
         )
         #expect(!metrics.isLandscape)
-        #expect(metrics.videoRect == CGRect(x: 0, y: 0, width: 320, height: 180))
+        #expect(metrics.videoRect == CGRect(x: 0, y: 20, width: 320, height: 180))
     }
 }
 
@@ -423,6 +436,7 @@ struct PlaybackPreferencesTests {
         first.setRate(1.5)
         first.setAutoPlayNext(false)
         first.setAutoPictureInPicture(true)
+        first.setFillsScreen(true)
 
         let second = PlaybackPreferences(defaults: defaults)
         #expect(second.preferredDubberID == 11)
@@ -431,6 +445,7 @@ struct PlaybackPreferencesTests {
         #expect(second.rate == 1.5)
         #expect(second.autoPlayNext == false)
         #expect(second.autoPictureInPicture)
+        #expect(second.fillsScreen)
 
         second.setRate(7)
         #expect(second.rate == 1)

@@ -107,7 +107,19 @@ struct PlayerTopBar: View {
 
             Spacer(minLength: 8)
 
-            if !isLandscape {
+            if isLandscape {
+                PlayerIconButton(
+                    symbol: model.preferences.fillsScreen
+                        ? "arrow.down.right.and.arrow.up.left"
+                        : "arrow.up.left.and.arrow.down.right",
+                    label: model.preferences.fillsScreen
+                        ? "Вписать видео в безопасную зону"
+                        : "Растянуть видео на весь экран",
+                    backgroundOpacity: 0
+                ) {
+                    model.toggleFillsScreen()
+                }
+            } else {
                 // Portrait keeps the lock in the player chrome: the info
                 // section under the video holds content only.
                 PlayerIconButton(
