@@ -71,13 +71,14 @@ struct PlayerTopBar: View {
     let model: PlayerViewModel
     var compact = false
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private var pip: PictureInPictureManager { environment.playback.pictureInPicture }
 
     private var canUsePiP: Bool { pip.isPossible || pip.isActive }
 
-    private var isLandscape: Bool { verticalSizeClass == .compact }
+    /// The overlay is created with `compact == true` only for the portrait
+    /// composition, so this is the same orientation rule the layout uses.
+    private var isLandscape: Bool { !compact }
 
     var body: some View {
         HStack(spacing: 8) {
