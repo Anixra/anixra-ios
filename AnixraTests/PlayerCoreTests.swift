@@ -255,6 +255,14 @@ struct PlayerSelectionPolicyTests {
         #expect(PlaybackSelectionPolicy.nextEpisode(after: episodes[1], in: episodes) == nil)
         #expect(PlaybackSelectionPolicy.nextEpisode(after: nil, in: episodes) == nil)
     }
+
+    @Test("Previous episode follows the sorted list and stops at the start")
+    func previousEpisode() throws {
+        let episodes = [try makeEpisode(1), try makeEpisode(3), try makeEpisode(2)]
+        #expect(PlaybackSelectionPolicy.previousEpisode(before: episodes[1], in: episodes)?.position == 2)
+        #expect(PlaybackSelectionPolicy.previousEpisode(before: episodes[0], in: episodes) == nil)
+        #expect(PlaybackSelectionPolicy.previousEpisode(before: nil, in: episodes) == nil)
+    }
 }
 
 // MARK: - Timeline and formatting
@@ -770,6 +778,45 @@ struct PlayerViewModelTests {
         #expect(model.selectedEpisode?.position == 2)
         #expect(model.phase == .ready)
         #expect(model.isPlaying)
+    }
+
+    @Test("Manual previous returns to the earlier episode and starts it")
+    func manualPreviousPlays() async throws {
+        let d10 = try makeDubber(10)
+        let s10 = try makeSource(100, typeId: 10)
+        let ep1 = try makeEpisode(1, sourceId: 100)
+        let ep2 = try makeEpisode(2, sourceId: 100)
+
+        let preferences = makePreferences()
+        preferences.setAutoPlayNext(false)
+        let resolver = PlayerStubResolver(
+            dubberList: [d10],
+            sourcesByDubber: [10: [s10]],
+            episodeList: [ep1, ep2],
+            streamsBySource: [
+                100: PlaybackStreamSet(direct: [makeStream("720p", "https://cdn.test/100.m3u8")], webURL: nil, providerName: nil),
+            ]
+        )
+        let engine = StubEngine()
+        let model = makeModel(
+            resolver: resolver,
+            engine: engine,
+            library: makeLibrary(),
+            preferences: preferences
+        )
+
+        await model.start(preferredEpisode: 2)
+        #expect(model.selectedEpisode?.position == 2)
+        #expect(model.hasPreviousEpisode)
+        #expect(!model.hasNextEpisode)
+
+        model.playPrevious()
+        await waitUntil { model.selectedEpisode?.position == 1 }
+
+        #expect(model.selectedEpisode?.position == 1)
+        #expect(model.phase == .ready)
+        #expect(model.isPlaying)
+        #expect(!model.hasPreviousEpisode)
     }
 
     @Test("A failed switch with no working fallback reports a failure")

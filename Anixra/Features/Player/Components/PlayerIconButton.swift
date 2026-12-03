@@ -64,18 +64,23 @@ struct PlayerChip: View {
 }
 
 /// The four parameter chips. Shared by the landscape bottom bar and the
-/// portrait info section, so both open the same panels.
+/// portrait info section, so both open the same panels. Portrait leaves the
+/// episode chip out: the episode grid under the video is the one selector
+/// there, and two of them on screen would be the same control twice.
 struct PlayerParameterChips: View {
     let model: PlayerViewModel
+    var includesEpisode = true
 
     var body: some View {
         HStack(spacing: 8) {
-            PlayerChip(
-                symbol: "list.number",
-                title: model.selectedEpisode.map { PlayerEpisodeTitle.compact(position: $0.position) } ?? "—",
-                accessibilityTitle: "Серии: \(model.selectedEpisode.map { PlayerEpisodeTitle.compact(position: $0.position) } ?? "нет")"
-            ) {
-                model.open(.episodes)
+            if includesEpisode {
+                PlayerChip(
+                    symbol: "list.number",
+                    title: model.selectedEpisode.map { PlayerEpisodeTitle.compact(position: $0.position) } ?? "—",
+                    accessibilityTitle: "Серии: \(model.selectedEpisode.map { PlayerEpisodeTitle.compact(position: $0.position) } ?? "нет")"
+                ) {
+                    model.open(.episodes)
+                }
             }
             PlayerChip(
                 symbol: "waveform",

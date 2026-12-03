@@ -1,8 +1,14 @@
 import SwiftUI
 
-/// The portrait half of the player: title, episode, parameters and a compact
-/// episode strip under the 16:9 video. It stays visible while the overlay
-/// controls auto-hide, so the parameters are always one tap away.
+/// The portrait half of the player: title, parameters and the episode grid
+/// under the 16:9 video. It stays visible while the overlay controls auto-hide,
+/// so the parameters are always one tap away.
+///
+/// Everything that belongs to the video itself stays in the overlay: the
+/// transport row carries the previous/next episode buttons, the timeline its
+/// times. Nothing here repeats a player control, and the grid is the only
+/// episode selector in portrait — the screen below the video never shows the
+/// same action twice.
 struct PlayerPortraitInfo: View {
     let model: PlayerViewModel
     var insets = PlayerEdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16)
@@ -23,20 +29,8 @@ struct PlayerPortraitInfo: View {
                     }
                 }
 
-                HStack(spacing: 8) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        PlayerParameterChips(model: model)
-                    }
-
-                    PlayerIconButton(
-                        symbol: "lock.fill",
-                        label: "Заблокировать управление",
-                        size: 17,
-                        diameter: 40,
-                        backgroundOpacity: 0.12
-                    ) {
-                        model.lockControls()
-                    }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    PlayerParameterChips(model: model, includesEpisode: false)
                 }
 
                 if let skip = model.skipKind {
@@ -53,21 +47,7 @@ struct PlayerPortraitInfo: View {
                     .buttonStyle(.plain)
                 }
 
-                if model.hasNextEpisode {
-                    Button {
-                        model.playNext()
-                    } label: {
-                        Label("Следующая серия", systemImage: "forward.end.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 36)
-                            .background(Color.white.opacity(0.12), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                episodeStrip
+                episodeSection
             }
             .padding(.top, insets.top)
             .padding(.leading, insets.leading)
@@ -78,34 +58,30 @@ struct PlayerPortraitInfo: View {
         .scrollBounceBehavior(.basedOnSize)
     }
 
-    @ViewBuilder
-    private var episodeStrip: some View {
-        if model.episodes.isEmpty {
-            episodePlaceholder
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 8) {
-                    ForEach(model.episodes) { episode in
-                        episodeButton(episode)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .frame(height: 52)
+    private var episodeSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Серии")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.55))
+                .textCase(.uppercase)
+
+            episodeContent
         }
+        .padding(.top, 2)
     }
 
     @ViewBuilder
-    private var episodePlaceholder: some View {
-        if model.episodesState.isLoading {
+    private var episodeContent: some View {
+        switch model.episodesState {
+        case .idle, .loading:
             Text("Загрузка серий…")
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.55))
-        } else if model.episodesState == .empty {
+        case .empty:
             Text("Источник пока не отдал ни одной серии")
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.55))
-        } else if let message = model.episodesState.failureMessage {
+        case .failed(let message):
             HStack(spacing: 10) {
                 Text(message)
                     .font(.system(size: 13))
@@ -118,41 +94,8 @@ struct PlayerPortraitInfo: View {
                 .tint(.white)
                 .controlSize(.small)
             }
+        case .loaded:
+            PlayerEpisodeGrid(model: model, minimumWidth: 52)
         }
-    }
-
-    private func episodeButton(_ episode: Episode) -> some View {
-        let isCurrent = model.selectedEpisode?.id == episode.id
-        let watched = model.isEpisodeWatched(episode)
-        let progress = model.progress(for: episode)
-
-        return Button {
-            model.select(episode: episode)
-        } label: {
-            VStack(spacing: 3) {
-                Text(PlayerEpisodeTitle.compact(position: episode.position))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .minimumScaleFactor(0.75)
-                    .lineLimit(1)
-                if watched {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white.opacity(isCurrent ? 1 : 0.6))
-                } else if progress > 0 {
-                    ProgressView(value: progress)
-                        .tint(.white)
-                        .frame(width: 26)
-                }
-            }
-            .frame(width: 48, height: 48)
-            .background(
-                isCurrent ? Color.indigo : Color.white.opacity(0.10),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(episode.name.isEmpty ? "Серия \(episode.position)" : episode.name)
-        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }

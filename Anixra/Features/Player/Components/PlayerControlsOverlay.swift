@@ -61,7 +61,7 @@ struct PlayerControlsOverlay: View {
                 .padding(.leading, insets.leading)
                 .padding(.trailing, insets.trailing)
 
-                PlayerCenterControls(model: model)
+                PlayerCenterControls(model: model, showsEpisodeNavigation: compact)
             }
         }
     }
@@ -118,6 +118,16 @@ struct PlayerTopBar: View {
                     backgroundOpacity: 0
                 ) {
                     model.toggleFillsScreen()
+                }
+            } else {
+                // Portrait keeps the lock in the player chrome: the info
+                // section under the video holds content only.
+                PlayerIconButton(
+                    symbol: "lock.fill",
+                    label: "Заблокировать управление",
+                    backgroundOpacity: 0
+                ) {
+                    model.lockControls()
                 }
             }
 

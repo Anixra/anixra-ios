@@ -147,4 +147,12 @@ enum PlaybackSelectionPolicy {
               index + 1 < ordered.count else { return nil }
         return ordered[index + 1]
     }
+
+    static func previousEpisode(before episode: Episode?, in episodes: [Episode]) -> Episode? {
+        guard let episode else { return nil }
+        let ordered = episodes.sorted { $0.position < $1.position }
+        guard let index = ordered.firstIndex(where: { $0.position == episode.position }),
+              index > 0 else { return nil }
+        return ordered[index - 1]
+    }
 }

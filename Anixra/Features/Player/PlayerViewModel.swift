@@ -118,6 +118,12 @@ final class PlayerViewModel {
 
     var hasNextEpisode: Bool { nextEpisode != nil }
 
+    var previousEpisode: Episode? {
+        PlaybackSelectionPolicy.previousEpisode(before: selectedEpisode, in: episodes)
+    }
+
+    var hasPreviousEpisode: Bool { previousEpisode != nil }
+
     /// The skip button exists only inside a real timecode range. Opening and
     /// ending are independent: a stream may have one, both or neither.
     var openingSkipTarget: Double? {
@@ -447,6 +453,11 @@ final class PlayerViewModel {
     func playNext() {
         guard let next = nextEpisode else { return }
         select(episode: next, autoplay: true)
+    }
+
+    func playPrevious() {
+        guard let previous = previousEpisode else { return }
+        select(episode: previous, autoplay: true)
     }
 
     func replay() {
