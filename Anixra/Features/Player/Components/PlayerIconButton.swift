@@ -97,7 +97,7 @@ struct PlayerParameterChips: View {
                 model.open(.sources)
             }
             PlayerChip(
-                symbol: "4k.tv",
+                symbol: "tv",
                 title: model.selectedStream?.quality ?? "Качество",
                 accessibilityTitle: "Качество: \(model.selectedStream?.quality ?? "нет")"
             ) {

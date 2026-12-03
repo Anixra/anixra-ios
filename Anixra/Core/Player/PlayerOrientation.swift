@@ -28,17 +28,38 @@ final class OrientationController {
         request(.portrait)
     }
 
+    /// Screenshot hook only: the player is portrait-first, and this is how CI
+    /// proves the landscape composition. The mask flips on the same run loop
+    /// turn the player appears, and a rotation asked for in that turn is
+    /// dropped, so ask again once the mask is in place and the cover settled.
     func requestLandscape() {
-        request(.landscapeRight)
+        Task { @MainActor in
+            for delay in [0, 350, 700] {
+                if delay > 0 {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                }
+                guard !isLandscape else { return }
+                request(.landscapeRight)
+            }
+        }
+    }
+
+    var isLandscape: Bool {
+        activeScene?.interfaceOrientation.isLandscape ?? false
+    }
+
+    private var activeScene: UIWindowScene? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
     }
 
     private func request(_ mask: UIInterfaceOrientationMask) {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else { return }
+        guard let scene = activeScene else { return }
+        // The system reads the supported set before it honours the request.
+        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
             AnixraLog.player.debug("orientation update failed: \(error.localizedDescription, privacy: .public)")
         }
-        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
     }
 }
