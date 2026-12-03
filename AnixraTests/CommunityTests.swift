@@ -125,6 +125,15 @@ private actor StubFeedAPI: FeedAPI {
     private(set) var latestRequests: [Int] = []
     private(set) var mineRequests: [Int] = []
 
+    func setPages(latest: [Int: Page<CommunityArticle>] = [:], mine: [Int: Page<CommunityArticle>] = [:]) {
+        latestPages = latest
+        minePages = mine
+    }
+
+    func setError(_ error: Error?) {
+        self.error = error
+    }
+
     func latestArticle() async throws -> LatestArticleResponse {
         LatestArticleResponse(code: 0, articleId: nil)
     }

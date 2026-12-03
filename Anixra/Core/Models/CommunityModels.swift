@@ -8,6 +8,11 @@ struct LatestArticleResponse: Decodable, Sendable {
     var code: Int = 0
     var articleId: Int?
 
+    init(code: Int = 0, articleId: Int? = nil) {
+        self.code = code
+        self.articleId = articleId
+    }
+
     enum CodingKeys: String, CodingKey {
         case code
         case articleId = "articleId"
@@ -381,6 +386,12 @@ struct ChannelResponse: Decodable, Sendable {
     var code: Int = 0
     var channel: FeedChannel?
     var suggestionCount: Int = 0
+
+    init(code: Int = 0, channel: FeedChannel? = nil, suggestionCount: Int = 0) {
+        self.code = code
+        self.channel = channel
+        self.suggestionCount = suggestionCount
+    }
 
     enum CodingKeys: String, CodingKey {
         case code, channel
