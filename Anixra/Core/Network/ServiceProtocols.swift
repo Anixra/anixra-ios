@@ -84,7 +84,17 @@ protocol NotificationsAPI: Sendable {
     func markNotificationsRead() async throws -> APIResult
 }
 
-extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI, ReleaseCommentsAPI, ProfileSectionsAPI, FeedAPI, NotificationsAPI {}
+/// The download variant of `episode/target` (DOCS_API §20). Separate from
+/// `PlaybackAPI` so the many playback stubs in tests stay untouched.
+protocol EpisodeDownloadAPI: Sendable {
+    func episodeDownloadTarget(
+        releaseId: Int,
+        sourceId: Int,
+        position: Int
+    ) async throws -> EpisodeTargetResponse
+}
+
+extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI, ReleaseCommentsAPI, ProfileSectionsAPI, FeedAPI, NotificationsAPI, EpisodeDownloadAPI {}
 extension VideoExtractorResolver: StreamResolving {}
 
 /// Human readable names for providers that only offer an embedded web player.

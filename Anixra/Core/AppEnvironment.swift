@@ -80,6 +80,8 @@ final class AppEnvironment {
     let playback: PlaybackCoordinator
     /// Unread notifications behind the bell in the Home toolbar.
     let notifications: NotificationBadgeStore
+    /// Offline episodes: the queue, the index and the files on disk.
+    let downloads: OfflineDownloadManager
     let router = AppRouter()
 
     init() {
@@ -97,11 +99,14 @@ final class AppEnvironment {
             guard let id = session?.profile?.id else { return "guest" }
             return "account-\(id)"
         }
+        let downloads = OfflineDownloadManager(resolver: OfflineDownloadResolver(api: api))
+        self.downloads = downloads
         self.playback = PlaybackCoordinator(
             api: api,
             library: library,
             session: session,
-            preferences: PlaybackPreferences()
+            preferences: PlaybackPreferences(),
+            offline: downloads
         )
         self.notifications = NotificationBadgeStore(api: api, account: session)
         Task { try? await api.refreshMirrors() }

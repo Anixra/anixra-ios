@@ -33,6 +33,32 @@ struct Dubber: Codable, Sendable, Hashable, Identifiable {
         pinned = c.decodeDefault(Bool.self, forKey: .pinned, default: false)
         quality = c.decodeLossyInt(forKey: .quality)
     }
+
+    /// Rebuilds a dubber from the downloads index: an offline episode must open
+    /// in the same player without asking the network who voiced it.
+    init(
+        id: Int,
+        name: String,
+        icon: String? = nil,
+        workers: String? = nil,
+        isSub: Bool = false,
+        channelId: Int? = nil,
+        episodesCount: Int = 0,
+        viewCount: Int = 0,
+        pinned: Bool = false,
+        quality: Int = 0
+    ) {
+        self.id = id
+        self.name = name
+        self.icon = icon
+        self.workers = workers
+        self.isSub = isSub
+        self.channelId = channelId
+        self.episodesCount = episodesCount
+        self.viewCount = viewCount
+        self.pinned = pinned
+        self.quality = quality
+    }
 }
 
 struct VideoSource: Codable, Sendable, Hashable, Identifiable {
@@ -60,6 +86,24 @@ struct VideoSource: Codable, Sendable, Hashable, Identifiable {
         quality = c.decodeLossyInt(forKey: .quality)
         isDownloadDisabled = try? c.decodeIfPresent(Bool.self, forKey: .isDownloadDisabled)
         downloadSpeedLimit = try? c.decodeIfPresent(Int.self, forKey: .downloadSpeedLimit)
+    }
+
+    init(
+        id: Int,
+        type: Dubber,
+        name: String,
+        episodesCount: Int = 0,
+        quality: Int = 0,
+        isDownloadDisabled: Bool? = nil,
+        downloadSpeedLimit: Int? = nil
+    ) {
+        self.id = id
+        self.type = type
+        self.name = name
+        self.episodesCount = episodesCount
+        self.quality = quality
+        self.isDownloadDisabled = isDownloadDisabled
+        self.downloadSpeedLimit = downloadSpeedLimit
     }
 }
 
@@ -119,8 +163,63 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
         try c.encode(isFiller, forKey: .isFiller)
         try c.encode(isWatched, forKey: .isWatched)
     }
+
+    init(
+        releaseId: Int,
+        sourceId: Int,
+        position: Int,
+        name: String,
+        url: String = "",
+        iframe: Bool = false,
+        addedDate: Int = 0,
+        quality: Int = 0,
+        playbackPosition: Int? = nil,
+        isFiller: Bool = false,
+        isWatched: Bool = false
+    ) {
+        self.releaseId = releaseId
+        self.sourceId = sourceId
+        self.position = position
+        self.name = name
+        self.url = url
+        self.iframe = iframe
+        self.addedDate = addedDate
+        self.quality = quality
+        self.playbackPosition = playbackPosition
+        self.isFiller = isFiller
+        self.isWatched = isWatched
+    }
 }
 struct SourcesResponse: Codable, Sendable { var code: Int; var sources: [VideoSource] }
 struct EpisodesResponse: Codable, Sendable { var code: Int; var episodes: [Episode] }
-struct EpisodeTargetResponse: Codable, Sendable { var code: Int; var episode: Episode? }
+/// `GET episode/target/{release}/{source}/{position}`. With `?download=true`
+/// the same path answers the download variant: `download_speed_limit` appears
+/// and the code carries the verdict — 2 means the account may not download,
+/// 3 means the provider may not be downloaded (APK `EpisodeTargetResponse`).
+struct EpisodeTargetResponse: Codable, Sendable {
+    static let downloadRestrictedCode = 2
+    static let downloadSourceRestrictedCode = 3
+
+    var code: Int
+    var episode: Episode?
+    var downloadSpeedLimit: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case code, episode
+        case downloadSpeedLimit = "download_speed_limit"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = c.decodeLossyInt(forKey: .code)
+        episode = try? c.decodeIfPresent(Episode.self, forKey: .episode)
+        downloadSpeedLimit = (try? c.decodeIfPresent(Int64.self, forKey: .downloadSpeedLimit)) ?? 0
+    }
+
+    init(code: Int = 0, episode: Episode? = nil, downloadSpeedLimit: Int64 = 0) {
+        self.code = code
+        self.episode = episode
+        self.downloadSpeedLimit = downloadSpeedLimit
+    }
+}
 struct DubberListResponse: Codable, Sendable { var code: Int; var types: [Dubber] }

@@ -21,8 +21,8 @@ final class ReleaseEpisodesViewModel {
 
     private(set) var phase: Phase = .loading
     private(set) var episodes: [Episode] = []
-    private(set) var dubberName: String?
-    private(set) var sourceName: String?
+    private(set) var dubber: Dubber?
+    private(set) var source: VideoSource?
     private(set) var isLoading = false
 
     init(
@@ -65,8 +65,8 @@ final class ReleaseEpisodesViewModel {
                 sourceId: source.id
             )
             try Task.checkCancellation()
-            dubberName = dubber.name
-            sourceName = source.name
+            self.dubber = dubber
+            self.source = source
             episodes = list.sorted { $0.position < $1.position }
             phase = episodes.isEmpty ? .empty : .loaded
         } catch is CancellationError {
@@ -108,12 +108,23 @@ struct ReleaseEpisodesSheet: View {
                 let preferences = environment.playback.preferences
                 model = ReleaseEpisodesViewModel(
                     releaseID: release.id,
-                    resolver: PlaybackResolver(api: environment.api),
+                    resolver: OfflineAwarePlaybackResolver(
+                        base: PlaybackResolver(api: environment.api),
+                        offline: environment.downloads
+                    ),
                     preferredDubberID: preferences.preferredDubberID,
                     preferredSourceID: preferences.preferredSourceID
                 )
             }
             await model?.load()
+        }
+        .alert("Не удалось скачать", isPresented: Binding(
+            get: { environment.downloads.lastError != nil },
+            set: { if !$0 { environment.downloads.clearError() } }
+        )) {
+            Button("Закрыть", role: .cancel) { environment.downloads.clearError() }
+        } message: {
+            Text(environment.downloads.lastError ?? "")
         }
     }
 
@@ -159,7 +170,7 @@ struct ReleaseEpisodesSheet: View {
     private var caption: String? {
         guard let model else { return nil }
         let count = RussianPlural.episodes(model.episodes.count)
-        let names = [model.dubberName, model.sourceName]
+        let names = [model.dubber?.name, model.source?.name]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
         guard !names.isEmpty else { return count }
@@ -206,6 +217,17 @@ struct ReleaseEpisodesSheet: View {
                             .accessibilityHidden(true)
                     }
                 }
+                .overlay(alignment: .topLeading) {
+                    if let state = downloadState(for: episode) {
+                        Image(systemName: state == .completed
+                            ? "arrow.down.circle.fill"
+                            : "arrow.down.circle.dotted")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(7)
+                            .accessibilityHidden(true)
+                    }
+                }
 
                 Text(episodeTitle(episode))
                     .font(.footnote.weight(.medium))
@@ -220,7 +242,71 @@ struct ReleaseEpisodesSheet: View {
             }
         }
         .buttonStyle(.plain)
+        .contextMenu { downloadAction(episode) }
         .accessibilityLabel(accessibilityLabel(for: episode, watched: watched, fraction: fraction))
+    }
+
+    /// One episode's download action. The label follows the real state of the
+    /// index, so "Скачать" never appears for an episode that is already on disk
+    /// and "Удалить" never for one that is not.
+    @ViewBuilder
+    private func downloadAction(_ episode: Episode) -> some View {
+        if let model, let dubber = model.dubber, let source = model.source {
+            let key = OfflineEpisodeKey(
+                releaseId: release.id,
+                sourceId: source.id,
+                position: episode.position
+            )
+            switch environment.downloads.record(for: key)?.state {
+            case .completed?:
+                Button {
+                    environment.downloads.delete(key)
+                } label: {
+                    Label("Удалить загрузку", systemImage: "trash")
+                }
+            case .downloading?, .queued?:
+                Button {
+                    environment.downloads.cancel(key)
+                } label: {
+                    Label("Отменить загрузку", systemImage: "xmark")
+                }
+            case .failed?, nil:
+                Button {
+                    Task {
+                        await environment.downloads.enqueue(
+                            release: release,
+                            dubber: dubber,
+                            source: source,
+                            episode: episode
+                        )
+                    }
+                } label: {
+                    Label(
+                        environment.downloads.record(for: key)?.state == .failed
+                            ? "Повторить загрузку"
+                            : "Скачать серию",
+                        systemImage: "arrow.down.circle"
+                    )
+                }
+            }
+        }
+    }
+
+    private func downloadState(for episode: Episode) -> OfflineDownloadState? {
+        guard let model, let source = model.source else { return nil }
+        let key = OfflineEpisodeKey(
+            releaseId: release.id,
+            sourceId: source.id,
+            position: episode.position
+        )
+        switch environment.downloads.record(for: key)?.state {
+        case .completed?:
+            return .completed
+        case .downloading?, .queued?:
+            return .downloading
+        default:
+            return nil
+        }
     }
 
     private func episodeTitle(_ episode: Episode) -> String {
@@ -234,6 +320,9 @@ struct ReleaseEpisodesSheet: View {
             parts.append("Просмотрено")
         } else if fraction > 0 {
             parts.append("Просмотрено \(Int(fraction * 100))%")
+        }
+        if downloadState(for: episode) == .completed {
+            parts.append("Скачано")
         }
         return parts.joined(separator: ", ")
     }

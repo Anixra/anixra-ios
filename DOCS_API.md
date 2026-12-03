@@ -327,3 +327,22 @@ AnixDart бросает `FormatException` на неизвестный тип б�
 Мутации — `GET /notification/read`, `GET /notification/delete/{type}/{id}`, `GET /notification/delete/all`, правки предпочтений (`.../edit`, POST `.../status/edit`, `.../type/edit`, `.../release/type/edit`) — вживую не проверялись и на чужом аккаунте не тестируются: NTF — NOT_TESTED до тестового аккаунта. Push (APNs) без серверной подписи — BLOCKED_PLATFORM; inbox от него не зависит.
 
 Источник контракта: AnixDart `lib/src/api/notification/*`, `lib/src/models/notification/{types,enums}.dart`. Проба — `_refs/notification_probe.py`, результат — `_refs/notification_probe.json`.
+
+## 20. Загрузки серий (офлайн)
+
+Живая гостевая проба 03.12.2026 (`_refs/download_probe.py`, `_refs/download_probe_sources.py`, результат `_refs/download_probe.json`):
+
+| Запрос | Ответ гостю |
+|---|---|
+| `GET /episode/target/20927/113/1` | HTTP 200, `code: 0`, `episode` с `url` (Kodik) |
+| `GET /episode/target/20927/113/1?download=true` | HTTP 200, `code: 2`, `episode` нет |
+| `GET /episode/sources/20927/{type}` | `is_download_disabled: false`, `download_speed_limit: 0` |
+
+То есть флаг источника разрешает скачивание, а отказ даёт аккаунт: `code 2` — `DOWNLOAD_RESTRICTED` (`EpisodeTargetResponse.DOWNLOAD_RESTRICTED`), `code 3` — `DOWNLOAD_SOURCE_RESTRICTED`. Все проверенные источники релиза 20927 (Kodik, три разных озвучки) ответили гостю одинаково — 2, поэтому это ограничение аккаунта, а не провайдера. Право на скачивание у вошедшего аккаунта вживую не проверено: DL — NOT_TESTED до тестового аккаунта.
+
+Ответ с `download=true`: `{code, episode, download_speed_limit}`. `download_speed_limit` — байты в секунду после умножения на 1024 в APK (`EpisodeLinkResolver`); 0 — без ограничения. `episode.url` — тот же адрес, что у обычного target, и его разбирает существующий экстрактор (`VideoStream`).
+
+Как это делает APK 11 BETA 3: `EpisodeApi.episodeDownloadTarget` → `EpisodeLinkResolver` (парсит HLS-мастер, выбирает вариант по `requestedQuality`) → `EpisodeFileDownloader` (HLS: сегменты на диск) → `EpisodeDownloadStorage` (Room) → `OfflinePlayback`. Загрузка идёт только для HLS; прогрессивный MP4 официальное приложение не скачивает.
+
+Клиент: `Anixra/Core/Offline/*` — `OfflineDownloadResolver` (target + выбор лучшего HLS-варианта), `AssetDownloadTransport` (`AVAssetDownloadURLSession`, системная загрузка презентации), `OfflineDownloadManager` (очередь, индекс `Application Support/AnixraDownloads/index.json`, прогресс, отмена, удаление), `OfflineAwarePlaybackResolver` (скачанная серия играет локальный файл, остальные — из сети; без сети списки озвучек/источников/серий собираются из индекса). Экран — «Загрузки» (`AppRoute.downloads(Int?)`), вход из Settings и с карточки релиза.
+

@@ -314,6 +314,25 @@ actor AnixartAPIClient {
         return episode
     }
 
+    /// The download variant of `episode/target` (`?download=true`). Codes 2 and
+    /// 3 are answers, not transport failures, so they are allowed through and
+    /// the caller decides what to say (live probe 03.12.2026: a guest gets 2).
+    func episodeDownloadTarget(
+        releaseId: Int,
+        sourceId: Int,
+        position: Int
+    ) async throws -> EpisodeTargetResponse {
+        try await send(Endpoint(
+            path: "episode/target/\(releaseId)/\(sourceId)/\(position)",
+            query: ["download": "true"],
+            allowedCodes: [
+                0,
+                EpisodeTargetResponse.downloadRestrictedCode,
+                EpisodeTargetResponse.downloadSourceRestrictedCode
+            ]
+        ))
+    }
+
     func profileList(status: Int, page: Int = 0) async throws -> Page<AnimeRelease> {
         try await send(Endpoint(path: "profile/list/all/\(status)/\(page)"))
     }

@@ -287,6 +287,12 @@ struct SettingsView: View {
             LabeledContent("История") {
                 Text("\(RussianPlural.records(footprint.historyCount)) · \(Self.byteText(footprint.historyBytes))")
             }
+            NavigationLink(value: AppRoute.downloads(nil)) {
+                LabeledContent("Загрузки") {
+                    Text(downloadsSummary)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Button {
                 prepareExport()
             } label: {
@@ -411,6 +417,15 @@ struct SettingsView: View {
 
     private static func byteText(_ bytes: Int) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    private var downloadsSummary: String {
+        let records = environment.downloads.records
+        guard !records.isEmpty else { return "Нет" }
+        let completed = records.filter { $0.state == .completed }.count
+        let bytes = records.reduce(Int64(0)) { $0 + $1.bytes }
+        let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        return "\(completed) · \(size)"
     }
 
     private func prepareExport() {

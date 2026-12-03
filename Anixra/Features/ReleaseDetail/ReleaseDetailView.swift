@@ -284,6 +284,15 @@ struct ReleaseDetailView: View {
                 .padding(.vertical, 11)
             }
             .buttonStyle(.bordered)
+
+            if environment.downloads.records.contains(where: { $0.key.releaseId == release.id }) {
+                NavigationLink(value: AppRoute.downloads(release.id)) {
+                    Label("Загрузки", systemImage: "arrow.down.circle")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                }
+                .buttonStyle(.bordered)
+            }
         }
         .padding(.horizontal)
     }

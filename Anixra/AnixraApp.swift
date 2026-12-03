@@ -56,6 +56,9 @@ enum AppRoute: Hashable {
     /// The notification inbox (DOCS_API §19). Needs an account; a guest sees
     /// the sign-in card, never an empty list.
     case notifications
+    /// Episodes kept on disk (DOCS_API §20). `nil` is the whole library; an id
+    /// narrows the screen to one release.
+    case downloads(Int?)
 }
 
 extension View {
@@ -89,6 +92,8 @@ extension View {
                     ProfileVideosView(profileID: id)
                 case .notifications:
                     NotificationsView()
+                case .downloads(let releaseID):
+                    DownloadsView(releaseID: releaseID)
                 }
             }
             .toolbarVisibility(.hidden, for: .tabBar)

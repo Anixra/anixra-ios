@@ -23,6 +23,7 @@ final class PlaybackCoordinator {
     private let api: AnixartAPIClient
     private let library: LocalLibraryStore
     private let session: SessionStore
+    private let offline: (any OfflineLibraryReading)?
 
     @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var currentRequest: PlaybackRequest?
@@ -31,12 +32,14 @@ final class PlaybackCoordinator {
         api: AnixartAPIClient,
         library: LocalLibraryStore,
         session: SessionStore,
-        preferences: PlaybackPreferences
+        preferences: PlaybackPreferences,
+        offline: (any OfflineLibraryReading)? = nil
     ) {
         self.api = api
         self.library = library
         self.session = session
         self.preferences = preferences
+        self.offline = offline
         pictureInPicture.onRestoreInterface = { [weak self] in self?.restoreInterface() }
         pictureInPicture.onStopped = { [weak self] in self?.pictureInPictureStopped() }
     }
@@ -68,7 +71,7 @@ final class PlaybackCoordinator {
 
         let model = PlayerViewModel(
             release: request.release,
-            resolver: PlaybackResolver(api: api),
+            resolver: makeResolver(),
             library: library,
             preferences: preferences,
             initialPanel: panel,
@@ -91,6 +94,14 @@ final class PlaybackCoordinator {
 
     func closePlayer() {
         presentedRequest = nil
+    }
+
+    /// The live resolver: the API and extractor, plus the downloads index when
+    /// the app has one, so a downloaded episode plays from disk.
+    private func makeResolver() -> any PlaybackResolving {
+        let base = PlaybackResolver(api: api)
+        guard let offline else { return base }
+        return OfflineAwarePlaybackResolver(base: base, offline: offline)
     }
 
     func playerViewDidDisappear() {
