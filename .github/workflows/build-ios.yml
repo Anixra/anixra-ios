@@ -389,6 +389,14 @@ jobs:
           launch_player 23-player-landscape "" 0 1 1 20
           launch_player 24-player-landscape-expanded "" 0 1 1 20 1
 
+          # `simctl io screenshot` stores the framebuffer in the device's native
+          # orientation, so a landscape UI lands rotated 90° inside a portrait
+          # PNG. Rotate the two landscape frames back so the artifacts read the
+          # way the player actually looks.
+          for name in 23-player-landscape 24-player-landscape-expanded; do
+            sips --rotate 270 "screenshots/$name.png" >/dev/null
+          done
+
           xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
           # Capture the log while this device is still booted: the next step may
           # shut it down to free the slot for the second phone model.
