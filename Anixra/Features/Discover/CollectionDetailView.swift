@@ -205,25 +205,25 @@ struct CollectionDetailView: View {
 
     @ViewBuilder
     private var content: some View {
-        guard let model else {
-            loadingRow
-            return
-        }
-        if model.releases.isEmpty {
-            switch model.phase {
-            case .idle, .loading:
-                loadingRow
-            case .failed(let message):
-                ErrorRetryView(message: message) { Task { await model.load(refresh: true) } }
-            case .empty:
-                ContentUnavailableView("Коллекция пуста", systemImage: "square.stack", description: Text("Сервер подтвердил, что в коллекции нет тайтлов"))
-                    .frame(maxWidth: .infinity, minHeight: 220)
-            case .loaded:
-                EmptyView()
+        if let model {
+            if model.releases.isEmpty {
+                switch model.phase {
+                case .idle, .loading:
+                    loadingRow
+                case .failed(let message):
+                    ErrorRetryView(message: message) { Task { await model.load(refresh: true) } }
+                case .empty:
+                    ContentUnavailableView("Коллекция пуста", systemImage: "square.stack", description: Text("Сервер подтвердил, что в коллекции нет тайтлов"))
+                        .frame(maxWidth: .infinity, minHeight: 220)
+                case .loaded:
+                    EmptyView()
+                }
+            } else {
+                ReleaseGrid(releases: model.releases)
+                footer(model)
             }
         } else {
-            ReleaseGrid(releases: model.releases)
-            footer(model)
+            loadingRow
         }
     }
 
