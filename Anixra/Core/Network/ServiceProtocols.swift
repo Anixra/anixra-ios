@@ -59,7 +59,22 @@ protocol ProfileSectionsAPI: Sendable {
     func profileVideos(profileId: Int, page: Int) async throws -> Page<ProfileVideo>
 }
 
-extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI, ReleaseCommentsAPI, ProfileSectionsAPI {}
+/// The verified social feed reads (DOCS_API §14, AnixDart `FeedApi` /
+/// `ChannelApi`, guest probes 03.12.2026: all three feed endpoints answer
+/// `{"code":401}` without a token). `feed/latest` returns only the newest
+/// article id, never a list. Mutations — subscribe/unsubscribe, votes,
+/// reposts, article create/edit/delete, channel management — stay out:
+/// they need an authorized test account (SOC03).
+protocol FeedAPI: Sendable {
+    func latestArticle() async throws -> LatestArticleResponse
+    func latestArticles(page: Int) async throws -> Page<CommunityArticle>
+    func feedArticles(page: Int, channelId: Int?, date: Int) async throws -> Page<CommunityArticle>
+    func channel(id: Int) async throws -> ChannelResponse
+    func channelSubscriptions(page: Int) async throws -> Page<FeedChannel>
+    func channelArticles(channelId: Int, page: Int) async throws -> Page<CommunityArticle>
+}
+
+extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI, ReleaseCommentsAPI, ProfileSectionsAPI, FeedAPI {}
 extension VideoExtractorResolver: StreamResolving {}
 
 /// Human readable names for providers that only offer an embedded web player.

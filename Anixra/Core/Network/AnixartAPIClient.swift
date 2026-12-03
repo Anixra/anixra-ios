@@ -179,10 +179,48 @@ actor AnixartAPIClient {
         return release
     }
 
-    /// `feed/latest` answers `{"code": 401}` for a guest, so the community tab
-    /// only calls it for a signed-in session.
-    func communityFeed() async throws -> CommunityFeedResponse {
+    /// `GET feed/latest` is NOT the feed list: in AnixDart and AnixartJS it
+    /// decodes as `LatestArticleResponse {code, articleId}` — the id of the
+    /// newest article only. Guest probe 03.12.2026: HTTP 200, `{"code":401}`.
+    func latestArticle() async throws -> LatestArticleResponse {
         try await send(Endpoint(path: "feed/latest"))
+    }
+
+    /// The fresh feed: `GET feed/latest/all/{page}`, pages from 0, a
+    /// `Page<CommunityArticle>` (`content[]`). Guest probe 03.12.2026:
+    /// HTTP 200, `{"code":401}` — a signed-in account is required, and the
+    /// 401 must surface as sign-in, never as an empty feed.
+    func latestArticles(page: Int = 0) async throws -> Page<CommunityArticle> {
+        try await send(Endpoint(path: "feed/latest/all/\(page)"))
+    }
+
+    /// The personal feed: `GET feed/all/{page}` with `date` always sent
+    /// (AnixartJS: without it the server returns an empty answer; default 0)
+    /// and an optional `channel_id`. Guest probe 03.12.2026: HTTP 200,
+    /// `{"code":401}`.
+    func feedArticles(page: Int = 0, channelId: Int? = nil, date: Int = 0) async throws -> Page<CommunityArticle> {
+        var query: [String: String] = ["date": String(date)]
+        if let channelId { query["channel_id"] = String(channelId) }
+        return try await send(Endpoint(path: "feed/all/\(page)", query: query))
+    }
+
+    /// Channel by id: `GET channel/{id}` -> `{code, channel, suggestion_count}`.
+    /// Read only; subscribe/unsubscribe and other mutations stay out until an
+    /// authorized test account exists (SOC03).
+    func channel(id: Int) async throws -> ChannelResponse {
+        try await send(Endpoint(path: "channel/\(id)"))
+    }
+
+    /// Subscriptions of the signed-in account:
+    /// `GET channel/subscription/all/{page}`, pages from 0.
+    func channelSubscriptions(page: Int = 0) async throws -> Page<FeedChannel> {
+        try await send(Endpoint(path: "channel/subscription/all/\(page)"))
+    }
+
+    /// Articles of one channel: `POST channel/{id}/article/all/{page}`,
+    /// pages from 0 (POST with no body, as in AnixDart `ChannelApi.articles`).
+    func channelArticles(channelId: Int, page: Int = 0) async throws -> Page<CommunityArticle> {
+        try await send(Endpoint(method: .post, path: "channel/\(channelId)/article/all/\(page)"))
     }
 
     func profileDetail(id: Int) async throws -> ProfileDetailResponse {
