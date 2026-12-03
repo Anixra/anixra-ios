@@ -338,9 +338,9 @@ actor AnixartAPIClient {
     }
 
     func favoriteReleases(page: Int = 0, sort: Int? = nil, filterAnnounce: Int? = nil) async throws -> Page<AnimeRelease> {
-        var query: [URLQueryItem] = []
-        if let sort { query.append(URLQueryItem(name: "sort", value: "\(sort)")) }
-        if let filterAnnounce { query.append(URLQueryItem(name: "filter_announce", value: "\(filterAnnounce)")) }
+        var query: [String: String] = [:]
+        if let sort { query["sort"] = "\(sort)" }
+        if let filterAnnounce { query["filter_announce"] = "\(filterAnnounce)" }
         return try await send(Endpoint(path: "favorite/all/\(page)", query: query))
     }
 

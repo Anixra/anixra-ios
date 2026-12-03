@@ -413,12 +413,6 @@ struct BookmarksView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
-                                if !collection.description.isEmpty {
-                                    Text(collection.description)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
-                                }
                                 Text("Тайтлов: \(collection.releaseCount) · В избранном: \(collection.favoriteCount)")
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
