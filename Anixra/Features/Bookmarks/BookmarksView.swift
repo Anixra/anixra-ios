@@ -143,11 +143,10 @@ struct BookmarksView: View {
 
     private var listsContent: some View {
         VStack(alignment: .leading, spacing: 22) {
-            ForEach(BookmarkStatus.allCases) { status in
-                let records = environment.library.bookmarks.filter { $0.status == status }
+            ForEach(BookmarkStatus.allCases) { (status: BookmarkStatus) in
                 BookmarkCarouselSection(
                     status: status,
-                    records: records,
+                    records: environment.library.bookmarks.filter { $0.status == status },
                     onMove: { release, target in
                         Task { try? await environment.setBookmark(release, status: target) }
                     },
