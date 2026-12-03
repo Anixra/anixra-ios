@@ -668,6 +668,9 @@ final class PlayerViewModel {
         manager.seek(by: seconds)
         let direction: PlayerSeekDirection = seconds < 0 ? .backward : .forward
         presentGestureFeedback(.seek(direction: direction, seconds: abs(seconds)))
+        // Never wakes hidden controls; if they are already open, keep them up
+        // for the usual three seconds instead of hiding them mid-gesture.
+        if controlsVisible { scheduleControlsHide() }
     }
 
     /// Center double tap. Like the seek gesture, it leaves the controls as
@@ -680,6 +683,7 @@ final class PlayerViewModel {
             manager.play()
         }
         presentGestureFeedback(.playPause(isPlaying: willPlay))
+        if controlsVisible { scheduleControlsHide() }
     }
 
     func seek(by seconds: Double) {
