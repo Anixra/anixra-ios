@@ -256,3 +256,17 @@ APK называет класс AniLibriaParser, UI/API ветка 11 — AniLib
 - Поля комментария: `id`, `profile`, `message`, `timestamp`, `type`, `vote`, `release`, `parent_comment_id`, `vote_count`, `likes_count`, `is_spoiler`, `is_edited`, `is_deleted`, `is_reply`, `reply_count`, `can_like`, `posted_at_episode`.
 - `GET /release/comment/replies/{commentId}/{page}?sort=2` — та же форма страницы; для комментария 15381245 вернул 1 ответ.
 - Запись (add/edit/delete/vote) гостем не проверялась и на чужом аккаунте не тестируется: CMT03 — NOT_TESTED до тестового аккаунта.
+
+## 18. Профиль: друзья, значки, списки, коллекции, видео, динамика
+
+Проверено вживую 03.12.2026 (гость, тот же User-Agent, что в §1), профиль 1599555:
+
+- `GET /profile/friend/all/{id}/{page}` — `{code, content, total_count, total_page_count, current_page}`; страница 0 — 7 друзей, `total_count=7`. Поля друга: `id`, `login`, `avatar`, `friend_count`, `is_online`, `is_verified`, `is_sponsor`, `friend_status` (у всех 2), `badge_id/badge_name/badge_url/badge_type` (могут быть null).
+- `GET /profile/{id}/badge/list` — `{code, sections[], recent[], showcased[], total_count}`; секции `{id, title, count, content[]}`, `total_count=36`. Значок несёт те же поля, что в фикстуре профиля, плюс `category {id, title}`, `is_owned`, `is_showcased`, `ownership_percentage`.
+- `GET /profile/{id}/badge/list/{categoryId}/{page}` — страница значков секции: категория 1, страница 0 — 25 из `total_count=34`.
+- `GET /profile/list/all/{profileId}/{status}/{page}` — чужие списки гостем: статус 1 — 17 релизов (`total_count=17`), статус 3 — 25 из 610. Статусы — те же 1–5, что у `BookmarkStatus`.
+- `GET /collection/all/profile/{id}/{page}` — страница 0: 21 коллекция (`total_count=21`), форма совпадает с `ProfileCollection` (создатель — полный профиль, декодируется lossy).
+- `GET /video/profile/{id}/{page}` — `code=0`, пустой список при `video_count=0`: эндпоинт рабочий, форма видео вживую не подтверждена.
+- `profile` несёт также `watched_time` (200294, минуты: 8486 серий × ~24 мин), `watch_dynamics[]` — `{id, day, count, timestamp}`, 31 запись вразнобой по времени (клиент сортирует по `timestamp`), `subscription_count`, `friend_status` (гостю null).
+- Не подтверждено: `GET /profile/vote/release/voted/{id}/{page}` гостю возвращает HTTP 200 с пустым телом (и с `?sort=0`) — экран оценок по нему не строится, PRF02 в этой части NOT_TESTED. `GET /profile/social/{id}` гостем — `{"code": 401}`, соцсети только с токеном.
+- Мутации друзей (send/remove/hide/requests), редактирование профиля, приватность и showcase значков — только контракты AnixDart, вживую не проверены и на чужом аккаунте не тестируются: PRF03 — NOT_TESTED до тестового аккаунта.

@@ -279,7 +279,7 @@ struct ReleaseResponse: Codable, Sendable {
     var release: AnimeRelease?
 }
 
-struct Page<Response: Codable & Sendable>: Codable, Sendable {
+struct Page<Response: Decodable & Sendable>: Decodable, Sendable {
     var code: Int = 0
     var content: [Response]
     var totalCount: Int = 0

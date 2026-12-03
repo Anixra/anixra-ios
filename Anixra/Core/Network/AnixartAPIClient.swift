@@ -189,6 +189,30 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "profile/\(id)"))
     }
 
+    func profileFriends(id: Int, page: Int = 0) async throws -> Page<ProfileFriend> {
+        try await send(Endpoint(path: "profile/friend/all/\(id)/\(page)"))
+    }
+
+    func profileBadgeSections(id: Int) async throws -> ProfileBadgeSectionsResponse {
+        try await send(Endpoint(path: "profile/\(id)/badge/list"))
+    }
+
+    func profileBadgeSection(id: Int, categoryId: Int, page: Int = 0) async throws -> Page<ProfileBadge> {
+        try await send(Endpoint(path: "profile/\(id)/badge/list/\(categoryId)/\(page)"))
+    }
+
+    func profileListByProfile(profileId: Int, status: Int, page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(path: "profile/list/all/\(profileId)/\(status)/\(page)"))
+    }
+
+    func profileCollections(profileId: Int, page: Int = 0) async throws -> Page<ProfileCollection> {
+        try await send(Endpoint(path: "collection/all/profile/\(profileId)/\(page)"))
+    }
+
+    func profileVideos(profileId: Int, page: Int = 0) async throws -> Page<ProfileVideo> {
+        try await send(Endpoint(path: "video/profile/\(profileId)/\(page)"))
+    }
+
     func dubberDirectory() async throws -> [Dubber] {
         let response: DubberListResponse = try await send(Endpoint(path: "type/all"))
         return response.types

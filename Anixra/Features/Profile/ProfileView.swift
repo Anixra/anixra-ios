@@ -127,13 +127,16 @@ struct ProfileView: View {
                 counters(detail)
             }
             if !detail.badgesPreview.isEmpty {
-                badges(detail.badgesPreview)
+                badges(detail)
             }
             if !detail.friendsPreview.isEmpty {
-                friends(detail.friendsPreview)
+                friends(detail)
+            }
+            if !detail.watchDynamics.isEmpty {
+                dynamics(detail.watchDynamics)
             }
             if !detail.collectionsPreview.isEmpty {
-                collections(detail.collectionsPreview)
+                collections(detail)
             }
             if !detail.history.isEmpty {
                 history(detail.history)
@@ -266,19 +269,49 @@ struct ProfileView: View {
                 spacing: 10
             ) {
                 ForEach(detail.listCounts, id: \.title) { item in
-                    StatTile(title: item.title, value: item.value)
+                    if item.value > 0 {
+                        NavigationLink(value: AppRoute.profileList(detail.id, item.status, item.title)) {
+                            StatTile(title: item.title, value: item.value)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        StatTile(title: item.title, value: item.value)
+                    }
                 }
                 StatTile(title: "Избранное", value: detail.favoriteCount)
-                StatTile(title: "Коллекции", value: detail.collectionCount)
-                StatTile(title: "Друзья", value: detail.friendCount)
+                if detail.collectionCount > 0 {
+                    NavigationLink(value: AppRoute.profileCollections(detail.id)) {
+                        StatTile(title: "Коллекции", value: detail.collectionCount)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    StatTile(title: "Коллекции", value: detail.collectionCount)
+                }
+                if detail.friendCount > 0 {
+                    NavigationLink(value: AppRoute.profileFriends(detail.id)) {
+                        StatTile(title: "Друзья", value: detail.friendCount)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    StatTile(title: "Друзья", value: detail.friendCount)
+                }
                 StatTile(title: "Комментарии", value: detail.commentCount)
                 if detail.videoCount > 0 {
-                    StatTile(title: "Видео", value: detail.videoCount)
+                    NavigationLink(value: AppRoute.profileVideos(detail.id)) {
+                        StatTile(title: "Видео", value: detail.videoCount)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
             if detail.watchedEpisodeCount > 0 {
                 Text("Просмотрено серий: \(detail.watchedEpisodeCount)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            }
+            if detail.watchedTime > 0 {
+                Text(Self.watchedTimeText(detail.watchedTime))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
@@ -303,12 +336,46 @@ struct ProfileView: View {
         .padding(.horizontal, 16)
     }
 
-    private func badges(_ badges: [ProfileBadge]) -> some View {
+    private func dynamics(_ entries: [WatchDynamicsEntry]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Значки")
+            SectionTitle(title: "Динамика просмотра")
+            WatchDynamicsChart(entries: entries)
+                .padding(.horizontal, 16)
+            Text("Дневные counts с сервера; дни без ответа не дорисовываются.")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, 16)
+        }
+    }
+
+    private static func watchedTimeText(_ minutes: Int) -> String {
+        guard minutes > 0 else { return "" }
+        let hours = minutes / 60
+        let days = hours / 24
+        if days > 0 {
+            return "Время просмотра: \(minutes.formatted()) мин (~\(days) дн.)"
+        }
+        if hours > 0 {
+            return "Время просмотра: \(minutes.formatted()) мин (~\(hours) ч)"
+        }
+        return "Время просмотра: \(minutes.formatted()) мин"
+    }
+
+    private func badges(_ detail: ProfileDetail) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle(title: "Значки")
+                Spacer(minLength: 0)
+                NavigationLink(value: AppRoute.profileBadges(detail.id)) {
+                    Text(detail.badgeCount > 0 ? "Все (\(detail.badgeCount))" : "Все")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 16)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
-                    ForEach(badges) { badge in
+                    ForEach(detail.badgesPreview) { badge in
                         VStack(spacing: 6) {
                             PosterImage(url: badge.artworkURL)
                                 .frame(width: 72, height: 72)
@@ -333,12 +400,21 @@ struct ProfileView: View {
         }
     }
 
-    private func friends(_ friends: [ProfileFriend]) -> some View {
+    private func friends(_ detail: ProfileDetail) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Друзья")
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle(title: "Друзья")
+                Spacer(minLength: 0)
+                NavigationLink(value: AppRoute.profileFriends(detail.id)) {
+                    Text(detail.friendCount > 0 ? "Все (\(detail.friendCount))" : "Все")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 16)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
-                    ForEach(friends) { friend in
+                    ForEach(detail.friendsPreview) { friend in
                         NavigationLink(value: AppRoute.profile(friend.id)) {
                             VStack(spacing: 6) {
                                 ProfileAvatar(url: friend.avatarURL, size: 64)
@@ -364,12 +440,21 @@ struct ProfileView: View {
         }
     }
 
-    private func collections(_ collections: [ProfileCollection]) -> some View {
+    private func collections(_ detail: ProfileDetail) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Коллекции")
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle(title: "Коллекции")
+                Spacer(minLength: 0)
+                NavigationLink(value: AppRoute.profileCollections(detail.id)) {
+                    Text(detail.collectionCount > 0 ? "Все (\(detail.collectionCount))" : "Все")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 16)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
-                    ForEach(collections) { collection in
+                    ForEach(detail.collectionsPreview) { collection in
                         NavigationLink(value: AppRoute.collection(collection.id)) {
                             CollectionCard(
                                 title: collection.title,

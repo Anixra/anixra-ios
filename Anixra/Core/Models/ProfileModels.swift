@@ -51,6 +51,10 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
     var videoCount: Int
     var watchedEpisodeCount: Int
     var badgeCount: Int
+    var watchedTime: Int
+    var subscriptionCount: Int
+    var friendStatus: Int?
+    var watchDynamics: [WatchDynamicsEntry]
 
     var badge: ProfileBadge?
     var badgesPreview: [ProfileBadge]
@@ -67,11 +71,11 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
     /// them: watching, planned, completed, postponed, dropped.
     var listCounts: [ProfileCount] {
         [
-            ProfileCount(title: "Смотрю", value: watchingCount),
-            ProfileCount(title: "В планах", value: planCount),
-            ProfileCount(title: "Просмотрено", value: completedCount),
-            ProfileCount(title: "Отложено", value: holdOnCount),
-            ProfileCount(title: "Брошено", value: droppedCount),
+            ProfileCount(title: "Смотрю", value: watchingCount, status: 1),
+            ProfileCount(title: "В планах", value: planCount, status: 2),
+            ProfileCount(title: "Просмотрено", value: completedCount, status: 3),
+            ProfileCount(title: "Отложено", value: holdOnCount, status: 4),
+            ProfileCount(title: "Брошено", value: droppedCount, status: 5),
         ]
     }
 
@@ -96,6 +100,10 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
         case videoCount = "video_count"
         case watchedEpisodeCount = "watched_episode_count"
         case badgeCount = "badge_count"
+        case watchedTime = "watched_time"
+        case subscriptionCount = "subscription_count"
+        case friendStatus = "friend_status"
+        case watchDynamics = "watch_dynamics"
         case badgesPreview = "badges_preview"
         case friendsPreview = "friends_preview"
         case collectionsPreview = "collections_preview"
@@ -130,6 +138,10 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
         videoCount = c.decodeLossyInt(forKey: .videoCount)
         watchedEpisodeCount = c.decodeLossyInt(forKey: .watchedEpisodeCount)
         badgeCount = c.decodeLossyInt(forKey: .badgeCount)
+        watchedTime = c.decodeLossyInt(forKey: .watchedTime)
+        subscriptionCount = c.decodeLossyInt(forKey: .subscriptionCount)
+        friendStatus = try? c.decodeIfPresent(Int.self, forKey: .friendStatus)
+        watchDynamics = c.decodeLossyArray(WatchDynamicsEntry.self, forKey: .watchDynamics)
 
         badge = try? c.decodeIfPresent(ProfileBadge.self, forKey: .badge)
         badgesPreview = c.decodeLossyArray(ProfileBadge.self, forKey: .badgesPreview)
@@ -187,14 +199,25 @@ struct ProfileFriend: Codable, Sendable, Identifiable, Hashable {
     var friendCount: Int
     var isOnline: Bool
     var isVerified: Bool
+    var isSponsor: Bool
+    var friendStatus: Int?
+    var badgeID: Int?
+    var badgeName: String?
+    var badgeURL: String?
 
     var avatarURL: URL? { URL(string: avatar) }
+    var badgeImageURL: URL? { badgeURL.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
 
     enum CodingKeys: String, CodingKey {
         case id, login, avatar
         case friendCount = "friend_count"
         case isOnline = "is_online"
         case isVerified = "is_verified"
+        case isSponsor = "is_sponsor"
+        case friendStatus = "friend_status"
+        case badgeID = "badge_id"
+        case badgeName = "badge_name"
+        case badgeURL = "badge_url"
     }
 
     init(from decoder: Decoder) throws {
@@ -205,6 +228,11 @@ struct ProfileFriend: Codable, Sendable, Identifiable, Hashable {
         friendCount = c.decodeLossyInt(forKey: .friendCount)
         isOnline = c.decodeDefault(Bool.self, forKey: .isOnline, default: false)
         isVerified = c.decodeDefault(Bool.self, forKey: .isVerified, default: false)
+        isSponsor = c.decodeDefault(Bool.self, forKey: .isSponsor, default: false)
+        friendStatus = try? c.decodeIfPresent(Int.self, forKey: .friendStatus)
+        badgeID = try? c.decodeIfPresent(Int.self, forKey: .badgeID)
+        badgeName = try? c.decodeIfPresent(String.self, forKey: .badgeName)
+        badgeURL = try? c.decodeIfPresent(String.self, forKey: .badgeURL)
     }
 }
 
@@ -282,6 +310,127 @@ struct ProfilePreference: Codable, Sendable, Identifiable, Hashable {
 struct ProfileCount: Identifiable, Hashable {
     let title: String
     let value: Int
+    let status: Int
 
     var id: String { title }
+}
+
+/// One day of `watch_dynamics` in `GET profile/{id}` (DOCS_API §18).
+/// Entries arrive out of order; consumers sort by `timestamp`.
+struct WatchDynamicsEntry: Decodable, Sendable, Identifiable, Hashable {
+    var id: Int
+    var day: Int
+    var count: Int
+    var timestamp: Int
+
+    var date: Date { Date(timeIntervalSince1970: TimeInterval(timestamp)) }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.decodeLossyInt(forKey: .id)
+        day = c.decodeLossyInt(forKey: .day)
+        count = c.decodeLossyInt(forKey: .count)
+        timestamp = c.decodeLossyInt(forKey: .timestamp)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, day, count, timestamp
+    }
+}
+
+/// `GET /profile/{id}/badge/list` (DOCS_API §18): sections with their
+/// badges, plus `recent` and `showcased` rails.
+struct ProfileBadgeSectionsResponse: Decodable, Sendable {
+    var code: Int = 0
+    var sections: [ProfileBadgeSection] = []
+    var recent: [ProfileBadge] = []
+    var showcased: [ProfileBadge] = []
+    var totalCount: Int = 0
+
+    enum CodingKeys: String, CodingKey {
+        case code, sections, recent, showcased
+        case totalCount = "total_count"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = c.decodeLossyInt(forKey: .code)
+        sections = c.decodeLossyArray(ProfileBadgeSection.self, forKey: .sections)
+        recent = c.decodeLossyArray(ProfileBadge.self, forKey: .recent)
+        showcased = c.decodeLossyArray(ProfileBadge.self, forKey: .showcased)
+        totalCount = c.decodeLossyInt(forKey: .totalCount)
+    }
+}
+
+struct ProfileBadgeSection: Decodable, Sendable, Identifiable, Hashable {
+    var id: Int
+    var title: String
+    var count: Int
+    var content: [ProfileBadge]
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.decodeLossyInt(forKey: .id)
+        title = c.decodeLossyString(forKey: .title)
+        count = c.decodeLossyInt(forKey: .count)
+        content = c.decodeLossyArray(ProfileBadge.self, forKey: .content)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, count, content
+    }
+}
+
+/// One item of `GET /video/profile/{id}/{page}` (DOCS_API §18). The guest
+/// probe returned an empty page, so every field is decoded lossy and the
+/// nested release/profile/category/hosting stay optional snippets.
+struct ProfileVideo: Decodable, Sendable, Identifiable {
+    var id: Int
+    var title: String
+    var image: String
+    var url: String
+    var playerURL: String
+    var timestamp: Int
+    var isFavorite: Bool
+    var favoritesCount: Int
+    var release: AnimeRelease?
+    var categoryName: String
+
+    var imageURL: URL? { URL(string: image) }
+    var playableURL: URL? {
+        for candidate in [playerURL, url] where !candidate.isEmpty {
+            if let url = URL(string: candidate) { return url }
+        }
+        return nil
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, image, url, release, timestamp
+        case playerURL = "player_url"
+        case isFavorite = "is_favorite"
+        case favoritesCount = "favorites_count"
+        case category
+    }
+
+    private enum CategoryKeys: String, CodingKey {
+        case name
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.decodeLossyInt(forKey: .id)
+        title = c.decodeLossyString(forKey: .title)
+        image = c.decodeLossyString(forKey: .image)
+        url = c.decodeLossyString(forKey: .url)
+        playerURL = c.decodeLossyString(forKey: .playerURL)
+        timestamp = c.decodeLossyInt(forKey: .timestamp)
+        isFavorite = c.decodeDefault(Bool.self, forKey: .isFavorite, default: false)
+        favoritesCount = c.decodeLossyInt(forKey: .favoritesCount)
+        release = try? c.decodeIfPresent(AnimeRelease.self, forKey: .release)
+        if let category = try? c.nestedContainer(keyedBy: CategoryKeys.self, forKey: .category) {
+            categoryName = category.decodeLossyString(forKey: .name)
+        } else {
+            categoryName = ""
+        }
+    }
 }

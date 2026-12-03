@@ -47,7 +47,19 @@ protocol ReleaseCommentsAPI: Sendable {
     func commentReplies(commentId: Int, page: Int) async throws -> Page<ReleaseComment>
 }
 
-extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI, ReleaseCommentsAPI {}
+/// The verified profile section reads (DOCS_API §18). Friend requests,
+/// profile editing, privacy and badge showcase stay out: they need an
+/// authorized test account (PRF03).
+protocol ProfileSectionsAPI: Sendable {
+    func profileFriends(id: Int, page: Int) async throws -> Page<ProfileFriend>
+    func profileBadgeSections(id: Int) async throws -> ProfileBadgeSectionsResponse
+    func profileBadgeSection(id: Int, categoryId: Int, page: Int) async throws -> Page<ProfileBadge>
+    func profileListByProfile(profileId: Int, status: Int, page: Int) async throws -> Page<AnimeRelease>
+    func profileCollections(profileId: Int, page: Int) async throws -> Page<ProfileCollection>
+    func profileVideos(profileId: Int, page: Int) async throws -> Page<ProfileVideo>
+}
+
+extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI, ReleaseCommentsAPI, ProfileSectionsAPI {}
 extension VideoExtractorResolver: StreamResolving {}
 
 /// Human readable names for providers that only offer an embedded web player.

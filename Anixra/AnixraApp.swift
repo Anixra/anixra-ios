@@ -43,6 +43,16 @@ enum AppRoute: Hashable {
     case collection(Int)
     /// All comments of one release: paged reads, lazy replies (DOCS_API §17).
     case comments(Int)
+    /// Full friends list of one profile (DOCS_API §18).
+    case profileFriends(Int)
+    /// Full badge sections of one profile (DOCS_API §18).
+    case profileBadges(Int)
+    /// One bookmark list of one profile by status 1-5 (DOCS_API §18).
+    case profileList(Int, Int, String)
+    /// Full collections list of one profile (DOCS_API §18).
+    case profileCollections(Int)
+    /// Full video list of one profile (DOCS_API §18).
+    case profileVideos(Int)
 }
 
 extension View {
@@ -64,6 +74,16 @@ extension View {
                     CollectionDetailView(collectionID: id)
                 case .comments(let id):
                     ReleaseCommentsView(releaseID: id)
+                case .profileFriends(let id):
+                    ProfileFriendsView(profileID: id)
+                case .profileBadges(let id):
+                    ProfileBadgesView(profileID: id)
+                case .profileList(let id, let status, let title):
+                    ProfileListView(profileID: id, status: status, title: title)
+                case .profileCollections(let id):
+                    ProfileCollectionsView(profileID: id)
+                case .profileVideos(let id):
+                    ProfileVideosView(profileID: id)
                 }
             }
             .toolbarVisibility(.hidden, for: .tabBar)
