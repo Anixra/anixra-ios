@@ -48,6 +48,8 @@ struct SettingsView: View {
     @State private var isImporting = false
     @State private var pendingClear: LibraryClearTarget?
     @State private var dataMessage: String?
+    @State private var diagnostics: DiagnosticsReport?
+    @State private var diagnosticsMessage: String?
 
     var body: some View {
         Form {
@@ -89,6 +91,8 @@ struct SettingsView: View {
 
             dataSection
 
+            diagnosticsSection
+
             Section("О приложении") {
                 LabeledContent("Название", value: "Anixra")
                 LabeledContent("Bundle ID", value: "app.anixra.ios")
@@ -104,7 +108,10 @@ struct SettingsView: View {
         }
         .navigationTitle("Настройки")
         .toolbarTitleDisplayMode(.inlineLarge)
-        .task { await refresh() }
+        .task {
+            await refresh()
+            await loadDiagnostics()
+        }
         .sheet(item: $authMode) { mode in
             AuthView(initialMode: mode)
                 .environment(environment)
@@ -314,6 +321,92 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    /// Version, mirror and the last failed calls in one place, with a copy
+    /// button for support. Everything here is safe to paste: no token, no
+    /// query string, no headers.
+    private var diagnosticsSection: some View {
+        Section {
+            if let diagnostics {
+                LabeledContent("Версия", value: "\(diagnostics.appVersion) (\(diagnostics.build))")
+                LabeledContent("API", value: "11 BETA 3 · \(diagnostics.apiVersionCode)")
+                LabeledContent("Зеркало", value: "\(diagnostics.mirrorHost) · из \(diagnostics.mirrorCount)")
+                LabeledContent("Режим", value: diagnostics.account)
+                if diagnostics.failures.isEmpty {
+                    LabeledContent("Ошибки", value: "Не было")
+                } else {
+                    ForEach(diagnostics.failures.suffix(5)) { failure in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(failure.path)
+                                .font(.footnote.monospaced())
+                            Text("\(failure.reason) · \(failure.host) · \(failure.date.formatted(date: .omitted, time: .standard))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    if diagnostics.failures.count > 5 {
+                        Text("Ещё \(diagnostics.failures.count - 5) в скопированном отчёте")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Button {
+                    UIPasteboard.general.string = diagnostics.text()
+                    diagnosticsMessage = "Отчёт скопирован"
+                } label: {
+                    Label("Скопировать отчёт", systemImage: "doc.on.doc")
+                }
+                Button {
+                    Task {
+                        await environment.api.clearFailures()
+                        await loadDiagnostics()
+                        diagnosticsMessage = "Список ошибок очищен"
+                    }
+                } label: {
+                    Label("Очистить список ошибок", systemImage: "trash")
+                }
+                .disabled(diagnostics.failures.isEmpty)
+            } else {
+                HStack {
+                    ProgressView()
+                    Text("Сбор диагностики…").foregroundStyle(.secondary)
+                }
+            }
+            if let diagnosticsMessage {
+                Text(diagnosticsMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Диагностика")
+        } footer: {
+            Text("Отчёт содержит версию, выбранное зеркало и пути последних ошибок. Токены, query-параметры, заголовки и тела запросов в него не записываются.")
+        }
+    }
+
+    private func loadDiagnostics() async {
+        let configuration = await environment.api.configuration()
+        let failures = await environment.api.recentFailures()
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        let account: String
+        if environment.session.isSignedIn, let profile = environment.session.profile {
+            account = "аккаунт ID \(profile.id)"
+        } else {
+            account = "гость"
+        }
+        diagnostics = DiagnosticsReport(
+            appVersion: version,
+            build: build,
+            apiVersionCode: AnixartAPIClient.versionCode,
+            mirrorHost: configuration.selected.host ?? "—",
+            mirrorCount: configuration.mirrors.count,
+            account: account,
+            failures: failures
+        )
     }
 
     private static func byteText(_ bytes: Int) -> String {

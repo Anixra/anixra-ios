@@ -52,6 +52,10 @@ actor AnixartAPIClient {
     private var token: String?
     private var baseURL = AnixartAPIClient.defaultURL
     private var mirrors = [AnixartAPIClient.defaultURL, AnixartAPIClient.backupURL]
+    /// Bounded list of user-facing failures, shown in Settings diagnostics.
+    /// Only path, host and reason — never query items or headers.
+    private var failures: [APIFailureRecord] = []
+    private static let failureLimit = 20
 
     init(session: URLSession = .shared, token: String? = nil) {
         self.session = session
@@ -74,6 +78,14 @@ actor AnixartAPIClient {
 
     func configuration() -> (selected: URL, mirrors: [URL]) {
         (baseURL, mirrors)
+    }
+
+    func recentFailures() -> [APIFailureRecord] {
+        failures
+    }
+
+    func clearFailures() {
+        failures.removeAll()
     }
 
     @discardableResult
@@ -342,6 +354,55 @@ actor AnixartAPIClient {
     }
 
     private func send<T: Decodable & Sendable>(_ endpoint: Endpoint) async throws -> T {
+        do {
+            return try await request(endpoint)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            recordFailure(endpoint, error: error)
+            throw error
+        }
+    }
+
+    /// One record per failed user-facing call, not per mirror attempt: the
+    /// diagnostics list is what the user saw fail, not the retry loop.
+    private func recordFailure(_ endpoint: Endpoint, error: Error) {
+        failures.append(APIFailureRecord(
+            path: endpoint.path,
+            host: baseURL.host ?? "-",
+            reason: Self.reason(for: error)
+        ))
+        if failures.count > Self.failureLimit {
+            failures.removeFirst(failures.count - Self.failureLimit)
+        }
+    }
+
+    private static func reason(for error: Error) -> String {
+        switch error {
+        case let error as AnixartError:
+            switch error {
+            case .invalidURL: "некорректный адрес"
+            case .invalidResponse: "неизвестный ответ"
+            case .httpStatus(let code): "HTTP \(code)"
+            case .api(let code): "Anixart \(code)"
+            case .missingData(let name): "нет поля \(name)"
+            }
+        case let error as URLError:
+            switch error.code {
+            case .notConnectedToInternet: "нет сети"
+            case .timedOut: "таймаут"
+            case .cannotFindHost: "хост не найден"
+            case .cannotConnectToHost: "нет соединения"
+            case .networkConnectionLost: "соединение потеряно"
+            case .secureConnectionFailed: "TLS"
+            default: "сеть (\(error.code.rawValue))"
+            }
+        default:
+            String(describing: type(of: error))
+        }
+    }
+
+    private func request<T: Decodable & Sendable>(_ endpoint: Endpoint) async throws -> T {
         var lastError: Error?
         // Two rounds: the second only runs when the first failed in a way that
         // can be transient (mirror hiccup, WAF 400/429, gateway 5xx, bad body).
