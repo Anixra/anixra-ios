@@ -295,3 +295,27 @@ AnixDart бросает `FormatException` на неизвестный тип б�
 - `profile` несёт также `watched_time` (200294, минуты: 8486 серий × ~24 мин), `watch_dynamics[]` — `{id, day, count, timestamp}`, 31 запись вразнобой по времени (клиент сортирует по `timestamp`), `subscription_count`, `friend_status` (гостю null).
 - Не подтверждено: `GET /profile/vote/release/voted/{id}/{page}` гостю возвращает HTTP 200 с пустым телом (и с `?sort=0`) — экран оценок по нему не строится, PRF02 в этой части NOT_TESTED. `GET /profile/social/{id}` гостем — `{"code": 401}`, соцсети только с токеном.
 - Мутации друзей (send/remove/hide/requests), редактирование профиля, приватность и showcase значков — только контракты AnixDart, вживую не проверены и на чужом аккаунте не тестируются: PRF03 — NOT_TESTED до тестового аккаунта.
+
+## 19. Уведомления (чтение)
+
+Гостевая проба 03.12.2026 (тот же User-Agent, что в §1) — все пути существуют: HTTP 200 и тело `{"code": 401}`. То есть 404 нет, нужен токен; ни один список гостем не читается. В приложении 401 на этих экранах — приглашение войти, а не пустой список.
+
+| Путь | Что отдаёт (контракт AnixDart) |
+|---|---|
+| `GET /notification/count` | `{code, count}` |
+| `GET /notification/all/{page}` | `Page<CommonProfileNotification>` — сводная лента |
+| `GET /notification/episodes/{page}` | `Page<ProfileEpisodeNotification>` |
+| `GET /notification/friends/{page}` | `Page<ProfileFriendNotification>` |
+| `GET /notification/articles/{page}` | `Page<ProfileArticleNotification>` |
+| `GET /notification/releaseComments/{page}` | `Page<ProfileCommentNotification<ReleaseCommentCompact>>` |
+| `GET /notification/collectionComments/{page}` | `Page<ProfileCommentNotification<CollectionCommentCompact>>` |
+| `GET /notification/article/comments/{page}` | `Page<ProfileCommentNotification<ArticleCommentCompact>>` |
+| `GET /notification/related/release/{page}` | `Page<ProfileRelatedReleaseNotification>` |
+| `GET /profile/preference/notification/my` | `{code, is_*_enabled…, status_preferences[], type_preferences[]}` |
+| `GET /profile/preference/notification/release/all/{page}` | `Page<Release>` — релизы с включёнными уведомлениями |
+
+Общие поля уведомления: `type` (`friend`, `episode`, `releaseComment`, `collectionComment`, `myCollection`, `article`, `articleComment`, `myArticle`, `relatedRelease`), `id`, `timestamp`, `is_new`, `is_pushed`, плюс полезная нагрузка по типу: `profile`, `status` (`REQUEST`/`ACCEPT`), `comment`/`parent_comment`, `article`, `release`, `episode` (`EpisodeCompact`). Страницы — с 0, как у остальных `Page`-эндпоинтов.
+
+Мутации — `GET /notification/read`, `GET /notification/delete/{type}/{id}`, `GET /notification/delete/all`, правки предпочтений (`.../edit`, POST `.../status/edit`, `.../type/edit`, `.../release/type/edit`) — вживую не проверялись и на чужом аккаунте не тестируются: NTF — NOT_TESTED до тестового аккаунта. Push (APNs) без серверной подписи — BLOCKED_PLATFORM; inbox от него не зависит.
+
+Источник контракта: AnixDart `lib/src/api/notification/*`, `lib/src/models/notification/{types,enums}.dart`. Проба — `_refs/notification_probe.py`, результат — `_refs/notification_probe.json`.

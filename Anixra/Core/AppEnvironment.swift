@@ -70,6 +70,8 @@ final class AppEnvironment {
     let session: SessionStore
     /// Home tab choices: default sub-feed and the saved «Моя вкладка» filter.
     let home: HomePreferences
+    /// Theme choice, applied once at the root.
+    let appearance: AppearancePreferences
     /// One search state for the whole app: the search tab, and the filter
     /// sheets opened from the feeds, all read and write the same query/filter.
     let search: SearchViewModel
@@ -86,6 +88,7 @@ final class AppEnvironment {
         self.library = library
         self.session = session
         self.home = HomePreferences()
+        self.appearance = AppearancePreferences()
         self.search = SearchViewModel(api: api) { [weak session] in
             // Private results are scoped to the account that fetched them; a
             // guest snapshot is never reused after sign-in or logout.

@@ -22,6 +22,8 @@ struct SettingsView: View {
     var body: some View {
         Form {
             accountSection
+            appearanceSection
+            playbackSection
             homeSection
             Section {
                 if mirrors.isEmpty {
@@ -137,6 +139,52 @@ struct SettingsView: View {
                  ? "Токен хранится в Keychain, профиль — в защищённом локальном хранилище."
                  : "Без аккаунта приложение работает в гостевом режиме.")
         }
+    }
+
+    private var appearanceSection: some View {
+        Section {
+            Picker("Тема", selection: Binding(
+                get: { environment.appearance.theme },
+                set: { environment.appearance.setTheme($0) }
+            )) {
+                ForEach(AppTheme.allCases) { theme in
+                    Text(theme.title).tag(theme)
+                }
+            }
+        } header: {
+            Text("Оформление")
+        } footer: {
+            Text("«Как в системе» следует за настройкой iOS и меняется на лету. Плеер всегда остаётся тёмным: светлая тема не должна поднимать яркость подписей над кадром.")
+        }
+    }
+
+    /// Only the two defaults that apply to every session. Dubber, source,
+    /// quality, PiP and the landscape mode are chosen in the player and
+    /// remembered there; a second copy of those controls here was noise.
+    private var playbackSection: some View {
+        let preferences = environment.playback.preferences
+        return Section {
+            Picker("Скорость", selection: Binding(
+                get: { preferences.rate },
+                set: { environment.playback.setRate($0) }
+            )) {
+                ForEach(PlaybackPreferences.rates, id: \.self) { rate in
+                    Text(rateLabel(rate)).tag(rate)
+                }
+            }
+            Toggle("Следующая серия автоматически", isOn: Binding(
+                get: { preferences.autoPlayNext },
+                set: { environment.playback.setAutoPlayNext($0) }
+            ))
+        } header: {
+            Text("Воспроизведение")
+        } footer: {
+            Text("Скорость и автопереход действуют на каждую сессию. Озвучка, источник, качество, PiP и режим экрана выбираются в плеере и запоминаются автоматически.")
+        }
+    }
+
+    private func rateLabel(_ rate: Double) -> String {
+        "\(rate.formatted(.number.precision(.fractionLength(0...2))))×"
     }
 
     private var homeSection: some View {

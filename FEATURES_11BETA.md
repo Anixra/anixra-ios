@@ -102,17 +102,19 @@ APK использует `StartActivity` → `MainActivity`, плавающий 
 ### Settings
 - Авто/ручной выбор HTTPS API mirror, `/config/urls` refresh.
 - Раздел **Аккаунт** — единственное место управления входом: гостевой режим, вход по логину/паролю, вход по QR, профиль (аватар, логин, ID), выход. Закладки/история остаются доступны без входа.
+- Раздел **Оформление** — тема «как в системе / светлая / тёмная». Выбор хранится в `UserDefaults` и применяется одной точкой на корне (`preferredColorScheme`); по умолчанию тема системная, смена настройки iOS подхватывается на лету. Плеер всегда тёмный независимо от темы.
+- Раздел **Воспроизведение** — только дефолты на каждую сессию: скорость 0.5×–2× и автопереход, на тех же `PlaybackPreferences`, что и плеер. Скорость применяется к живому `AVPlayer` сразу. Озвучка, источник, качество, PiP и режим экрана выбираются в плеере и запоминаются автоматически — отдельных пикеров для них в настройках нет.
 - Nuke memory+disk cache clear, размер кэша/подтверждение.
 - Информация о версии Anixra и API branch.
 
 ### UX / Liquid Glass
-- Тёмная тема по умолчанию; системные материалы и SF Symbols.
+- Тема: по умолчанию системная, явный выбор в настройках перекрывает её для всех экранов; системные материалы и SF Symbols. Плеер — единственное место с принудительно тёмной схемой.
 - Нижняя навигация — системный `TabView(selection:)` на iOS 26 API `Tab`: Главная, Обзор, Закладки, Лента и Поиск с `role: .search`. Плавающий Liquid Glass-бар, стеклянная капсула активной вкладки, системные анимации и нижняя safe area — всё нативное. Без `UITabBarAppearance`, `toolbarBackground` и самодельных контейнеров; контент честно прокручивается под стеклом.
 - Крупные заголовки Home/Search/Bookmarks/Settings — `.toolbarTitleDisplayMode(.inlineLarge)` (iOS 26): заголовок в тулбаре без tall large-title полосы, единая верхняя сетка отступов.
 - Карточки аниме: `Color.clear.aspectRatio(2:3)` задаёт геометрию, постер `scaledToFill` + `clipped`, название в две строки; intrinsic-размер изображения не меняет сетку. Адаптивные колонки 150…220 pt.
 - ReleaseDetail: один непрерывный размытый фон, уходящий в `systemBackground` и под navigation bar; системная кнопка «Назад» с Liquid Glass и свайп-жестом, без кастомных кругов.
 - Дополнительные панели используют `.ultraThinMaterial` только там, где внутри нет других кнопок.
-- CI-скриншоты: пять вкладок (включая поиск в доке и Сообщество), профиль, Обзор, Home в тёмной/светлой теме, все четыре подленты Home, ReleaseDetail в тёмной/светлой теме, плеер с управлением, панели озвучек/серий/настроек, плеер без управления, ландшафтный плеер в безопасной зоне и развёрнутый на весь экран, ленивый выбор озвучек и повтор Home/ReleaseDetail на втором размере экрана (`ANIXRA_INITIAL_TAB`, `ANIXRA_INITIAL_SECTION`, `ANIXRA_INITIAL_RELEASE`, `ANIXRA_OPEN_PLAYBACK`, `ANIXRA_PLAYER_PANEL`, `ANIXRA_PLAYER_HIDE_CONTROLS`, `ANIXRA_PLAYER_FORCE_LANDSCAPE`, `ANIXRA_PLAYER_EXPANDED`, `ANIXRA_OPEN_EPISODES`, `ANIXRA_PROFILE_ID`, `ANIXRA_OPEN_SETTINGS`, `ANIXRA_OPEN_FILTERS`, `ANIXRA_OPEN_DUBBERS`).
+- CI-скриншоты: пять вкладок (включая поиск в доке и Сообщество), профиль, Обзор, Home в тёмной/светлой теме, все четыре подленты Home, ReleaseDetail в тёмной/светлой теме, плеер с управлением, панели озвучек/серий/настроек, плеер без управления, ландшафтный плеер в безопасной зоне и развёрнутый на весь экран, настройки с принудительно светлой темой при тёмной системе, ленивый выбор озвучек и повтор Home/ReleaseDetail на втором размере экрана (`ANIXRA_INITIAL_TAB`, `ANIXRA_INITIAL_SECTION`, `ANIXRA_INITIAL_RELEASE`, `ANIXRA_OPEN_PLAYBACK`, `ANIXRA_PLAYER_PANEL`, `ANIXRA_PLAYER_HIDE_CONTROLS`, `ANIXRA_PLAYER_FORCE_LANDSCAPE`, `ANIXRA_PLAYER_EXPANDED`, `ANIXRA_OPEN_EPISODES`, `ANIXRA_PROFILE_ID`, `ANIXRA_OPEN_SETTINGS`, `ANIXRA_OPEN_FILTERS`, `ANIXRA_OPEN_DUBBERS`, `ANIXRA_THEME`).
 
 ## Известные ограничения плеера
 

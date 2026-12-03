@@ -266,13 +266,14 @@ jobs:
           # so the job pre-pushes it on the Home stack. 1599555 is a public
           # profile with badges, friends, collections and history.
           launch_profile() {
-            local appearance="$1" settings="$2"
+            local appearance="$1" settings="$2" theme="${3:-}"
             xcrun simctl ui "$UDID" appearance "$appearance"
             xcrun simctl terminate "$UDID" app.anixra.ios 2>/dev/null || true
             sleep 2
             SIMCTL_CHILD_ANIXRA_INITIAL_TAB=home \
             SIMCTL_CHILD_ANIXRA_PROFILE_ID=1599555 \
             SIMCTL_CHILD_ANIXRA_OPEN_SETTINGS="$settings" \
+            SIMCTL_CHILD_ANIXRA_THEME="$theme" \
               xcrun simctl launch "$UDID" app.anixra.ios
             sleep 14
           }
@@ -318,6 +319,11 @@ jobs:
           snap 16-profile-dark 4
           launch_profile dark 1
           snap 05-settings-dark 4
+          # The theme picker must beat the device setting: the simulator stays in
+          # dark appearance while ANIXRA_THEME forces the light scheme, so the
+          # shot proves the app-level override instead of the system switch.
+          launch_profile dark 1 light
+          snap 26-settings-theme-light 4
           launch_tab dark bookmarks
           snap 04-bookmarks-dark 6
 

@@ -117,6 +117,25 @@ final class PlaybackCoordinator {
         pictureInPicture.reset()
     }
 
+    // MARK: - Settings
+
+    /// Settings writes the same store the player reads. Speed is the one value
+    /// that belongs to a live session (a PiP session can stay alive while the
+    /// user is in Settings), so it is forwarded to the running `AVPlayer`
+    /// instead of waiting for the next open. Everything else is a plain
+    /// default: the player reads it when a session starts.
+    func setRate(_ value: Double) {
+        if let viewModel {
+            viewModel.setRate(value)
+        } else {
+            preferences.setRate(value)
+        }
+    }
+
+    func setAutoPlayNext(_ value: Bool) {
+        preferences.setAutoPlayNext(value)
+    }
+
     private func markRemoteHistory(release: AnimeRelease, episode: Episode) {
         guard session.isSignedIn else { return }
         let api = self.api

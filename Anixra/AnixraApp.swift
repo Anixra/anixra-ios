@@ -142,6 +142,11 @@ struct RootTabView: View {
         .fullScreenCover(item: $playback.presentedRequest) { request in
             AnixraPlayerView(request: request)
         }
+        // One place owns the theme, and it is a real view body so a change in
+        // Settings re-renders immediately. `nil` keeps the system choice; an
+        // explicit value overrides it for every screen, tabs and sheets alike.
+        // The player still forces its own dark scheme inside the cover.
+        .preferredColorScheme(environment.appearance.theme.colorScheme)
         .onOpenURL { url in
             guard url.scheme == "anixra", url.host == "tab",
                   let name = url.pathComponents.dropFirst().first,
