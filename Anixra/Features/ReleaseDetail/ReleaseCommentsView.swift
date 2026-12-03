@@ -109,12 +109,12 @@ final class ReleaseCommentsViewModel {
         loadingReplies.remove(comment.id)
     }
 
-    static func unique(_ items: [ReleaseComment]) -> [ReleaseComment] {
+    nonisolated static func unique(_ items: [ReleaseComment]) -> [ReleaseComment] {
         var seen: Set<Int> = []
         return items.filter { seen.insert($0.id).inserted }
     }
 
-    static func hasMore(received: Int, added: Int, loaded: Int, totalCount: Int) -> Bool {
+    nonisolated static func hasMore(received: Int, added: Int, loaded: Int, totalCount: Int) -> Bool {
         guard received == pageSize, added > 0 else { return false }
         if totalCount > 0 && loaded >= totalCount { return false }
         return true
