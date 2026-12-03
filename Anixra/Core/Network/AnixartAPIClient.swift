@@ -158,6 +158,16 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "collection/\(id)/releases/\(page)"))
     }
 
+    /// Verified live 03.12.2026 (DOCS_API §17): pages from 0, 25 per page,
+    /// `total_count=74` on release 20927; replies use `sort=2`.
+    func releaseComments(releaseId: Int, page: Int = 0) async throws -> Page<ReleaseComment> {
+        try await send(Endpoint(path: "release/comment/all/\(releaseId)/\(page)", query: ["sort": "1"]))
+    }
+
+    func commentReplies(commentId: Int, page: Int = 0) async throws -> Page<ReleaseComment> {
+        try await send(Endpoint(path: "release/comment/replies/\(commentId)/\(page)", query: ["sort": "2"]))
+    }
+
     /// Verified live 03.12.2026: `GET /release/random` returns `code=0`
     /// with a full `release` (id 17231 in the probe).
     func randomRelease() async throws -> AnimeRelease {

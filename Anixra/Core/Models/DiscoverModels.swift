@@ -116,9 +116,28 @@ struct ReleaseComment: Codable, Sendable, Identifiable, Hashable {
     var timestamp: Int
     var profile: ProfileSnippet?
     var release: AnimeRelease?
+    var vote: Int = 0
+    var voteCount: Int = 0
+    var likesCount: Int = 0
+    var replyCount: Int = 0
+    var parentCommentId: Int?
+    var postedAtEpisode: Int?
+    var isSpoiler: Bool = false
+    var isEdited: Bool = false
+    var isDeleted: Bool = false
+    var isReply: Bool = false
 
     enum CodingKeys: String, CodingKey {
-        case id, message, timestamp, profile, release
+        case id, message, timestamp, profile, release, vote
+        case voteCount = "vote_count"
+        case likesCount = "likes_count"
+        case replyCount = "reply_count"
+        case parentCommentId = "parent_comment_id"
+        case postedAtEpisode = "posted_at_episode"
+        case isSpoiler = "is_spoiler"
+        case isEdited = "is_edited"
+        case isDeleted = "is_deleted"
+        case isReply = "is_reply"
     }
 
     init(from decoder: Decoder) throws {
@@ -128,6 +147,16 @@ struct ReleaseComment: Codable, Sendable, Identifiable, Hashable {
         timestamp = c.decodeLossyInt(forKey: .timestamp)
         profile = try? c.decodeIfPresent(ProfileSnippet.self, forKey: .profile)
         release = try? c.decodeIfPresent(AnimeRelease.self, forKey: .release)
+        vote = c.decodeLossyInt(forKey: .vote)
+        voteCount = c.decodeLossyInt(forKey: .voteCount)
+        likesCount = c.decodeLossyInt(forKey: .likesCount)
+        replyCount = c.decodeLossyInt(forKey: .replyCount)
+        parentCommentId = try? c.decodeIfPresent(Int.self, forKey: .parentCommentId)
+        postedAtEpisode = try? c.decodeIfPresent(Int.self, forKey: .postedAtEpisode)
+        isSpoiler = c.decodeDefault(Bool.self, forKey: .isSpoiler, default: false)
+        isEdited = c.decodeDefault(Bool.self, forKey: .isEdited, default: false)
+        isDeleted = c.decodeDefault(Bool.self, forKey: .isDeleted, default: false)
+        isReply = c.decodeDefault(Bool.self, forKey: .isReply, default: false)
     }
 }
 

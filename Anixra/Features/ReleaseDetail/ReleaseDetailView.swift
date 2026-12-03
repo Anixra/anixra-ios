@@ -106,8 +106,11 @@ struct ReleaseDetailView: View {
                 genres(release)
                 description(release)
                 screenshots(release)
+                ratingSection(release)
+                listStatsSection(release)
                 details(release)
                 related(release)
+                commentsPreview(release)
             }
             .padding(.bottom, 30)
         }
@@ -448,6 +451,119 @@ struct ReleaseDetailView: View {
         if let value, !value.isEmpty {
             LabeledContent(label, value: value)
                 .padding(.vertical, 10)
+        }
+    }
+
+    @ViewBuilder
+    private func ratingSection(_ release: AnimeRelease) -> some View {
+        let counts = [release.vote5Count, release.vote4Count, release.vote3Count, release.vote2Count, release.vote1Count]
+        let distributionTotal = counts.reduce(0, +)
+        if release.grade > 0 || release.voteCount > 0 || distributionTotal > 0 {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "Оценки")
+                VStack(alignment: .leading, spacing: 8) {
+                    if release.grade > 0 {
+                        HStack(spacing: 6) {
+                            Image(systemName: "star.fill").foregroundStyle(.yellow)
+                            Text(release.grade.formatted(.number.precision(.fractionLength(1)))).font(.headline)
+                            if release.voteCount > 0 { Text("· \(release.voteCount.formatted()) голосов").font(.subheadline).foregroundStyle(.secondary) }
+                            if let vote = release.yourVote, vote > 0 { Text("· ваша: \(vote)").font(.subheadline).foregroundStyle(.secondary) }
+                        }
+                    }
+                    if distributionTotal > 0 {
+                        ForEach(Array(counts.enumerated()), id: \.offset) { index, count in
+                            let star = 5 - index
+                            let fraction = Double(count) / Double(distributionTotal)
+                            HStack(spacing: 8) {
+                                Text("\(star)").font(.caption.weight(.semibold)).frame(width: 12, alignment: .trailing)
+                                GeometryReader { proxy in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.secondary.opacity(0.18))
+                                        Capsule().fill(Color.yellow).frame(width: proxy.size.width * fraction)
+                                    }
+                                }
+                                .frame(height: 8)
+                                Text(count.formatted()).font(.caption).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Оценка \(star): \(count) голосов, \(Int((fraction * 100).rounded())) процентов")
+                        }
+                    }
+                    Text("Оценка своей 1–5 и избранное требуют входа и тестового аккаунта для проверки мутаций — здесь показана только серверная статистика.")
+                        .font(.caption).foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func listStatsSection(_ release: AnimeRelease) -> some View {
+        let segments: [(String, Int, Color)] = [
+            ("Смотрят", release.watchingCount, .indigo),
+            ("В планах", release.planCount, .blue),
+            ("Просмотрено", release.completedCount, .green),
+            ("Отложено", release.holdOnCount, .orange),
+            ("Брошено", release.droppedCount, .red),
+        ]
+        let total = segments.reduce(0) { $0 + $1.1 }
+        if total > 0 {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "В списках у людей")
+                VStack(alignment: .leading, spacing: 10) {
+                    GeometryReader { proxy in
+                        HStack(spacing: 0) {
+                            ForEach(segments, id: \.0) { segment in
+                                if segment.1 > 0 {
+                                    Rectangle().fill(segment.2).frame(width: proxy.size.width * Double(segment.1) / Double(total))
+                                }
+                            }
+                        }.clipShape(Capsule())
+                    }
+                    .frame(height: 8)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Всего в списках: \(total)")
+                    ForEach(segments, id: \.0) { segment in
+                        if segment.1 > 0 {
+                            HStack(spacing: 8) {
+                                Circle().fill(segment.2).frame(width: 8, height: 8)
+                                Text(segment.0).font(.subheadline)
+                                Spacer()
+                                Text(segment.1.formatted()).font(.subheadline.weight(.semibold).monospacedDigit())
+                            }
+                        }
+                    }
+                    if release.favoritesCount > 0 {
+                        HStack(spacing: 8) {
+                            Image(systemName: "heart.fill").foregroundStyle(.pink).font(.caption)
+                            Text("В избранном").font(.subheadline)
+                            Spacer()
+                            Text(release.favoritesCount.formatted()).font(.subheadline.weight(.semibold).monospacedDigit())
+                        }
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func commentsPreview(_ release: AnimeRelease) -> some View {
+        if !release.previewComments.isEmpty || release.commentCount > 0 {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: release.commentCount > 0 ? "Комментарии · \(release.commentCount.formatted())" : "Комментарии")
+                VStack(spacing: 10) {
+                    ForEach(release.previewComments.prefix(5)) { comment in
+                        ReleaseCommentRow(comment: comment)
+                    }
+                    NavigationLink(value: AppRoute.comments(release.id)) {
+                        Label("Все комментарии", systemImage: "text.bubble")
+                            .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.horizontal)
+            }
         }
     }
 

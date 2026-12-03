@@ -40,7 +40,14 @@ protocol CollectionAPI: Sendable {
     func randomRelease() async throws -> AnimeRelease
 }
 
-extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI {}
+/// The verified release comment reads (DOCS_API §17). Writes, votes,
+/// edit and delete stay out: they need an authorized test account (CMT03).
+protocol ReleaseCommentsAPI: Sendable {
+    func releaseComments(releaseId: Int, page: Int) async throws -> Page<ReleaseComment>
+    func commentReplies(commentId: Int, page: Int) async throws -> Page<ReleaseComment>
+}
+
+extension AnixartAPIClient: CatalogAPI, PlaybackAPI, SearchAPI, DubberDirectoryAPI, CollectionAPI, ReleaseCommentsAPI {}
 extension VideoExtractorResolver: StreamResolving {}
 
 /// Human readable names for providers that only offer an embedded web player.

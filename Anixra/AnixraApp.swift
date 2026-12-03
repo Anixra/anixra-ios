@@ -41,6 +41,8 @@ enum AppRoute: Hashable {
     /// Full collection by id: the screen loads its own metadata and paged
     /// releases, never the preview it was opened from.
     case collection(Int)
+    /// All comments of one release: paged reads, lazy replies (DOCS_API §17).
+    case comments(Int)
 }
 
 extension View {
@@ -60,6 +62,8 @@ extension View {
                     SettingsView()
                 case .collection(let id):
                     CollectionDetailView(collectionID: id)
+                case .comments(let id):
+                    ReleaseCommentsView(releaseID: id)
                 }
             }
             .toolbarVisibility(.hidden, for: .tabBar)

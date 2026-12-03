@@ -247,3 +247,12 @@ APK называет класс AniLibriaParser, UI/API ветка 11 — AniLib
 - `GET /release/random?extended_mode=true` — `{code, release}`; живая проба вернула `code=0`, релиз id 17231. В AnixDart есть также `/release/collection/{id}/random`, `/release/random/favorite` и `/release/random/profile/list/{profileId}/{status}` — вживую не проверялись.
 - `country` в `/filter/0` фильтрует строго: запрос `country=Япония` вернул только Японию, `country=Китай` — только Китай (в обеих выборках `category_id=1`). Поэтому подленты «Аниме»/«Дунхуа» — это `country`, а не `category_id`.
 - `genres_mode` по AnixDart: `0` — все жанры, `1` — любой из выбранных, `2` — исключить. Как оно соотносится с отдельным флагом `is_genres_exclude_mode_enabled` в теле `/filter`, вживую не проверялось — до проверки в UI не разводить.
+
+## 17. Комментарии релиза (чтение)
+
+Проверено вживую 03.12.2026 (гость, тот же User-Agent, что в §1):
+
+- `GET /release/comment/all/{releaseId}/{page}?sort=1` — `{code, content, total_count, total_page_count, current_page}`, страницы с 0, по 25. Релиз 20927: `code=0`, `total_count=74`, страницы 0 и 1 — по 25 комментариев.
+- Поля комментария: `id`, `profile`, `message`, `timestamp`, `type`, `vote`, `release`, `parent_comment_id`, `vote_count`, `likes_count`, `is_spoiler`, `is_edited`, `is_deleted`, `is_reply`, `reply_count`, `can_like`, `posted_at_episode`.
+- `GET /release/comment/replies/{commentId}/{page}?sort=2` — та же форма страницы; для комментария 15381245 вернул 1 ответ.
+- Запись (add/edit/delete/vote) гостем не проверялась и на чужом аккаунте не тестируется: CMT03 — NOT_TESTED до тестового аккаунта.

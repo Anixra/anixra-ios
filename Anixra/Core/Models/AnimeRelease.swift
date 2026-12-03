@@ -83,6 +83,17 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
     var voteCount: Int
     var favoritesCount: Int
     var watchingCount: Int
+    var vote1Count: Int
+    var vote2Count: Int
+    var vote3Count: Int
+    var vote4Count: Int
+    var vote5Count: Int
+    var yourVote: Int?
+    var commentCount: Int
+    var planCount: Int
+    var completedCount: Int
+    var holdOnCount: Int
+    var droppedCount: Int
     var episodesTotal: Int?
     var episodesReleased: Int?
     var releaseDate: String?
@@ -92,6 +103,8 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
     var related: RelatedInfo?
     var relatedReleases: [AnimeRelease]
     var recommendedReleases: [AnimeRelease]
+    var previewComments: [ReleaseComment]
+    var isFavorite: Bool
     var isPlayDisabled: Bool
     var isViewBlocked: Bool
     var isAdult: Bool
@@ -113,6 +126,17 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         case voteCount = "vote_count"
         case favoritesCount = "favorites_count"
         case watchingCount = "watching_count"
+        case vote1Count = "vote_1_count"
+        case vote2Count = "vote_2_count"
+        case vote3Count = "vote_3_count"
+        case vote4Count = "vote_4_count"
+        case vote5Count = "vote_5_count"
+        case yourVote = "your_vote"
+        case commentCount = "comment_count"
+        case planCount = "plan_count"
+        case completedCount = "completed_count"
+        case holdOnCount = "hold_on_count"
+        case droppedCount = "dropped_count"
         case episodesTotal = "episodes_total"
         case episodesReleased = "episodes_released"
         case releaseDate = "release_date"
@@ -121,6 +145,8 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         case screenshots
         case relatedReleases = "related_releases"
         case recommendedReleases = "recommended_releases"
+        case previewComments = "comments"
+        case isFavorite = "is_favorite"
         case isPlayDisabled = "is_play_disabled"
         case isViewBlocked = "is_view_blocked"
         case isAdult = "is_adult"
@@ -155,6 +181,17 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         voteCount = 0
         favoritesCount = 0
         watchingCount = 0
+        vote1Count = 0
+        vote2Count = 0
+        vote3Count = 0
+        vote4Count = 0
+        vote5Count = 0
+        yourVote = nil
+        commentCount = 0
+        planCount = 0
+        completedCount = 0
+        holdOnCount = 0
+        droppedCount = 0
         episodesTotal = nil
         episodesReleased = nil
         releaseDate = nil
@@ -164,6 +201,8 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         related = nil
         relatedReleases = []
         recommendedReleases = []
+        previewComments = []
+        isFavorite = false
         isPlayDisabled = false
         isViewBlocked = false
         isAdult = false
@@ -205,6 +244,17 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         voteCount = c.decodeLossyInt(forKey: .voteCount)
         favoritesCount = c.decodeLossyInt(forKey: .favoritesCount)
         watchingCount = c.decodeLossyInt(forKey: .watchingCount)
+        vote1Count = c.decodeLossyInt(forKey: .vote1Count)
+        vote2Count = c.decodeLossyInt(forKey: .vote2Count)
+        vote3Count = c.decodeLossyInt(forKey: .vote3Count)
+        vote4Count = c.decodeLossyInt(forKey: .vote4Count)
+        vote5Count = c.decodeLossyInt(forKey: .vote5Count)
+        yourVote = try? c.decodeIfPresent(Int.self, forKey: .yourVote)
+        commentCount = c.decodeLossyInt(forKey: .commentCount)
+        planCount = c.decodeLossyInt(forKey: .planCount)
+        completedCount = c.decodeLossyInt(forKey: .completedCount)
+        holdOnCount = c.decodeLossyInt(forKey: .holdOnCount)
+        droppedCount = c.decodeLossyInt(forKey: .droppedCount)
         episodesTotal = try? c.decodeIfPresent(Int.self, forKey: .episodesTotal)
         episodesReleased = try? c.decodeIfPresent(Int.self, forKey: .episodesReleased)
         releaseDate = try? c.decodeIfPresent(String.self, forKey: .releaseDate)
@@ -214,6 +264,8 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         related = try? c.decodeIfPresent(RelatedInfo.self, forKey: .related)
         relatedReleases = c.decodeDefault([AnimeRelease].self, forKey: .relatedReleases, default: [])
         recommendedReleases = c.decodeDefault([AnimeRelease].self, forKey: .recommendedReleases, default: [])
+        previewComments = c.decodeLossyArray(ReleaseComment.self, forKey: .previewComments)
+        isFavorite = c.decodeDefault(Bool.self, forKey: .isFavorite, default: false)
         isPlayDisabled = c.decodeDefault(Bool.self, forKey: .isPlayDisabled, default: false)
         isViewBlocked = c.decodeDefault(Bool.self, forKey: .isViewBlocked, default: false)
         isAdult = c.decodeDefault(Bool.self, forKey: .isAdult, default: false)
