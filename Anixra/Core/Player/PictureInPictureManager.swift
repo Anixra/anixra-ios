@@ -41,7 +41,7 @@ final class PictureInPictureManager: NSObject, AVPictureInPictureControllerDeleg
         controller.canStartPictureInPictureAutomaticallyFromInline = canStartAutomatically
         self.controller = controller
 
-        possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.new]) { [weak self] controller, _ in
+        possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
             let value = controller.isPictureInPicturePossible
             Task { @MainActor [weak self] in
                 self?.isPossible = value

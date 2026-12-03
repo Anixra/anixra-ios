@@ -29,9 +29,10 @@ struct PlayerPortraitInfo: View {
                     }
                 }
 
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     PlayerParameterChips(model: model, includesEpisode: false)
                 }
+                .scrollIndicators(.hidden)
 
                 if let skip = model.skipKind {
                     Button {
@@ -45,6 +46,7 @@ struct PlayerPortraitInfo: View {
                             .background(Color.white.opacity(0.12), in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .frame(minHeight: 44)
                 }
 
                 episodeSection

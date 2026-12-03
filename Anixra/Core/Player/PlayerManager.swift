@@ -168,6 +168,9 @@ final class PlayerManager: PlaybackEngine {
     }
 
     func pause() {
+        // A pause during an in-flight seek is a user decision: the seek
+        // completion must not resume playback behind it.
+        resumeAfterSeek = false
         player.pause()
     }
 

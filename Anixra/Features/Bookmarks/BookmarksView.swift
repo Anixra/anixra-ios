@@ -143,8 +143,8 @@ struct BookmarksView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Text(record.duration > 0
-                         ? "\(record.episode.position) серия · \(Self.clock(record.position)) / \(Self.clock(record.duration))"
-                         : "\(record.episode.position) серия")
+                         ? "Серия \(record.episode.position) · \(Self.clock(record.position)) / \(Self.clock(record.duration))"
+                         : "Серия \(record.episode.position)")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }

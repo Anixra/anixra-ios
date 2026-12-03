@@ -23,8 +23,8 @@ struct DubberPanel: View {
                         PlayerPanelRow(
                             title: dubber.name,
                             subtitle: dubber.episodesCount > 0
-                                ? "\(dubber.episodesCount) серий"
-                                : "\(dubber.viewCount) просмотров",
+                                ? RussianPlural.episodes(dubber.episodesCount)
+                                : RussianPlural.views(dubber.viewCount),
                             detail: dubber.isSub ? "Субтитры" : nil,
                             isSelected: model.selectedDubber?.id == dubber.id
                         ) {

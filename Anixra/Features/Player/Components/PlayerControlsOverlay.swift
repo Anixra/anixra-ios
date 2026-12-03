@@ -183,9 +183,10 @@ struct PlayerBottomBar: View {
 
             if !compact {
                 HStack(spacing: 8) {
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    ScrollView(.horizontal) {
                         PlayerParameterChips(model: model)
                     }
+                    .scrollIndicators(.hidden)
 
                     PlayerIconButton(
                         symbol: "lock.fill",

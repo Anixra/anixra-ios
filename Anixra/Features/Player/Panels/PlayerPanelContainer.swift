@@ -11,15 +11,27 @@ struct PlayerPanelContainer: View {
 
     var body: some View {
         GeometryReader { proxy in
+            // The player ignores the safe area, so the panel reads the real
+            // window insets itself: in landscape the header must clear the
+            // island and the last row the home indicator.
+            let insets = PlayerSafeArea.insets
             let width = isLandscape ? min(340, proxy.size.width * 0.55) : proxy.size.width
-            let height = isLandscape ? proxy.size.height : panelHeight(in: proxy.size)
+            // Landscape keeps a 12 pt gutter on every side, so the panel body
+            // is the safe height minus both gutters.
+            let height = isLandscape
+                ? max(proxy.size.height - insets.top - insets.bottom - 24, 0)
+                : panelHeight(in: proxy.size)
 
             ZStack(alignment: isLandscape ? .trailing : .bottom) {
-                Color.black.opacity(0.35)
-                    .ignoresSafeArea()
-                    .onTapGesture { model.closePanel() }
+                Button {
+                    model.closePanel()
+                } label: {
+                    Color.black.opacity(0.35)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Закрыть панель")
 
-                panelBody
+                panelBody(bottomInset: isLandscape ? 0 : insets.bottom)
                     .frame(width: width, height: height)
                     .background(Color(red: 0.09, green: 0.09, blue: 0.11))
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -28,6 +40,9 @@ struct PlayerPanelContainer: View {
                             .strokeBorder(Color.white.opacity(0.08))
                     )
                     .padding(isLandscape ? 12 : 0)
+                    .padding(.top, isLandscape ? insets.top : 0)
+                    .padding(.bottom, isLandscape ? insets.bottom : 0)
+                    .padding(.trailing, isLandscape ? insets.trailing : 0)
             }
         }
         .ignoresSafeArea(edges: isLandscape ? [.vertical, .trailing] : .bottom)
@@ -56,7 +71,7 @@ struct PlayerPanelContainer: View {
         return min(max(content, 200), maxHeight)
     }
 
-    private var panelBody: some View {
+    private func panelBody(bottomInset: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack {
                 Text(panel.title)
@@ -90,6 +105,7 @@ struct PlayerPanelContainer: View {
                 PlayerSettingsPanel(model: model)
             }
         }
+        .padding(.bottom, bottomInset)
     }
 }
 
@@ -126,6 +142,7 @@ struct PlayerPanelRow: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.indigo)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 14)
@@ -137,6 +154,7 @@ struct PlayerPanelRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

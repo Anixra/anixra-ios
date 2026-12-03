@@ -49,6 +49,14 @@ final class PlaybackCoordinator {
     func open(_ request: PlaybackRequest) {
         currentRequest = request
         if let viewModel, viewModel.release.id == request.release.id, viewModel.isSessionActive {
+            // A live session (PiP keeps it alive after the cover closes) must
+            // honour the episode the user just asked for instead of silently
+            // returning and showing the old one.
+            if let position = request.preferredEpisode,
+               viewModel.selectedEpisode?.position != position,
+               let episode = viewModel.episodes.first(where: { $0.position == position }) {
+                viewModel.select(episode: episode)
+            }
             return
         }
 
@@ -71,6 +79,9 @@ final class PlaybackCoordinator {
         model.onEpisodeStarted = { [weak self] release, episode in
             self?.markRemoteHistory(release: release, episode: episode)
         }
+        model.onAutoPictureInPictureChanged = { [weak self] value in
+            self?.pictureInPicture.setCanStartAutomatically(value)
+        }
         pictureInPicture.setCanStartAutomatically(preferences.autoPictureInPicture)
         viewModel = model
         startTask = Task { @MainActor in
@@ -90,6 +101,9 @@ final class PlaybackCoordinator {
 
     func handleScenePhase(_ phase: ScenePhase) {
         guard phase == .background else { return }
+        // The five-second ticks are throttled on disk; leaving the app is a
+        // forced save so a suspended or killed session loses nothing.
+        viewModel?.saveProgressNow()
         guard preferences.autoPictureInPicture,
               viewModel?.snapshot.isPlaying == true else { return }
         pictureInPicture.start()

@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import UIKit
 
 struct WebFallback: Equatable, Sendable {
     var url: URL?
@@ -52,6 +53,7 @@ final class PlayerViewModel {
 
     var onRequestClose: (() -> Void)?
     var onEpisodeStarted: ((AnimeRelease, Episode) -> Void)?
+    var onAutoPictureInPictureChanged: ((Bool) -> Void)?
 
     private let resolver: any PlaybackResolving
     private let library: LocalLibraryStore
@@ -68,6 +70,12 @@ final class PlayerViewModel {
     @ObservationIgnored private var pendingEpisode: Int?
     @ObservationIgnored private var didStart = false
     @ObservationIgnored private var isShutDown = false
+    /// History is written while the video plays, but not on every five-second
+    /// tick: each write re-encodes the whole library on the main actor. The
+    /// forced saves (pause, seek, episode change, background, close) keep the
+    /// record exact where it matters.
+    @ObservationIgnored private var lastProgressSave = Date.distantPast
+    private static let progressSaveInterval: TimeInterval = 15
 
     init(
         release: AnimeRelease,
@@ -546,9 +554,10 @@ final class PlayerViewModel {
     }
 
     private func prepare(_ config: PlaybackConfiguration, resumeAt: Double) async throws {
-        let name = config.episode.name.isEmpty
-            ? "Серия \(config.episode.position)"
-            : "Серия \(config.episode.position) · \(config.episode.name)"
+        let name = PlayerEpisodeTitle.subtitle(
+            position: config.episode.position,
+            name: config.episode.name
+        )
         try await manager.prepare(
             PlaybackSource(
                 url: config.stream.url,
@@ -665,6 +674,7 @@ final class PlayerViewModel {
     func togglePlayPause() {
         if snapshot.isPlaying {
             manager.pause()
+            saveProgressNow()
         } else {
             manager.play()
         }
@@ -677,6 +687,7 @@ final class PlayerViewModel {
     func seekByGesture(seconds: Double) {
         guard seconds != 0 else { return }
         manager.seek(by: seconds)
+        saveProgressNow()
         let direction: PlayerSeekDirection = seconds < 0 ? .backward : .forward
         presentGestureFeedback(.seek(direction: direction, seconds: abs(seconds)))
         // Never wakes hidden controls; if they are already open, keep them up
@@ -690,6 +701,7 @@ final class PlayerViewModel {
         let willPlay = !snapshot.isPlaying
         if snapshot.isPlaying {
             manager.pause()
+            saveProgressNow()
         } else {
             manager.play()
         }
@@ -699,12 +711,14 @@ final class PlayerViewModel {
 
     func seek(by seconds: Double) {
         manager.seek(by: seconds)
+        saveProgressNow()
         registerInteraction()
     }
 
     func skipCurrentMark() {
         guard let target = skipTarget else { return }
         manager.seek(to: target)
+        saveProgressNow()
         registerInteraction()
     }
 
@@ -720,6 +734,10 @@ final class PlayerViewModel {
 
     func toggleAutoPictureInPicture() {
         preferences.setAutoPictureInPicture(!preferences.autoPictureInPicture)
+        // The setting must reach the live controller: AVKit keeps its own
+        // inline-to-PiP policy, and a stale value would auto-start PiP after
+        // the user turned it off (or ignore the setting until the next open).
+        onAutoPictureInPictureChanged?(preferences.autoPictureInPicture)
     }
 
     func toggleFillsScreen() {
@@ -747,6 +765,7 @@ final class PlayerViewModel {
         let target = scrubTime
         isScrubbing = false
         manager.seek(to: target)
+        saveProgressNow()
         scheduleControlsHide()
     }
 
@@ -770,6 +789,8 @@ final class PlayerViewModel {
     func scheduleControlsHide() {
         hideControlsTask?.cancel()
         guard !keepsControlsVisible,
+              !UIAccessibility.isVoiceOverRunning,
+              !UIAccessibility.isSwitchControlRunning,
               snapshot.isPlaying,
               activePanel == nil,
               !isScrubbing,
@@ -784,6 +805,8 @@ final class PlayerViewModel {
             }
             guard let self,
                   !Task.isCancelled,
+                  !UIAccessibility.isVoiceOverRunning,
+                  !UIAccessibility.isSwitchControlRunning,
                   self.activePanel == nil,
                   self.snapshot.isPlaying,
                   !self.isScrubbing,
@@ -861,6 +884,7 @@ final class PlayerViewModel {
         let seconds = snapshot.currentTime
         let duration = snapshot.duration
         guard seconds > 0 || duration > 0 else { return }
+        lastProgressSave = Date()
         library.saveProgress(release: release, episode: episode, seconds: seconds, duration: duration)
     }
 
@@ -899,6 +923,9 @@ final class PlayerViewModel {
         }
         manager.onProgress = { [weak self] seconds, duration in
             guard let self, let episode = self.selectedEpisode else { return }
+            let now = Date()
+            guard now.timeIntervalSince(self.lastProgressSave) >= Self.progressSaveInterval else { return }
+            self.lastProgressSave = now
             self.library.saveProgress(
                 release: self.release,
                 episode: episode,

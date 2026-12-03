@@ -393,6 +393,28 @@ struct PlayerEpisodeTitleTests {
     }
 }
 
+@Suite("Russian plurals")
+struct RussianPluralTests {
+    @Test("Episode counts take the right noun form")
+    func episodes() {
+        #expect(RussianPlural.episodes(1) == "1 серия")
+        #expect(RussianPlural.episodes(2) == "2 серии")
+        #expect(RussianPlural.episodes(4) == "4 серии")
+        #expect(RussianPlural.episodes(5) == "5 серий")
+        #expect(RussianPlural.episodes(11) == "11 серий")
+        #expect(RussianPlural.episodes(21) == "21 серия")
+        #expect(RussianPlural.episodes(112) == "112 серий")
+    }
+
+    @Test("View counts take the right noun form")
+    func views() {
+        #expect(RussianPlural.views(1) == "1 просмотр")
+        #expect(RussianPlural.views(3) == "3 просмотра")
+        #expect(RussianPlural.views(12) == "12 просмотров")
+        #expect(RussianPlural.views(0) == "0 просмотров")
+    }
+}
+
 // MARK: - Preferences
 
 @Suite("Playback preferences")

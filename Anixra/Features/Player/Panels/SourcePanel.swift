@@ -25,7 +25,7 @@ struct SourcePanel: View {
                     ForEach(model.sources) { source in
                         PlayerPanelRow(
                             title: source.name,
-                            subtitle: "\(source.episodesCount) серий",
+                            subtitle: RussianPlural.episodes(source.episodesCount),
                             isSelected: model.selectedSource?.id == source.id
                         ) {
                             model.select(source: source)

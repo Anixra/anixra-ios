@@ -50,7 +50,24 @@ struct PlayerEpisodeGrid: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(episode.name.isEmpty ? "Серия \(episode.position)" : episode.name)
+        .accessibilityLabel(
+            accessibilityLabel(for: episode, watched: watched, isCurrent: isCurrent)
+        )
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+
+    /// VoiceOver must hear the number even when the provider names an episode
+    /// "Финал", plus the state the cell shows visually.
+    private func accessibilityLabel(for episode: Episode, watched: Bool, isCurrent: Bool) -> String {
+        var parts = [
+            PlayerEpisodeTitle.subtitle(position: episode.position, name: episode.name)
+        ]
+        if isCurrent {
+            parts.append("Текущая")
+        }
+        if watched {
+            parts.append("Просмотрено")
+        }
+        return parts.joined(separator: ", ")
     }
 }

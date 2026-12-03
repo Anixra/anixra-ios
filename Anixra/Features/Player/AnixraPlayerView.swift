@@ -52,13 +52,17 @@ private struct PlayerStage: View {
     let model: PlayerViewModel
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Read from the key window because a `GeometryReader` that ignores the
     /// safe area reports zero insets.
     @State private var safeArea: UIEdgeInsets = .zero
 
     private var panelTransition: AnyTransition {
-        verticalSizeClass == .compact
+        if reduceMotion {
+            return .opacity
+        }
+        return verticalSizeClass == .compact
             ? .move(edge: .trailing).combined(with: .opacity)
             : .move(edge: .bottom).combined(with: .opacity)
     }
@@ -110,16 +114,22 @@ private struct PlayerStage: View {
                 if let notice = model.notice {
                     VStack {
                         Spacer()
-                        Text(notice)
-                            .font(.system(size: 13))
-                            .foregroundStyle(.white)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .padding(.horizontal, 24)
-                            .padding(.bottom, 120)
-                            .onTapGesture { model.dismissNotice() }
+                        Button {
+                            model.dismissNotice()
+                        } label: {
+                            Text(notice)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 120)
+                        .accessibilityLabel(notice)
+                        .accessibilityHint("Скрыть сообщение")
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)

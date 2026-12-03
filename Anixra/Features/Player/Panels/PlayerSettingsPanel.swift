@@ -83,12 +83,14 @@ struct PlayerSettingsPanel: View {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18))
                     .foregroundStyle(isOn ? Color.indigo : .white.opacity(0.35))
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 4)
             .frame(minHeight: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
         .accessibilityValue(isOn ? "Включено" : "Выключено")
     }
 
