@@ -144,8 +144,13 @@ enum PlayerSkipKind: Equatable, Sendable {
     }
 }
 
-/// One label for an episode. Providers sometimes put "Серия 3" in `name`
-/// already; prefixing it again would read "Серия 3 · Серия 3".
+/// One label for an episode. Providers put the number in `name` already
+/// ("1 серия", "Серия 1"), so prefixing it again would read "Серия 1 · 1 серия".
+///
+/// There is no honest `S-N, E-N` to build: the Anixart episode contract has no
+/// season field, and `AnimeRelease.season` is the time of year (1 winter,
+/// 2 spring, 3 summer, 4 autumn), not a season number. Multi-season titles are
+/// separate releases. The compact form therefore stays `E-N`.
 enum PlayerEpisodeTitle {
     /// The compact form streaming services use in chips and grids: `E-3`.
     static func compact(position: Int) -> String {
@@ -155,20 +160,47 @@ enum PlayerEpisodeTitle {
     static func subtitle(position: Int, name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "Серия \(position)" }
-        guard !hasSeriesPrefix(trimmed, position: position) else { return trimmed }
+        // The provider already names the episode: keep whatever it added after
+        // the number ("1 серия · Финал"), but never repeat the number.
+        if let remainder = strippedEpisodeMarker(trimmed, position: position) {
+            return remainder.isEmpty ? "Серия \(position)" : "Серия \(position) · \(remainder)"
+        }
         return "Серия \(position) · \(trimmed)"
     }
 
-    private static func hasSeriesPrefix(_ name: String, position: Int) -> Bool {
-        let lowered = name.lowercased()
-        for prefix in ["серия", "эпизод", "series", "episode"] where lowered.hasPrefix(prefix) {
-            let rest = lowered
-                .dropFirst(prefix.count)
-                .drop(while: { $0 == " " || $0 == "#" || $0 == "." || $0 == ":" })
-            let digits = rest.prefix(while: { $0.isNumber })
-            if !digits.isEmpty, Int(digits) == position { return true }
+    private static let episodeWords: Set<String> = ["серия", "эпизод", "series", "episode"]
+
+    /// Removes a leading "Серия 3" / trailing "3 серия" / bare "3" that repeats
+    /// the position. Returns nil when the name has no such marker, and an empty
+    /// string when nothing but the marker was there.
+    private static func strippedEpisodeMarker(_ name: String, position: Int) -> String? {
+        let tokens = name
+            .split(whereSeparator: { $0.isWhitespace })
+            .map(String.init)
+        guard !tokens.isEmpty else { return nil }
+        let target = String(position)
+
+        func digits(of token: String) -> String {
+            token.filter(\.isNumber)
         }
-        return false
+        func remainder(from index: Int) -> String {
+            tokens
+                .dropFirst(index)
+                .joined(separator: " ")
+                .trimmingCharacters(in: CharacterSet(charactersIn: "·-–—:.").union(.whitespaces))
+        }
+
+        let first = tokens[0].lowercased()
+        if episodeWords.contains(first), tokens.count >= 2, digits(of: tokens[1]) == target {
+            return remainder(from: 2)
+        }
+        if digits(of: first) == target {
+            if tokens.count == 1 { return "" }
+            if episodeWords.contains(tokens[1].lowercased()) {
+                return remainder(from: 2)
+            }
+        }
+        return nil
     }
 }
 

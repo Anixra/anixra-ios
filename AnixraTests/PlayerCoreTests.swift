@@ -361,11 +361,14 @@ struct PlayerLayoutTests {
 
 @Suite("Episode titles")
 struct PlayerEpisodeTitleTests {
-    @Test("A provider-supplied series prefix is not duplicated")
+    @Test("A provider-supplied episode marker is not duplicated")
     func prefix() {
         #expect(PlayerEpisodeTitle.subtitle(position: 3, name: "Серия 3") == "Серия 3")
-        #expect(PlayerEpisodeTitle.subtitle(position: 3, name: "серия #3. Финал") == "серия #3. Финал")
-        #expect(PlayerEpisodeTitle.subtitle(position: 12, name: "Episode 12") == "Episode 12")
+        #expect(PlayerEpisodeTitle.subtitle(position: 3, name: "серия #3. Финал") == "Серия 3 · Финал")
+        #expect(PlayerEpisodeTitle.subtitle(position: 12, name: "Episode 12") == "Серия 12")
+        #expect(PlayerEpisodeTitle.subtitle(position: 2, name: "2 серия") == "Серия 2")
+        #expect(PlayerEpisodeTitle.subtitle(position: 1, name: "1 серия · Финал") == "Серия 1 · Финал")
+        #expect(PlayerEpisodeTitle.subtitle(position: 4, name: "4") == "Серия 4")
     }
 
     @Test("A real name is appended exactly once")
