@@ -239,5 +239,15 @@
 - [ ] REL03 — PARTIAL: кадры (существующий rail), связанные и рекомендации уже были; секция видео (трейлеры/OP/ED) не добавлена — подтверждённого контракта видео в ответе релиза нет (`video_banners` в фикстурах пустые), выдумывать не стали.
 - [ ] CMT03 / E09 (запись) — NOT_TESTED / BLOCKED_API: add/reply/vote/edit/delete/report комментариев не реализованы и не тестировались на чужом аккаунте; контракты AnixDart (`POST /release/comment/add/{id}`, `/release/comment/vote/{id}/{action}`) вживую не проверены. Композер не добавлялся, чтобы не обещать неподтверждённое.
 
+## Этап 5 (Anixra 2.0) — профиль, друзья, статистика, редактирование (gate PRF, E11)
+
+- [x] Друзья профиля PRF02: отдельный экран `ProfileFriendsView` (маршрут `AppRoute.profileFriends(id)`), пагинация через `profileFriends(id:page:)` в `AnixartAPIClient` / `ServiceProtocols`, состояния загрузки, ошибки и пустого ответа не смешиваются.
+- [x] Значки PRF02: экран `ProfileBadgesView` (маршрут `AppRoute.profileBadges(id)`), секции значков, витрина (showcased) и недавние, подгрузка по категориям через `profileBadgeSections(id:)` и `profileBadgeSection(id:categoryId:page:)`.
+- [x] Списки, коллекции и видео профиля: `ProfileListsView.swift` и `ProfileSectionsView.swift`, `ProfileView.swift` расширен — счётчики, значки, друзья, коллекции, история и видео выводятся из `ProfileDetail`, а не из фиктивных данных; модели расширены в `ProfileModels.swift` (159 строк изменений), клиент и протоколы — в `AnixartAPIClient.swift` / `ServiceProtocols.swift`, контракты записаны в `DOCS_API.md`.
+- [x] Тесты: `Stage5ProfileTests.swift` — декодирование профиля, друзей, секций значков, списков, коллекций и видео, правила пагинации.
+- [x] Сборка: финальный прогон **47063292613** (HEAD `6daab9b` `feat(stage5): profile friends, badges, lists, collections, videos`) зелёный целиком: resolve/build/release успешны, шаг Test — `** TEST SUCCEEDED **`, IPA опубликован; job `screenshots` пропущен по решению владельца (`if: false`), визуальная проверка — вручную на устройстве.
+- [ ] PRF01 — PARTIAL: header, counts и приватность выводятся из реального ответа профиля и покрыты фикстурами/тестами; визуальная сверка на устройстве и авторизованный сценарий own/other/private в полном объёме — NOT_TESTED (нет тестового аккаунта).
+- [ ] PRF03 / E11 (мутации) — NOT_TESTED / BLOCKED_API: редактирование профиля, заявки в друзья и блокировки не реализованы: подтверждённых live-контрактов нет, мутации на чужом аккаунте запрещены правилами проекта; фиктивных кнопок не добавлялось.
+
 
 
