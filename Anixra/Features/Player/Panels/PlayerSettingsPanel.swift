@@ -31,6 +31,77 @@ struct PlayerSettingsPanel: View {
                     }
                 }
 
+                section("Шаг перемотки") {
+                    HStack(spacing: 8) {
+                        ForEach(PlaybackPreferences.seekSteps, id: \.self) { step in
+                            let selected = model.preferences.seekStepSeconds == step
+                            Button {
+                                model.setSeekStepSeconds(step)
+                            } label: {
+                                Text("\(step) с")
+                                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .background(
+                                        selected ? Color.indigo : Color.white.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }
+
+                section("Таймер сна") {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 84), spacing: 8)],
+                        spacing: 8
+                    ) {
+                        ForEach(SleepTimerOption.allCases) { option in
+                            let selected = model.sleepTimer == option
+                            Button {
+                                model.setSleepTimer(option)
+                            } label: {
+                                Text(sleepLabel(for: option))
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .padding(.horizontal, 8)
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .background(
+                                        selected ? Color.indigo : Color.white.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }
+
+                if !model.subtitleTracks.isEmpty {
+                    section("Субтитры") {
+                        VStack(spacing: 2) {
+                            PlayerPanelRow(
+                                title: "Выключены",
+                                isSelected: model.selectedSubtitleID == nil
+                            ) {
+                                model.selectSubtitle(id: nil)
+                            }
+                            ForEach(model.subtitleTracks) { track in
+                                PlayerPanelRow(
+                                    title: track.title,
+                                    isSelected: model.selectedSubtitleID == track.id
+                                ) {
+                                    model.selectSubtitle(id: track.id)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 section("Поведение") {
                     VStack(spacing: 0) {
                         toggleRow(
@@ -130,5 +201,12 @@ struct PlayerSettingsPanel: View {
         case 2: "2×"
         default: "\(rate)×"
         }
+    }
+
+    private func sleepLabel(for option: SleepTimerOption) -> String {
+        if option == model.sleepTimer, let remaining = model.sleepRemainingSeconds {
+            return PlayerTimeFormatter.string(from: Double(remaining))
+        }
+        return option.title
     }
 }

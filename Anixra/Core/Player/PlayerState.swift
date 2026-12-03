@@ -111,12 +111,42 @@ struct PlayerGestureFeedback: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case seek(direction: PlayerSeekDirection, seconds: Double)
         case playPause(isPlaying: Bool)
+        case speedBoost(Double)
     }
 
     let kind: Kind
     /// Bumped on every gesture, so two identical seeks still restart the
     /// animation.
     let token: Int
+}
+
+enum SleepTimerOption: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case off
+    case endOfEpisode
+    case minutes15
+    case minutes30
+    case minutes60
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: "Выкл"
+        case .endOfEpisode: "Конец серии"
+        case .minutes15: "15 мин"
+        case .minutes30: "30 мин"
+        case .minutes60: "60 мин"
+        }
+    }
+
+    var durationSeconds: Int? {
+        switch self {
+        case .off, .endOfEpisode: nil
+        case .minutes15: 15 * 60
+        case .minutes30: 30 * 60
+        case .minutes60: 60 * 60
+        }
+    }
 }
 
 enum PlayerSeekDirection: Equatable, Sendable {

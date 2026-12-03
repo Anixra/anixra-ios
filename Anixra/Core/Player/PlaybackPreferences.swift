@@ -7,6 +7,7 @@ import Observation
 @MainActor
 final class PlaybackPreferences {
     static let rates: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+    static let seekSteps: [Int] = [5, 10, 15, 30]
 
     private(set) var preferredDubberID: Int?
     private(set) var preferredSourceID: Int?
@@ -15,6 +16,7 @@ final class PlaybackPreferences {
     private(set) var autoPlayNext: Bool
     private(set) var autoPictureInPicture: Bool
     private(set) var fillsScreen: Bool
+    private(set) var seekStepSeconds: Int
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -26,6 +28,7 @@ final class PlaybackPreferences {
         static let autoPlayNext = "playback.autoNext.v1"
         static let autoPiP = "playback.autoPiP.v1"
         static let fillsScreen = "playback.fillsScreen.v1"
+        static let seekStep = "playback.seekStep.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -40,6 +43,8 @@ final class PlaybackPreferences {
         autoPlayNext = defaults.object(forKey: Key.autoPlayNext) as? Bool ?? true
         autoPictureInPicture = defaults.object(forKey: Key.autoPiP) as? Bool ?? false
         fillsScreen = defaults.object(forKey: Key.fillsScreen) as? Bool ?? false
+        let storedStep = defaults.object(forKey: Key.seekStep) as? Int ?? 10
+        seekStepSeconds = Self.seekSteps.contains(storedStep) ? storedStep : 10
     }
 
     func setPreferredDubber(_ id: Int?) {
@@ -76,5 +81,11 @@ final class PlaybackPreferences {
     func setFillsScreen(_ value: Bool) {
         fillsScreen = value
         defaults.set(value, forKey: Key.fillsScreen)
+    }
+
+    func setSeekStepSeconds(_ value: Int) {
+        let clamped = Self.seekSteps.contains(value) ? value : 10
+        seekStepSeconds = clamped
+        defaults.set(clamped, forKey: Key.seekStep)
     }
 }

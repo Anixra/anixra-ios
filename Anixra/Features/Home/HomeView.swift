@@ -456,9 +456,14 @@ struct HomeView: View {
         // old section until the new list lays out.
         model.setAnchor(visibleRelease, for: model.section)
         model.section = section
-        // Restore the target section in the same update as the switch, so the
-        // first layout of cached items starts at the remembered release.
-        visibleRelease = model.anchor(for: section)
+        // Only restore `visibleRelease` when the user had actually scrolled past
+        // the first card; writing the first card's ID makes SwiftUI scroll it
+        // to the top edge and push the header/chips off-screen.
+        let saved = model.anchor(for: section)
+        let firstID = model.releases(for: section).first?.id
+        if let saved, saved != firstID {
+            visibleRelease = saved
+        }
         Task { await model.ensureLoaded() }
     }
 
@@ -554,8 +559,6 @@ struct HomeView: View {
     private var sectionPicker: some View {
         HStack(spacing: 8) {
             Menu {
-                Button("Фильтры каталога…") { showFilters = true }
-                Divider()
                 Button("Настроить Мою вкладку") { showCustomFilters = true }
                 Button("Сбросить Мою вкладку", role: .destructive) {
                     environment.home.setCustomFilter(nil)
@@ -566,7 +569,7 @@ struct HomeView: View {
                 Image(systemName: "slider.horizontal.3")
                     .frame(minWidth: 44, minHeight: 44)
             }
-            .accessibilityLabel("Настройка вкладок и фильтров")
+            .accessibilityLabel("Настройка Моей вкладки")
             .padding(.leading, 16)
 
             ScrollView(.horizontal, showsIndicators: false) {

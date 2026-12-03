@@ -44,6 +44,12 @@ enum ExtractorError: LocalizedError, Sendable {
 struct VideoExtractorResolver: Sendable {
     private let kodik = KodikExtractor()
     private let liberty = AniLibertyExtractor()
+    private let sibnet = SibnetExtractor()
+    private let rutube = RuTubeExtractor()
+    private let ok = OKExtractor()
+    private let mailru = MailRuExtractor()
+    private let sovet = SovetRomanticaExtractor()
+    private let studiomir = StudioMirExtractor()
     private let fallback = WebFallbackExtractor()
 
     func streams(for url: URL) async throws -> [VideoStream] {
@@ -53,6 +59,24 @@ struct VideoExtractorResolver: Sendable {
         }
         if ["anilibria.tv", "new.anilib.one", "anixart.libria.fun", "anilibria.top", "aniliberty.top"].contains(host) {
             return try await liberty.extract(from: url)
+        }
+        if host.contains("sibnet.ru") {
+            return try await sibnet.extract(from: url)
+        }
+        if host.contains("rutube.ru") {
+            return try await rutube.extract(from: url)
+        }
+        if host == "ok.ru" || host.hasSuffix(".ok.ru") {
+            return try await ok.extract(from: url)
+        }
+        if host.contains("mail.ru") {
+            return try await mailru.extract(from: url)
+        }
+        if host.contains("sovetromantica.com") {
+            return try await sovet.extract(from: url)
+        }
+        if host.contains("studiomir.club") {
+            return try await studiomir.extract(from: url)
         }
         return try await fallback.extract(from: url)
     }

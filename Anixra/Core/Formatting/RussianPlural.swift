@@ -20,6 +20,10 @@ enum RussianPlural {
         "\(count) \(form(count, one: "запись", few: "записи", many: "записей"))"
     }
 
+    static func seconds(_ count: Int) -> String {
+        "\(count) \(form(count, one: "секунда", few: "секунды", many: "секунд"))"
+    }
+
     private static func form(
         _ count: Int,
         one: String,

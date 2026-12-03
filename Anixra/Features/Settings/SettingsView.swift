@@ -76,9 +76,16 @@ struct SettingsView: View {
 
     private var appVersion: String {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
-        let build = info?["CFBundleVersion"] as? String ?? "—"
-        return "\(version) (\(build))"
+        let version = info?["CFBundleShortVersionString"] as? String
+        let build = info?["CFBundleVersion"] as? String
+        switch (version, build) {
+        case let (v?, b?) where !v.isEmpty && !b.isEmpty:
+            return "\(v) (\(b))"
+        case let (v?, _) where !v.isEmpty:
+            return v
+        default:
+            return ""
+        }
     }
 
     @ViewBuilder

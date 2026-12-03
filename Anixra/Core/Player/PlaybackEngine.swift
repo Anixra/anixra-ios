@@ -1,6 +1,11 @@
 import AVFoundation
 import Foundation
 
+struct SubtitleTrack: Equatable, Hashable, Identifiable, Sendable {
+    let id: String
+    let title: String
+}
+
 /// One video to hand to AVPlayer. Signed URLs are short lived and never stored.
 struct PlaybackSource: Equatable, Sendable {
     var url: URL
@@ -30,6 +35,8 @@ enum PlaybackEngineError: LocalizedError, Sendable {
 protocol PlaybackEngine: AnyObject {
     var avPlayer: AVPlayer? { get }
     var snapshot: PlaybackSnapshot { get }
+    var subtitleTracks: [SubtitleTrack] { get }
+    var selectedSubtitleID: String? { get }
 
     var onSnapshot: ((PlaybackSnapshot) -> Void)? { get set }
     var onProgress: ((Double, Double) -> Void)? { get set }
@@ -45,5 +52,12 @@ protocol PlaybackEngine: AnyObject {
     func setRate(_ rate: Double)
     func seek(to seconds: Double)
     func seek(by seconds: Double)
+    func selectSubtitle(id: String?)
     func shutdown()
+}
+
+extension PlaybackEngine {
+    var subtitleTracks: [SubtitleTrack] { [] }
+    var selectedSubtitleID: String? { nil }
+    func selectSubtitle(id: String?) {}
 }

@@ -50,9 +50,14 @@ final class PlayerViewModel {
     private(set) var controlsLocked = false
     private(set) var isScrubbing = false
     private(set) var scrubTime: Double = 0
+    private(set) var sleepTimer: SleepTimerOption = .off
+    private(set) var sleepRemainingSeconds: Int?
+    private(set) var isSpeedBoostActive = false
 
     var onRequestClose: (() -> Void)?
     var onEpisodeStarted: ((AnimeRelease, Episode) -> Void)?
+    var onEpisodeWatched: ((AnimeRelease, Episode) -> Void)?
+    var onSnapshotUpdated: ((PlaybackSnapshot, AnimeRelease, Episode?) -> Void)?
     var onAutoPictureInPictureChanged: ((Bool) -> Void)?
 
     private let resolver: any PlaybackResolving
@@ -64,7 +69,10 @@ final class PlayerViewModel {
     @ObservationIgnored private var hideControlsTask: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var gestureFeedbackTask: Task<Void, Never>?
+    @ObservationIgnored private var sleepTimerTask: Task<Void, Never>?
     @ObservationIgnored private var gestureFeedbackToken = 0
+    @ObservationIgnored private var watchedSentEpisodes: Set<Int> = []
+    @ObservationIgnored private var rateBeforeBoost: Double?
     @ObservationIgnored private var operationID = UUID()
     @ObservationIgnored private var pendingPanel: PlayerPanel?
     @ObservationIgnored private var pendingEpisode: Int?
@@ -683,10 +691,75 @@ final class PlayerViewModel {
         manager.seek(by: seconds)
         saveProgressNow()
         let direction: PlayerSeekDirection = seconds < 0 ? .backward : .forward
-        presentGestureFeedback(.seek(direction: direction, seconds: abs(seconds)))
+        let accumulated: Double
+        if let current = gestureFeedback,
+           case .seek(let currentDirection, let currentSeconds) = current.kind,
+           currentDirection == direction {
+            accumulated = currentSeconds + abs(seconds)
+        } else {
+            accumulated = abs(seconds)
+        }
+        presentGestureFeedback(.seek(direction: direction, seconds: accumulated))
         // Never wakes hidden controls; if they are already open, keep them up
         // for the usual three seconds instead of hiding them mid-gesture.
         if controlsVisible { scheduleControlsHide() }
+    }
+
+    func setSpeedBoost(_ active: Bool) {
+        guard isSpeedBoostActive != active else { return }
+        isSpeedBoostActive = active
+        if active {
+            rateBeforeBoost = preferences.rate
+            manager.setRate(2.0)
+            gestureFeedbackTask?.cancel()
+            gestureFeedbackToken &+= 1
+            gestureFeedback = PlayerGestureFeedback(kind: .speedBoost(2.0), token: gestureFeedbackToken)
+        } else {
+            let restore = rateBeforeBoost ?? preferences.rate
+            rateBeforeBoost = nil
+            manager.setRate(restore)
+            if case .speedBoost = gestureFeedback?.kind {
+                gestureFeedback = nil
+            }
+        }
+    }
+
+    func setSeekStepSeconds(_ seconds: Int) {
+        preferences.setSeekStepSeconds(seconds)
+    }
+
+    var subtitleTracks: [SubtitleTrack] { manager.subtitleTracks }
+    var selectedSubtitleID: String? { manager.selectedSubtitleID }
+
+    func selectSubtitle(id: String?) {
+        manager.selectSubtitle(id: id)
+    }
+
+    func setSleepTimer(_ option: SleepTimerOption) {
+        sleepTimerTask?.cancel()
+        sleepTimerTask = nil
+        sleepTimer = option
+        guard let totalSeconds = option.durationSeconds else {
+            sleepRemainingSeconds = nil
+            return
+        }
+        sleepRemainingSeconds = totalSeconds
+        sleepTimerTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled, !self.isShutDown {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, !self.isShutDown else { return }
+                guard let current = self.sleepRemainingSeconds else { return }
+                if current <= 1 {
+                    self.sleepRemainingSeconds = nil
+                    self.sleepTimer = .off
+                    self.manager.pause()
+                    self.saveProgressNow()
+                    self.notice = "Таймер сна: воспроизведение приостановлено"
+                    return
+                }
+                self.sleepRemainingSeconds = current - 1
+            }
+        }
     }
 
     /// Center double tap. Like the seek gesture, it leaves the controls as
@@ -907,6 +980,7 @@ final class PlayerViewModel {
             let wasPlaying = self.snapshot.isPlaying
             let wasBuffering = self.snapshot.isBuffering
             self.snapshot = snapshot
+            self.onSnapshotUpdated?(snapshot, self.release, self.selectedEpisode)
             // Playback actually starting (or recovering from a stall) is when
             // the hide timer becomes valid; commit schedules it while AVPlayer
             // still reports paused.
@@ -917,6 +991,10 @@ final class PlayerViewModel {
         }
         manager.onProgress = { [weak self] seconds, duration in
             guard let self, let episode = self.selectedEpisode else { return }
+            if duration > 0, seconds / duration >= 0.85,
+               self.watchedSentEpisodes.insert(episode.position).inserted {
+                self.onEpisodeWatched?(self.release, episode)
+            }
             let now = Date()
             guard now.timeIntervalSince(self.lastProgressSave) >= Self.progressSaveInterval else { return }
             self.lastProgressSave = now
@@ -933,9 +1011,19 @@ final class PlayerViewModel {
 
     private func handleEnded() {
         saveProgressNow()
+        if let episode = selectedEpisode,
+           watchedSentEpisodes.insert(episode.position).inserted {
+            onEpisodeWatched?(release, episode)
+        }
         phase = .ended
         hideControlsTask?.cancel()
         controlsVisible = true
+        if sleepTimer == .endOfEpisode {
+            sleepTimer = .off
+            sleepRemainingSeconds = nil
+            notice = "Таймер сна: серия завершена"
+            return
+        }
         if preferences.autoPlayNext, let next = nextEpisode {
             select(episode: next, autoplay: true)
         }
@@ -959,7 +1047,10 @@ final class PlayerViewModel {
         hideControlsTask?.cancel()
         noticeTask?.cancel()
         gestureFeedbackTask?.cancel()
+        sleepTimerTask?.cancel()
         gestureFeedback = nil
+        onSnapshotUpdated = nil
+        onEpisodeWatched = nil
         manager.onSnapshot = nil
         manager.onProgress = nil
         manager.onEnded = nil

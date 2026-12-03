@@ -31,13 +31,16 @@ final class PlayerManager: PlaybackEngine {
     @ObservationIgnored private var resumeAfterSeek = false
     @ObservationIgnored private var wasPlayingBeforeInterruption = false
     @ObservationIgnored private var isShutDown = false
+    @ObservationIgnored private var isAudioSessionConfigured = false
+    private(set) var subtitleTracks: [SubtitleTrack] = []
+    private(set) var selectedSubtitleID: String?
+    @ObservationIgnored private var legibleGroup: AVMediaSelectionGroup?
 
     init() {
         player.allowsExternalPlayback = true
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
         player.automaticallyWaitsToMinimizeStalling = true
         player.defaultRate = 1
-        configureAudioSession()
         installPlayerObservations()
         installAudioObservers()
         installTimeObserver()
@@ -48,11 +51,15 @@ final class PlayerManager: PlaybackEngine {
     func prepare(_ source: PlaybackSource, resumeAt: Double) async throws {
         // A dismissed session must never be revived by a late switch.
         guard !isShutDown else { throw PlaybackEngineError.cancelled }
+        ensureAudioSession()
         // A previous wait must not survive the new item.
         finishReadiness(.failure(PlaybackEngineError.cancelled))
         readinessGeneration &+= 1
         let generation = readinessGeneration
         removeItemObservers()
+        subtitleTracks = []
+        selectedSubtitleID = nil
+        legibleGroup = nil
         player.pause()
 
         isActive = true
@@ -69,14 +76,20 @@ final class PlayerManager: PlaybackEngine {
         player.replaceCurrentItem(with: item)
         observe(item: item, generation: generation)
         try await waitUntilReady(item, timeout: 20, generation: generation)
+        guard !isShutDown, generation == readinessGeneration else { throw PlaybackEngineError.cancelled }
 
         let readyDuration = item.duration.seconds
         if readyDuration.isFinite, readyDuration > 0 {
             snapshot.duration = readyDuration
             publishSnapshot()
         }
+        await loadLegibleOptions(from: item, generation: generation)
         if resumeAt.isFinite, resumeAt > 1 {
-            seek(to: resumeAt)
+            let target = (readyDuration.isFinite && readyDuration > 0) ? min(resumeAt, readyDuration) : resumeAt
+            snapshot.currentTime = target
+            publishSnapshot()
+            let time = CMTime(seconds: target, preferredTimescale: 600)
+            _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
         }
         AnixraLog.player.debug(
             "prepared host=\(source.url.host ?? "-", privacy: .public) resume=\(Int(resumeAt), privacy: .public)"
@@ -160,11 +173,44 @@ final class PlayerManager: PlaybackEngine {
     // MARK: - Transport
 
     func play() {
+        ensureAudioSession()
         player.defaultRate = Float(storedRate)
         player.play()
         if storedRate != 1 {
             player.rate = Float(storedRate)
         }
+    }
+
+    func selectSubtitle(id: String?) {
+        guard let item = player.currentItem, let group = legibleGroup else {
+            selectedSubtitleID = nil
+            return
+        }
+        guard let id else {
+            item.select(nil, in: group)
+            selectedSubtitleID = nil
+            return
+        }
+        if let option = group.options.first(where: { Self.subtitleID(for: $0) == id }) {
+            item.select(option, in: group)
+            selectedSubtitleID = id
+        }
+    }
+
+    private func loadLegibleOptions(from item: AVPlayerItem, generation: Int) async {
+        guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
+        guard !isShutDown, generation == readinessGeneration else { return }
+        legibleGroup = group
+        subtitleTracks = group.options.map { option in
+            SubtitleTrack(id: Self.subtitleID(for: option), title: option.displayName)
+        }
+        let current = item.currentMediaSelection.selectedMediaOption(in: group)
+        selectedSubtitleID = current.map(Self.subtitleID(for:))
+    }
+
+    private static func subtitleID(for option: AVMediaSelectionOption) -> String {
+        let lang = option.locale?.identifier ?? option.extendedLanguageTag ?? "und"
+        return "\(lang)::\(option.displayName)"
     }
 
     func pause() {
@@ -354,11 +400,13 @@ final class PlayerManager: PlaybackEngine {
 
     // MARK: - Audio
 
-    private func configureAudioSession() {
+    private func ensureAudioSession() {
+        guard !isAudioSessionConfigured else { return }
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playback, mode: .moviePlayback)
             try session.setActive(true)
+            isAudioSessionConfigured = true
         } catch {
             AnixraLog.player.error("audio session failed: \(error.localizedDescription, privacy: .public)")
         }

@@ -1,4 +1,5 @@
 import Foundation
+import MediaPlayer
 import Observation
 import SwiftUI
 
@@ -27,6 +28,7 @@ final class PlaybackCoordinator {
 
     @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var currentRequest: PlaybackRequest?
+    @ObservationIgnored private var remoteTargets: [Any] = []
 
     init(
         api: AnixartAPIClient,
@@ -82,10 +84,17 @@ final class PlaybackCoordinator {
         model.onEpisodeStarted = { [weak self] release, episode in
             self?.markRemoteHistory(release: release, episode: episode)
         }
+        model.onEpisodeWatched = { [weak self] release, episode in
+            self?.markRemoteWatched(release: release, episode: episode)
+        }
+        model.onSnapshotUpdated = { [weak self] snapshot, release, episode in
+            self?.updateNowPlayingInfo(snapshot: snapshot, release: release, episode: episode)
+        }
         model.onAutoPictureInPictureChanged = { [weak self] value in
             self?.pictureInPicture.setCanStartAutomatically(value)
         }
         pictureInPicture.setCanStartAutomatically(preferences.autoPictureInPicture)
+        installRemoteCommands()
         viewModel = model
         startTask = Task { @MainActor in
             await model.start(preferredEpisode: request.preferredEpisode)
@@ -123,6 +132,8 @@ final class PlaybackCoordinator {
     func teardown() {
         startTask?.cancel()
         startTask = nil
+        clearRemoteCommands()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         viewModel?.shutdown()
         viewModel = nil
         pictureInPicture.reset()
@@ -152,8 +163,112 @@ final class PlaybackCoordinator {
         let api = self.api
         Task {
             try? await api.addHistory(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
+        }
+    }
+
+    private func markRemoteWatched(release: AnimeRelease, episode: Episode) {
+        guard session.isSignedIn else { return }
+        let api = self.api
+        Task {
             try? await api.watchEpisode(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
         }
+    }
+
+    // MARK: - System Media Controls (Now Playing + Remote Command Center)
+
+    private func updateNowPlayingInfo(snapshot: PlaybackSnapshot, release: AnimeRelease, episode: Episode?) {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: release.title,
+            MPMediaItemPropertyPlaybackDuration: snapshot.duration.isFinite ? snapshot.duration : 0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: snapshot.currentTime.isFinite ? snapshot.currentTime : 0,
+            MPNowPlayingInfoPropertyPlaybackRate: snapshot.isPlaying ? preferences.rate : 0.0,
+        ]
+        if let episode {
+            info[MPMediaItemPropertyArtist] = PlayerEpisodeTitle.subtitle(position: episode.position, name: episode.name)
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func installRemoteCommands() {
+        clearRemoteCommands()
+        let center = MPRemoteCommandCenter.shared()
+        let step = TimeInterval(preferences.seekStepSeconds)
+
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: step)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: step)]
+
+        remoteTargets = [
+            center.playCommand.addTarget { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.viewModel?.manager.play()
+                }
+                return .success
+            },
+            center.pauseCommand.addTarget { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.viewModel?.manager.pause()
+                    self?.viewModel?.saveProgressNow()
+                }
+                return .success
+            },
+            center.togglePlayPauseCommand.addTarget { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.viewModel?.togglePlayPause()
+                }
+                return .success
+            },
+            center.nextTrackCommand.addTarget { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    if let next = self?.viewModel?.nextEpisode {
+                        self?.viewModel?.select(episode: next, autoplay: true)
+                    }
+                }
+                return .success
+            },
+            center.previousTrackCommand.addTarget { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    if let prev = self?.viewModel?.previousEpisode {
+                        self?.viewModel?.select(episode: prev, autoplay: true)
+                    }
+                }
+                return .success
+            },
+            center.skipForwardCommand.addTarget { [weak self] event in
+                let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? step
+                Task { @MainActor [weak self] in
+                    self?.viewModel?.seek(by: interval)
+                }
+                return .success
+            },
+            center.skipBackwardCommand.addTarget { [weak self] event in
+                let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? step
+                Task { @MainActor [weak self] in
+                    self?.viewModel?.seek(by: -interval)
+                }
+                return .success
+            },
+            center.changePlaybackPositionCommand.addTarget { [weak self] event in
+                guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+                let target = posEvent.positionTime
+                Task { @MainActor [weak self] in
+                    self?.viewModel?.manager.seek(to: target)
+                }
+                return .success
+            },
+        ]
+    }
+
+    private func clearRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.removeTarget(nil)
+        center.pauseCommand.removeTarget(nil)
+        center.togglePlayPauseCommand.removeTarget(nil)
+        center.nextTrackCommand.removeTarget(nil)
+        center.previousTrackCommand.removeTarget(nil)
+        center.skipForwardCommand.removeTarget(nil)
+        center.skipBackwardCommand.removeTarget(nil)
+        center.changePlaybackPositionCommand.removeTarget(nil)
+        remoteTargets.removeAll()
     }
 
     private func restoreInterface() {

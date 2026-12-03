@@ -332,6 +332,16 @@
 - [x] **Настройки без тех. шума (`SettingsView.swift`, `SettingsSubscreens.swift`):** верхний уровень разбит на 4 понятные группы (`Аккаунт`, `Основные`, `Данные и сеть`, `О приложении`); экраны `Оформление и Главная`, `Плеер и загрузки`, `Данные и кэш`, `Зеркала API`, `О приложении` вынесены в отдельные `NavigationLink` подэкраны; `Bundle ID`, `versionCode`, отчёт по сбоям API и копирование диагностики убраны в дочерний экран `Диагностика для поддержки` внутри «О приложении».
 - [x] **Фиксы по dev40 и расширение Списков (`ReleaseComponents.swift`, `HomeView.swift`, `BookmarksView.swift`, `AnixartAPIClient.swift`):** убран `.glassEffect` поверх `.background` на чипах (`anixraFilterChip`), избавляющий от засвета выбранной вкладки; кнопка фильтров возвращена в верхний тулбар `HomeView` в группе с уведомлениями (без потери колокольчика); в `Списки` добавлена 3-я вкладка `Коллекции` (сохранённые `collectionFavorite/all/{page}` + свои `collection/all/profile/...`), секция `Избранное` (`favorite/all/{page}` с `FavoriteReleasesDetailView`, сортировкой и скрытием анонсов) и фильтр `Скрыть анонсы` в `BookmarkListDetailView`.
 
+## Anixra 2.1 — Этап 2: Фиксы dev41, Плеер 2.0 и Нативные видеоэкстракторы
+
+- [x] **Фиксы по dev41 (`HomeView.swift`, `SettingsView.swift`, `SettingsSubscreens.swift`):** убран лишний пункт «Фильтры каталога…» из меню «Моей вкладки»; исправлен сброс/подъём скролла при переключении с «Дунхуа» на «Моя вкладка» (не восстанавливаем `visibleRelease`, если он указывает на первую карточку); убрано `— (—)` у версии при пустых ключах `Info.plist`.
+- [x] **Плеер 2.0 (`PlaybackCoordinator.swift`, `PlayerManager.swift`, `PlaybackPreferences.swift`, `PlayerViewModel.swift`, `PlayerGestureSurface.swift`, `PlayerGestureFeedbackOverlay.swift`, `AnixraPlayerView.swift`, `PlayerSettingsPanel.swift`):**
+  - Подключены системные медиа-контролы `MPNowPlayingInfoCenter` и `MPRemoteCommandCenter` (AirPods / Lock Screen / Пункт управления).
+  - Отметка серии просмотренной (`api.watchEpisode`) перенесена со старта кадра (`0:00`) на порог **85%** прогресса.
+  - В `PlayerManager`: ленивая активация `AVAudioSession`, ожидание стартового `await player.seek` до снятия подготовки и поддержка HLS-субтитров (`AVMediaSelectionGroup(.legible)`).
+  - Жесты: настраиваемый шаг перемотки (`5/10/15/30с`), накопление быстрых двойных тапов с корректным склонением (`RussianPlural.seconds`), зажатие для `2×` скорости с пилюлей-индикатором, pinch-to-fill в ландшафте, портретная панель серий доступна при блокировке жестов, кнопка пропуска опенинга/эндинга в чистом режиме, таймер сна (`Выкл / Конец серии / 15м / 30м / 60м`).
+- [x] **Нативные видеоэкстракторы (`NativeVideoExtractors.swift`, `VideoStreamExtractor.swift`):** портированы и встроены в `VideoExtractorResolver` 6 парсеров из APK (`SibnetExtractor`, `RuTubeExtractor`, `OKExtractor`, `MailRuExtractor`, `SovetRomanticaExtractor`, `StudioMirExtractor`). Юнит-тесты в `Stage2PlayerAndExtractorsTests.swift`.
+
 
 
 

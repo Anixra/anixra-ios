@@ -27,6 +27,20 @@ struct PlayerGestureFeedbackOverlay: View {
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.4), radius: 10)
                 }
+            case .speedBoost(let rate):
+                VStack {
+                    Label(
+                        "\(rate.formatted(.number.precision(.fractionLength(0...1))))× Скорость",
+                        systemImage: "forward.fill"
+                    )
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.black.opacity(0.68), in: Capsule())
+                    .padding(.top, 16)
+                    Spacer(minLength: 0)
+                }
             }
         }
         .allowsHitTesting(false)
@@ -34,7 +48,8 @@ struct PlayerGestureFeedbackOverlay: View {
     }
 
     private func seekZone(direction: PlayerSeekDirection, seconds: Double, width: CGFloat) -> some View {
-        ZStack {
+        let total = Int(seconds.rounded())
+        return ZStack {
             LinearGradient(
                 colors: direction == .backward
                     ? [Color.black.opacity(0.45), .clear]
@@ -43,13 +58,23 @@ struct PlayerGestureFeedbackOverlay: View {
                 endPoint: .trailing
             )
             VStack(spacing: 6) {
-                Image(systemName: direction == .backward ? "gobackward.10" : "goforward.10")
+                Image(systemName: seekSymbol(direction: direction, seconds: total))
                     .font(.system(size: 30, weight: .semibold))
-                Text("\(Int(seconds)) секунд")
+                Text(RussianPlural.seconds(total))
                     .font(.system(size: 12, weight: .semibold))
             }
             .foregroundStyle(.white)
         }
         .frame(width: max(width, 1))
+    }
+
+    private func seekSymbol(direction: PlayerSeekDirection, seconds: Int) -> String {
+        let prefix = direction == .backward ? "gobackward" : "goforward"
+        switch seconds {
+        case 5, 10, 15, 30:
+            return "\(prefix).\(seconds)"
+        default:
+            return prefix
+        }
     }
 }
