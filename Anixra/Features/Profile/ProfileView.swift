@@ -15,7 +15,10 @@ final class ProfileViewModel {
 
     let profileID: Int
     private(set) var detail: ProfileDetail?
+    private(set) var isMyProfile = false
     private(set) var phase: Phase = .idle
+    private(set) var isMutating = false
+    var actionError: String?
     private let api: AnixartAPIClient
 
     init(profileID: Int, api: AnixartAPIClient) {
@@ -36,6 +39,7 @@ final class ProfileViewModel {
                 throw AnixartError.missingData("profile")
             }
             detail = profile
+            isMyProfile = response.isMyProfile
             phase = .loaded
         } catch {
             if error is CancellationError || Task.isCancelled {
@@ -43,6 +47,49 @@ final class ProfileViewModel {
                 return
             }
             phase = .failed(descriptiveMessage(for: error))
+        }
+    }
+
+    func toggleFriend() async {
+        guard let detail, !isMutating else { return }
+        isMutating = true
+        defer { isMutating = false }
+        let status = detail.friendStatus ?? 0
+        do {
+            if status == 0 {
+                _ = try await api.sendFriendRequest(profileId: profileID)
+                self.detail?.friendStatus = 2
+            } else {
+                _ = try await api.removeFriendRequest(profileId: profileID)
+                self.detail?.friendStatus = 0
+            }
+        } catch {
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
+    func blockUser() async {
+        guard !isMutating else { return }
+        isMutating = true
+        defer { isMutating = false }
+        do {
+            _ = try await api.blockProfile(profileId: profileID)
+        } catch {
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
+    func updateStatus(_ newStatus: String) async -> Bool {
+        guard !isMutating else { return false }
+        isMutating = true
+        defer { isMutating = false }
+        do {
+            _ = try await api.editProfileStatus(newStatus)
+            detail?.status = newStatus
+            return true
+        } catch {
+            actionError = descriptiveMessage(for: error)
+            return false
         }
     }
 }
@@ -56,17 +103,30 @@ struct ProfileView: View {
 
     private enum Sheet: Identifiable {
         case auth(AuthMode)
+        case editStatus(String)
+        case blockList
 
         var id: String {
             switch self {
             case .auth(let mode): "auth-\(mode.rawValue)"
+            case .editStatus: "edit-status"
+            case .blockList: "block-list"
             }
         }
+    }
+
+    private enum ProfileSectionTab: String, CaseIterable, Identifiable {
+        case overview = "Обзор"
+        case stats = "Статистика"
+        case lists = "Списки"
+
+        var id: String { rawValue }
     }
 
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ProfileViewModel?
     @State private var sheet: Sheet?
+    @State private var sectionTab: ProfileSectionTab = .overview
 
     private var targetID: Int? { profileID ?? environment.session.profile?.id }
 
@@ -111,7 +171,25 @@ struct ProfileView: View {
                 AuthView(initialMode: mode)
                     .environment(environment)
                     .environment(environment.session)
+            case .editStatus(let current):
+                ProfileStatusEditSheet(currentStatus: current) { updated in
+                    await model?.updateStatus(updated) ?? false
+                }
+            case .blockList:
+                ProfileBlockListSheet()
+                    .environment(environment)
             }
+        }
+        .alert(
+            "Профиль",
+            isPresented: Binding(
+                get: { model?.actionError != nil },
+                set: { if !$0 { model?.actionError = nil } }
+            )
+        ) {
+            Button("OK") { model?.actionError = nil }
+        } message: {
+            Text(model?.actionError ?? "")
         }
     }
 
@@ -121,34 +199,52 @@ struct ProfileView: View {
     private func loadedContent() -> some View {
         if let detail = model?.detail {
             hero(detail)
-            if detail.isCountsHidden {
-                hiddenCounts
-            } else {
-                counters(detail)
+            Picker("Раздел профиля", selection: $sectionTab) {
+                ForEach(ProfileSectionTab.allCases) { tab in
+                    Text(tab.rawValue).tag(tab)
+                }
             }
-            if !detail.badgesPreview.isEmpty {
-                badges(detail)
-            }
-            if !detail.friendsPreview.isEmpty {
-                friends(detail)
-            }
-            if !detail.watchDynamics.isEmpty {
-                dynamics(detail.watchDynamics)
-            }
-            if !detail.collectionsPreview.isEmpty {
-                collections(detail)
-            }
-            if !detail.history.isEmpty {
-                history(detail.history)
-            }
-            if !detail.preferredGenres.isEmpty {
-                preferences("Любимые жанры", detail.preferredGenres)
-            }
-            if !detail.preferredAudiences.isEmpty {
-                preferences("Аудитории", detail.preferredAudiences)
-            }
-            if !detail.preferredThemes.isEmpty {
-                preferences("Темы", detail.preferredThemes)
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+
+            switch sectionTab {
+            case .overview:
+                if detail.isCountsHidden {
+                    hiddenCounts
+                } else {
+                    counters(detail)
+                }
+                if !detail.badgesPreview.isEmpty {
+                    badges(detail)
+                }
+                if !detail.friendsPreview.isEmpty {
+                    friends(detail)
+                }
+                if !detail.collectionsPreview.isEmpty {
+                    collections(detail)
+                }
+                if !detail.history.isEmpty {
+                    history(detail.history)
+                }
+            case .stats:
+                if !detail.watchDynamics.isEmpty {
+                    dynamics(detail.watchDynamics)
+                }
+                if !detail.preferredGenres.isEmpty {
+                    preferences("Любимые жанры", detail.preferredGenres)
+                }
+                if !detail.preferredAudiences.isEmpty {
+                    preferences("Аудитории", detail.preferredAudiences)
+                }
+                if !detail.preferredThemes.isEmpty {
+                    preferences("Темы", detail.preferredThemes)
+                }
+                if detail.watchDynamics.isEmpty && detail.preferredGenres.isEmpty && detail.preferredAudiences.isEmpty && detail.preferredThemes.isEmpty {
+                    ContentUnavailableView("Статистика скрыта или пуста", systemImage: "chart.bar")
+                        .frame(maxWidth: .infinity, minHeight: 200)
+                }
+            case .lists:
+                profileListsTab(detail)
             }
         } else if let phase = model?.phase, case .failed(let message) = phase {
             ErrorRetryView(message: message) {
@@ -233,6 +329,65 @@ struct ProfileView: View {
                 }
                 .font(.caption.weight(.medium))
                 .labelStyle(.titleAndIcon)
+
+                if environment.session.isSignedIn, let model {
+                    HStack(spacing: 10) {
+                        if model.isMyProfile || profileID == nil {
+                            Button {
+                                sheet = .editStatus(detail.status)
+                            } label: {
+                                Label("Статус", systemImage: "pencil")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .anixraCardSurface(cornerRadius: 12)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                sheet = .blockList
+                            } label: {
+                                Label("Чёрный список", systemImage: "hand.raised")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .anixraCardSurface(cornerRadius: 12)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            let friendLabel: String = switch detail.friendStatus {
+                            case 1: "В друзьях"
+                            case 2: "Заявка отправлена"
+                            default: "Добавить в друзья"
+                            }
+                            Button {
+                                Task { await model.toggleFriend() }
+                            } label: {
+                                Label(friendLabel, systemImage: detail.friendStatus == 1 ? "person.fill.checkmark" : "person.badge.plus")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .anixraCardSurface(cornerRadius: 12)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(model.isMutating)
+
+                            Button(role: .destructive) {
+                                Task { await model.blockUser() }
+                            } label: {
+                                Image(systemName: "hand.raised")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .anixraCardSurface(cornerRadius: 12)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(model.isMutating)
+                            .accessibilityLabel("Заблокировать пользователя")
+                        }
+                    }
+                    .padding(.top, 4)
+                }
             }
             .padding(.horizontal, 16)
         }
@@ -609,10 +764,72 @@ struct StatTile: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .padding(.horizontal, 4)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
+        .anixraCardSurface(cornerRadius: 14)
+    }
+
+    private func profileListsTab(_ detail: ProfileDetail) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(detail.listCounts, id: \.status) { item in
+                NavigationLink(value: AppRoute.profileList(detail.id, item.status, item.title)) {
+                    HStack {
+                        Text(item.title)
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text(item.value.formatted())
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(14)
+                    .anixraCardSurface(cornerRadius: 16)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider().padding(.vertical, 4)
+
+            NavigationLink(value: AppRoute.profileCollections(detail.id)) {
+                profileSectionRow(title: "Коллекции", count: detail.collectionCount, icon: "square.stack")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(value: AppRoute.profileVideos(detail.id)) {
+                profileSectionRow(title: "Видео", count: detail.videoCount, icon: "play.rectangle")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(value: AppRoute.profileBadges(detail.id)) {
+                profileSectionRow(title: "Значки", count: detail.badgeCount, icon: "rosette")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(value: AppRoute.profileFriends(detail.id)) {
+                profileSectionRow(title: "Друзья", count: detail.friendCount, icon: "person.2")
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func profileSectionRow(title: String, count: Int, icon: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .foregroundStyle(.indigo)
+                .frame(width: 24)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+            Spacer()
+            Text(count.formatted())
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(14)
+        .anixraCardSurface(cornerRadius: 16)
     }
 }
 
@@ -655,6 +872,119 @@ struct CollectionCard: View {
         case 1: return "тайтл"
         case 2...4: return "тайтла"
         default: return "тайтлов"
+        }
+    }
+}
+
+private struct ProfileStatusEditSheet: View {
+    let currentStatus: String
+    let onSave: (String) async -> Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @State private var isSaving = false
+
+    init(currentStatus: String, onSave: @escaping (String) async -> Bool) {
+        self.currentStatus = currentStatus
+        self.onSave = onSave
+        _text = State(initialValue: currentStatus)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Статус профиля") {
+                    TextField("Напишите статус…", text: $text, axis: .vertical)
+                        .lineLimit(2...5)
+                }
+            }
+            .navigationTitle("Изменить статус")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Сохранить") {
+                        isSaving = true
+                        Task {
+                            let ok = await onSave(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                            isSaving = false
+                            if ok { dismiss() }
+                        }
+                    }
+                    .disabled(isSaving)
+                }
+            }
+        }
+        .presentationDetents([.height(260)])
+    }
+}
+
+private struct ProfileBlockListSheet: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var profiles: [ProfileSnippet] = []
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading && profiles.isEmpty {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage, profiles.isEmpty {
+                    ErrorRetryView(message: errorMessage) { Task { await load() } }
+                } else if profiles.isEmpty {
+                    ContentUnavailableView("Чёрный список пуст", systemImage: "hand.raised")
+                } else {
+                    List {
+                        ForEach(profiles) { profile in
+                            HStack(spacing: 12) {
+                                ProfileAvatar(url: profile.avatarURL, size: 36)
+                                Text(profile.login)
+                                    .font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Button("Разблокировать") {
+                                    Task { await unblock(profile) }
+                                }
+                                .font(.caption.weight(.semibold))
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Чёрный список")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+            .task { await load() }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func load() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            profiles = try await environment.api.blockList(page: 0).content
+        } catch {
+            errorMessage = descriptiveMessage(for: error)
+        }
+    }
+
+    private func unblock(_ profile: ProfileSnippet) async {
+        do {
+            _ = try await environment.api.unblockProfile(profileId: profile.id)
+            profiles.removeAll { $0.id == profile.id }
+        } catch {
+            errorMessage = descriptiveMessage(for: error)
         }
     }
 }

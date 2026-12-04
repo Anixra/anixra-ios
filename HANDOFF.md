@@ -1,12 +1,9 @@
-# HANDOFF — Anixra 2.1, Этап 4 (Обзор, Сообщество и Мульти-поиск)
+# HANDOFF — Anixra 2.1, Этап 5 (Профиль 2.0 и Финальный QA)
 
-- Дата / ветка / base SHA: 04.12.2026 / `main` / base `a1a6cca` (CI Этапа 3 `47285306440` зелёный).
-- Что сделано на Этапе 4:
-  - `AnixartHTMLFormatter.swift` + `ArticleBlockView.swift` + `CommunityModels.swift`: нативный `AttributedString`-рендер HTML-тегов и сущностей в статьях и карточках ленты.
-  - `ChannelDetailView.swift` + `ArticleDetailView.swift` + `CommunityView.swift` + `AnixraApp.swift`: экраны канала (подписка/отписка, лента) и статьи (лайк, комментарии + форма отправки).
-  - `DiscoverView.swift` + `AnixartAPIClient.swift`: «Топ по рейтингу», чипы «Топ рейтинга»/«Новые серии» и постраничные «Все ›» для `watching`/`recommendations`.
-  - `SearchView.swift` + `CommunityStage4Models.swift`: `.searchScopes` (`Релизы | Профили | Коллекции | Статьи | Каналы`); тесты `Stage4DiscoverCommunitySearchTests.swift`.
-- Следующий шаг: дождаться зелёного CI Этапа 4, затем переходить к Этапу 5 (Профиль 2.0: обложка, вкладки, друзья/ЧС, финальный QA).
+- Дата / ветка / base SHA: 04.12.2026 / `main` / base `bfbf3e2` (CI Этапа 4 `47287543438` зелёный).
+- Что сделано на Этапе 5:
+  - `ProfileView.swift` + `AnixartAPIClient.swift`: Профиль 2.0 (`Обзор | Статистика | Списки`), редактирование статуса (`profile/preference/status/edit`), чёрный список (`profile/blocklist/all|add|remove`), заявки в друзья (`profile/friend/request/send|remove`), семантические поверхности `anixraCardSurface`; тесты `Stage5ProfileAndPolishTests.swift`.
+- Следующий шаг: дождаться зелёного CI (сборки + тестов + скриншотов Light/Dark при наличии) и завершить отчёт пользователю.
 - Этап и acceptance IDs: этап 8 по `09_ROADMAP.md` — SET, AUTH, NTF, DWN, DAT. Предыдущие этапы 0–7 закрыты, их evidence — в `PROGRESS.md` и разделах ниже.
 - Что сделано на этапе 8 (в порядке коммитов):
   - `5218c5a` — тема `AppTheme` (system/light/dark) в `AppearancePreferences` + `UserDefaults`, применяется `preferredColorScheme` на `RootTabView`; плеер всегда тёмный; раздел «Оформление»; CI-хук `ANIXRA_THEME` и снимок `26-settings-theme-light`; `AppearancePreferencesTests`. Раздел «Воспроизведение» — только скорость и автопереход (те же `PlaybackPreferences`, скорость уходит в живой `AVPlayer`); PiP/режим экрана/озвучка/источник/качество остались в панели плеера по отзыву владельца.

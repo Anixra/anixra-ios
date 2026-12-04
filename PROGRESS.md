@@ -357,6 +357,11 @@
 - [x] **Экраны Канала и Статьи (`ChannelDetailView.swift`, `ArticleDetailView.swift`, `CommunityView.swift`, `AnixraApp.swift`):** добавлены маршруты `.channel(Int)` и `.article(Int)`, подписка/отписка от канала (`channel/subscribe|unsubscribe/{id}`), голосование за статьи (`article/vote/{id}/{vote}`), чтение и добавление комментариев к статье (`article/comment/all|add`).
 - [x] **Расширение Обзора (`DiscoverView.swift`, `AnixartAPIClient.swift`):** добавлены «Топ по рейтингу», чипы «Топ рейтинга» и «Новые серии», а также постраничные экраны «Все ›» (`DiscoverPagedFeedView`) для `discover/watching/{page}` и `discover/recommendations/{page}`.
 - [x] **Мульти-поиск `.searchScopes` (`SearchView.swift`, `CommunityStage4Models.swift`):** в `Tab(role: .search)` добавлены области поиска **Релизы | Профили | Коллекции | Статьи | Каналы** с вызовами `search/profiles`, `search/collections`, `search/articles`, `search/channels`. Юнит-тесты в `Stage4DiscoverCommunitySearchTests.swift`.
+- [x] **CI Этапа 4 зелёный (`47287543438`):** `resolve`, `build` (все тесты прошли) и `release` (`Anixra-unsigned-ipa`) завершены успешно.
+
+## Anixra 2.1 — Этап 5: Профиль 2.0, авторизованные мутации и финальный QA
+
+- [x] **Профиль 2.0 (`ProfileView.swift`, `AnixartAPIClient.swift`):** добавлен сегмент-переключатель вкладок `Обзор | Статистика | Списки` (включая прямые ссылки на списки, коллекции, видео, значки и друзей), редактирование статуса (`profile/preference/status/edit`), чёрный список (`profile/blocklist/all`, `add`, `remove`) и заявки в друзья (`profile/friend/request/send`, `remove`). Юнит-тесты в `Stage5ProfileAndPolishTests.swift`.
 
 
 

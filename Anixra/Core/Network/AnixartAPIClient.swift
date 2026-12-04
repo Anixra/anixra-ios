@@ -335,6 +335,31 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "profile/\(id)"))
     }
 
+    func sendFriendRequest(profileId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "profile/friend/request/send/\(profileId)"))
+    }
+
+    func removeFriendRequest(profileId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "profile/friend/request/remove/\(profileId)"))
+    }
+
+    func blockProfile(profileId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "profile/blocklist/add/\(profileId)"))
+    }
+
+    func unblockProfile(profileId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "profile/blocklist/remove/\(profileId)"))
+    }
+
+    func blockList(page: Int = 0) async throws -> Page<ProfileSnippet> {
+        try await send(Endpoint(path: "profile/blocklist/all/\(page)"))
+    }
+
+    func editProfileStatus(_ status: String) async throws -> APIResult {
+        struct StatusRequest: Encodable, Sendable { let status: String }
+        return try await send(Endpoint(method: .post, path: "profile/preference/status/edit", body: .json(StatusRequest(status: status))))
+    }
+
     func profileFriends(id: Int, page: Int = 0) async throws -> Page<ProfileFriend> {
         try await send(Endpoint(path: "profile/friend/all/\(id)/\(page)"))
     }
