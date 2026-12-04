@@ -59,23 +59,23 @@ extension ReleaseCommentsAPI {
     }
 
     func addReleaseComment(releaseId: Int, request: CommentAddRequest) async throws -> CommentAddResponse {
-        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+        throw AnixartError.api(code: 401)
     }
 
     func editReleaseComment(commentId: Int, request: CommentEditRequest) async throws -> APIResult {
-        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+        throw AnixartError.api(code: 401)
     }
 
     func deleteReleaseComment(commentId: Int) async throws -> APIResult {
-        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+        throw AnixartError.api(code: 401)
     }
 
     func voteReleaseComment(commentId: Int, vote: Int) async throws -> APIResult {
-        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+        throw AnixartError.api(code: 401)
     }
 
     func reportReleaseComment(_ request: ReleaseCommentReportRequest) async throws -> APIResult {
-        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+        throw AnixartError.api(code: 401)
     }
 }
 

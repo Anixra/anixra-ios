@@ -185,11 +185,11 @@ actor AnixartAPIClient {
     }
 
     func addReleaseComment(releaseId: Int, request: CommentAddRequest) async throws -> CommentAddResponse {
-        try await send(Endpoint(method: .post, path: "release/comment/add/\(releaseId)", body: request))
+        try await send(Endpoint(method: .post, path: "release/comment/add/\(releaseId)", body: .json(request)))
     }
 
     func editReleaseComment(commentId: Int, request: CommentEditRequest) async throws -> APIResult {
-        try await send(Endpoint(method: .post, path: "release/comment/edit/\(commentId)", body: request))
+        try await send(Endpoint(method: .post, path: "release/comment/edit/\(commentId)", body: .json(request)))
     }
 
     func deleteReleaseComment(commentId: Int) async throws -> APIResult {
@@ -201,7 +201,7 @@ actor AnixartAPIClient {
     }
 
     func reportReleaseComment(_ request: ReleaseCommentReportRequest) async throws -> APIResult {
-        try await send(Endpoint(method: .post, path: "report/comment/release", body: request))
+        try await send(Endpoint(method: .post, path: "report/comment/release", body: .json(request)))
     }
 
     func voteRelease(releaseId: Int, vote: Int) async throws -> APIResult {
