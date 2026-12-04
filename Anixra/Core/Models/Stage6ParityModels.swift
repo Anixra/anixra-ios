@@ -159,15 +159,15 @@ struct NotificationPreferencesResponse: Decodable, Sendable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         code = c.decodeLossyInt(forKey: .code)
-        isEpisodeNotificationsEnabled = c.decodeLossyBool(forKey: .isEpisodeNotificationsEnabled, default: true)
-        isFirstEpisodeNotificationEnabled = c.decodeLossyBool(forKey: .isFirstEpisodeNotificationEnabled, default: true)
-        isRelatedReleaseNotificationsEnabled = c.decodeLossyBool(forKey: .isRelatedReleaseNotificationsEnabled, default: true)
-        isReportProcessNotificationsEnabled = c.decodeLossyBool(forKey: .isReportProcessNotificationsEnabled, default: true)
-        isCommentNotificationsEnabled = c.decodeLossyBool(forKey: .isCommentNotificationsEnabled, default: true)
-        isMyCollectionCommentNotificationsEnabled = c.decodeLossyBool(forKey: .isMyCollectionCommentNotificationsEnabled, default: true)
-        isArticleNotificationsEnabled = c.decodeLossyBool(forKey: .isArticleNotificationsEnabled, default: true)
-        isMyArticleCommentNotificationsEnabled = c.decodeLossyBool(forKey: .isMyArticleCommentNotificationsEnabled, default: true)
-        isReleaseTypeNotificationsEnabled = c.decodeLossyBool(forKey: .isReleaseTypeNotificationsEnabled, default: false)
+        isEpisodeNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isEpisodeNotificationsEnabled, default: true)
+        isFirstEpisodeNotificationEnabled = c.decodeDefault(Bool.self, forKey: .isFirstEpisodeNotificationEnabled, default: true)
+        isRelatedReleaseNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isRelatedReleaseNotificationsEnabled, default: true)
+        isReportProcessNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isReportProcessNotificationsEnabled, default: true)
+        isCommentNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isCommentNotificationsEnabled, default: true)
+        isMyCollectionCommentNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isMyCollectionCommentNotificationsEnabled, default: true)
+        isArticleNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isArticleNotificationsEnabled, default: true)
+        isMyArticleCommentNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isMyArticleCommentNotificationsEnabled, default: true)
+        isReleaseTypeNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isReleaseTypeNotificationsEnabled, default: false)
     }
 }
 
