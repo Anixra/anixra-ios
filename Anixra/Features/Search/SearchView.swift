@@ -1056,8 +1056,6 @@ struct FiltersView: View {
             )
         } header: {
             Text("Страна, студия, источник")
-        } footer: {
-            Text("Справочники синхронизированы с каталогом Anixart.")
         }
     }
 

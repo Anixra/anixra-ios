@@ -45,4 +45,15 @@ struct Stage4DiscoverCommunitySearchTests {
     func searchScopes() {
         #expect(SearchScope.allCases.map(\.title) == ["Релизы", "Люди", "Списки", "Посты", "Каналы"])
     }
+
+    @Test("ArticleMediaItem uses width/height aspectRatio clamped for SwiftUI")
+    func mediaAspectRatio() throws {
+        let wideJSON = #"{"id":"1","url":"https://example.com/a.jpg","width":1920,"height":1080}"#
+        let wide = try JSONDecoder().decode(ArticleMediaItem.self, from: Data(wideJSON.utf8))
+        #expect(abs(wide.aspectRatio - (16.0 / 9.0)) < 0.01)
+
+        let extremeTallJSON = #"{"id":"2","url":"https://example.com/b.jpg","width":200,"height":1000}"#
+        let tall = try JSONDecoder().decode(ArticleMediaItem.self, from: Data(extremeTallJSON.utf8))
+        #expect(tall.aspectRatio == 0.6)
+    }
 }

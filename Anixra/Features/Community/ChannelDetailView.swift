@@ -228,6 +228,7 @@ struct CommunityArticleRowCard: View {
                     .lineLimit(5)
                     .multilineTextAlignment(.leading)
             }
+            FeedMediaPreviewStrip(urls: article.previewImages)
             HStack(spacing: 16) {
                 Label("\(article.voteCount)", systemImage: article.vote == 2 ? "hand.thumbsup.fill" : "hand.thumbsup")
                 Label("\(article.commentCount)", systemImage: "text.bubble")

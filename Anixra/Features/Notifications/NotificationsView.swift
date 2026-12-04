@@ -227,26 +227,30 @@ struct NotificationsView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Picker("Показывать", selection: Binding(
-                    get: { model?.filter ?? .all },
-                    set: { filter in Task { await model?.setFilter(filter) } }
-                )) {
-                    ForEach(NotificationFilter.allCases) { filter in
-                        Text(filter.title).tag(filter)
+            HStack(spacing: 14) {
+                if let model, !model.entries.isEmpty {
+                    Button {
+                        Task { await markAllRead() }
+                    } label: {
+                        Image(systemName: "checkmark.circle")
                     }
+                    .accessibilityLabel("Отметить все прочитанными")
                 }
-                Divider()
-                Button {
-                    Task { await markAllRead() }
+
+                Menu {
+                    Picker("Показывать", selection: Binding(
+                        get: { model?.filter ?? .all },
+                        set: { filter in Task { await model?.setFilter(filter) } }
+                    )) {
+                        ForEach(NotificationFilter.allCases) { filter in
+                            Text(filter.title).tag(filter)
+                        }
+                    }
                 } label: {
-                    Label("Отметить прочитанными", systemImage: "checkmark.circle")
+                    Image(systemName: "line.3.horizontal.decrease.circle")
                 }
-                .disabled(model?.phase == .needsSignIn)
-            } label: {
-                Image(systemName: "line.3.horizontal.decrease.circle")
+                .accessibilityLabel("Фильтр уведомлений")
             }
-            .accessibilityLabel("Фильтр уведомлений")
         }
     }
 
@@ -266,7 +270,7 @@ struct NotificationsView: View {
                     ContentUnavailableView(
                         "Нет уведомлений",
                         systemImage: "bell.slash",
-                        description: Text("Сервер подтвердил, что новых уведомлений нет")
+                        description: Text("Здесь появятся новые серии, ответы и заявки в друзья.")
                     )
                     .frame(maxWidth: .infinity, minHeight: 260)
                 case .loaded:

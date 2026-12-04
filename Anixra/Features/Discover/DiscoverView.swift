@@ -105,7 +105,7 @@ struct DiscoverView: View {
     @State private var banner: DiscoverInteresting?
     @State private var showSchedule = false
     @State private var showCollections = false
-    @State private var randomRelease: AnimeRelease?
+    @State private var randomReleaseID: Int?
 
     var body: some View {
         ScrollView {
@@ -230,11 +230,8 @@ struct DiscoverView: View {
                 }
             }
         }
-        .sheet(item: $randomRelease) { release in
-            NavigationStack {
-                ReleaseDetailView(releaseID: release.id)
-                    .appRouteDestinations()
-            }
+        .navigationDestination(item: $randomReleaseID) { releaseID in
+            ReleaseDetailView(releaseID: releaseID)
         }
     }
 
@@ -339,7 +336,7 @@ struct DiscoverView: View {
                     Button {
                         Task {
                             if let release = await model?.fetchRandom() {
-                                randomRelease = release
+                                randomReleaseID = release.id
                             }
                         }
                     } label: {
@@ -399,28 +396,14 @@ struct DiscoverView: View {
     }
 
     private func interestingRail(_ items: [DiscoverInteresting]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let visible = items.filter { !$0.isHidden }
+        return VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Интересное")
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(items.filter { !$0.isHidden }) { item in
-                        if let releaseID = item.releaseID {
-                            NavigationLink(value: AppRoute.release(releaseID)) {
-                                InterestingCard(item: item)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Button {
-                                banner = item
-                            } label: {
-                                InterestingCard(item: item)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+            if !visible.isEmpty {
+                InterestingCarouselView(items: visible) { item in
+                    banner = item
                 }
             }
-            .contentMargins(.horizontal, 16, for: .scrollContent)
         }
     }
 
@@ -600,40 +583,119 @@ private struct DiscoverPagedFeedView: View {
 
 // MARK: - Pieces
 
-private struct InterestingCard: View {
-    let item: DiscoverInteresting
+private struct InterestingCarouselView: View {
+    let items: [DiscoverInteresting]
+    let onTapBanner: (DiscoverInteresting) -> Void
+
+    private static let slideDuration: TimeInterval = 4.5
+    @State private var currentIndex = 0
+    @State private var slideProgress: CGFloat = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Color.clear
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .overlay { PosterImage(url: item.imageURL) }
-                .overlay {
-                    LinearGradient(
-                        colors: [.clear, .black.opacity(0.72)],
-                        startPoint: .center,
-                        endPoint: .bottom
-                    )
-                    .allowsHitTesting(false)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title)
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                        if !item.details.isEmpty {
-                            Text(item.details)
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.78))
-                                .lineLimit(2)
+        VStack(spacing: 0) {
+            TabView(selection: $currentIndex) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    Group {
+                        if let releaseID = item.releaseID {
+                            NavigationLink(value: AppRoute.release(releaseID)) {
+                                InterestingCard(item: item, isActive: currentIndex == index)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            Button {
+                                onTapBanner(item)
+                            } label: {
+                                InterestingCard(item: item, isActive: currentIndex == index)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .padding(12)
+                    .padding(.horizontal, 16)
+                    .tag(index)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .aspectRatio(16.0 / 9.2, contentMode: .fit)
+            .overlay(alignment: .bottom) {
+                if items.count > 1 {
+                    HStack(spacing: 4) {
+                        ForEach(items.indices, id: \.self) { index in
+                            GeometryReader { geo in
+                                Capsule()
+                                    .fill(.white.opacity(0.28))
+                                    .overlay(alignment: .leading) {
+                                        Capsule()
+                                            .fill(.white.opacity(0.92))
+                                            .frame(width: barWidth(for: index, totalWidth: geo.size.width))
+                                    }
+                            }
+                            .frame(height: 3)
+                        }
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.bottom, 10)
+                    .allowsHitTesting(false)
+                }
+            }
         }
-        .frame(width: 290, alignment: .leading)
+        .task(id: currentIndex) {
+            guard items.count > 1 else { return }
+            slideProgress = 0
+            withAnimation(.linear(duration: Self.slideDuration)) {
+                slideProgress = 1
+            }
+            try? await Task.sleep(for: .seconds(Self.slideDuration))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.45)) {
+                currentIndex = (currentIndex + 1) % items.count
+            }
+        }
+    }
+
+    private func barWidth(for index: Int, totalWidth: CGFloat) -> CGFloat {
+        if index < currentIndex { return totalWidth }
+        if index > currentIndex { return 0 }
+        return max(0, min(totalWidth, totalWidth * slideProgress))
+    }
+}
+
+private struct InterestingCard: View {
+    let item: DiscoverInteresting
+    var isActive: Bool = false
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .overlay {
+                PosterImage(url: item.imageURL)
+                    .scaleEffect(isActive ? 1.04 : 1.0)
+                    .animation(.easeInOut(duration: 4.5), value: isActive)
+            }
+            .overlay {
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.76)],
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    if !item.details.isEmpty {
+                        Text(item.details)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(2)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 20)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

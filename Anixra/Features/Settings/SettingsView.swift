@@ -105,16 +105,10 @@ struct SettingsView: View {
                     }
                 }
                 .padding(.vertical, 2)
-                Label("Закладки и история синхронизируются с Anixart", systemImage: "checkmark.icloud")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                 Button("Выйти из аккаунта", role: .destructive) { session.logout() }
             } else {
                 Label("Гостевой режим", systemImage: "person.crop.circle.badge.questionmark")
                     .font(.headline)
-                Text("Каталог, поиск и списки доступны без входа. Войдите для синхронизации между устройствами.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                 Button {
                     authMode = .password
                 } label: {

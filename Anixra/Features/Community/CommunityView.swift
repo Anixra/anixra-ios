@@ -273,8 +273,9 @@ private struct CommunityCard: View {
                 if article.isPinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary) }
             }
             if !article.text.isEmpty {
-                Text(article.text).font(.subheadline).lineLimit(8).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Text(article.text).font(.subheadline).lineLimit(6).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
+            FeedMediaPreviewStrip(urls: article.previewImages)
             HStack(spacing: 16) {
                 Label("\(article.voteCount)", systemImage: "arrow.up")
                 Label("\(article.commentCount)", systemImage: "bubble.right")

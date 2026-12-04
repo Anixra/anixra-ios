@@ -466,7 +466,7 @@ struct ReleaseCommentsView: View {
                 case .failed(let message):
                     ErrorRetryView(message: message) { Task { await model.load(refresh: true) } }
                 case .empty:
-                    ContentUnavailableView("Комментариев нет", systemImage: "text.bubble", description: Text("Сервер подтвердил, что комментариев к этому релизу нет"))
+                    ContentUnavailableView("Комментариев нет", systemImage: "text.bubble", description: Text("Комментариев пока нет"))
                         .frame(maxWidth: .infinity, minHeight: 220)
                 case .loaded:
                     EmptyView()

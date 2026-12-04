@@ -48,6 +48,22 @@ struct CommunityArticle: Decodable, Sendable, Identifiable, Hashable {
     /// blocks contribute nothing; an embed contributes its title/description.
     var text: String { document.plainText }
 
+    /// Preview image URLs extracted from media and embed blocks for feed cards.
+    var previewImages: [URL] {
+        var urls: [URL] = []
+        for block in document.blocks {
+            switch block.presentation {
+            case .media(let items):
+                urls.append(contentsOf: items.compactMap(\.imageURL))
+            case .embed(let embed):
+                if let url = embed.imageURL { urls.append(url) }
+            default:
+                break
+            }
+        }
+        return urls
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, channel, author, payload, vote
         case creationDate = "creation_date"
@@ -274,11 +290,12 @@ struct ArticleMediaItem: Decodable, Sendable, Hashable, Identifiable {
     var height: Int
 
     var imageURL: URL? { URL(string: url) }
-    /// Height/width for a stable layout while the bitmap loads; 1 when the
-    /// server gave no usable size.
+    /// Width/height for SwiftUI `aspectRatio(_:contentMode:)`, clamped so
+    /// extreme panoramic or tall images stay readable in the article stream.
     var aspectRatio: Double {
-        guard width > 0, height > 0 else { return 1 }
-        return Double(height) / Double(width)
+        guard width > 0, height > 0 else { return 16.0 / 9.0 }
+        let ratio = Double(width) / Double(height)
+        return min(max(ratio, 0.6), 2.2)
     }
 
     enum CodingKeys: String, CodingKey { case id, url, width, height }

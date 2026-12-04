@@ -259,39 +259,9 @@ struct ProfileView: View {
     }
 
     private func hero(_ detail: ProfileDetail) -> some View {
-        // The official profile has a cover behind the avatar. A watch-history
-        // poster makes the best cover; without one the avatar itself is washed
-        // out behind the gradient.
-        let cover = detail.history.first?.imageURL ?? detail.avatarURL
-        let background = Color(uiColor: .systemBackground)
-        return VStack(spacing: 12) {
-            ZStack {
-                PosterImage(url: cover)
-                    .frame(height: 210)
-                    .blur(radius: 40)
-                    .opacity(0.55)
-                    .overlay {
-                        // The band starts under the transparent navigation bar,
-                        // so its top fades into the background instead of
-                        // ending on a straight cut.
-                        LinearGradient(
-                            stops: [
-                                .init(color: background, location: 0.0),
-                                .init(color: background.opacity(0.0), location: 0.16),
-                                .init(color: Color.indigo.opacity(0.34), location: 0.38),
-                                .init(color: Color.purple.opacity(0.14), location: 0.64),
-                                .init(color: background, location: 0.94),
-                                .init(color: background, location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    }
-                    .clipped()
-                avatar(detail)
-                    .padding(.top, 10)
-            }
-            .frame(height: 210)
+        VStack(spacing: 14) {
+            avatar(detail)
+                .padding(.top, 12)
 
             VStack(spacing: 6) {
                 HStack(spacing: 5) {
@@ -395,20 +365,12 @@ struct ProfileView: View {
     }
 
     private func avatar(_ detail: ProfileDetail) -> some View {
-        ProfileAvatar(url: detail.avatarURL, size: 108)
+        ProfileAvatar(url: detail.avatarURL, size: 104)
             .overlay {
                 Circle()
-                    .stroke(
-                        LinearGradient(
-                            colors: [.indigo, .purple.opacity(0.6)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 3
-                    )
-                    .padding(-5)
+                    .stroke(Color(uiColor: .separator).opacity(0.4), lineWidth: 1)
             }
-            .shadow(color: .black.opacity(0.22), radius: 18, y: 10)
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
     }
 
     private func registeredSince(_ timestamp: Int) -> String {

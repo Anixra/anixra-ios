@@ -28,6 +28,7 @@ private enum HTTPMethod: String { case get = "GET", post = "POST" }
 private enum RequestBody: Sendable {
     case json(any Encodable & Sendable)
     case form([String: String])
+    case multipart(Data, boundary: String)
 }
 
 private struct Endpoint: Sendable {
@@ -380,6 +381,27 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "profile/preference/avatar/delete"))
     }
 
+    func uploadProfileAvatar(imageData: Data) async throws -> ProfilePreferenceResponse {
+        let boundary = "AnixraBoundary-\(UUID().uuidString)"
+        var body = Data()
+        func append(_ string: String) {
+            if let data = string.data(using: .utf8) { body.append(data) }
+        }
+        append("--\(boundary)\r\n")
+        append("Content-Disposition: form-data; name=\"name\"\r\n\r\n")
+        append("avatar.jpg\r\n")
+        append("--\(boundary)\r\n")
+        append("Content-Disposition: form-data; name=\"image\"; filename=\"avatar.jpg\"\r\n")
+        append("Content-Type: image/jpeg\r\n\r\n")
+        body.append(imageData)
+        append("\r\n--\(boundary)--\r\n")
+        return try await send(Endpoint(
+            method: .post,
+            path: "profile/preference/avatar/edit",
+            body: .multipart(body, boundary: boundary)
+        ))
+    }
+
     func editPrivacyStats(_ permission: Int) async throws -> APIResult {
         try await send(Endpoint(method: .post, path: "profile/preference/privacy/stats/edit", body: .json(PrivacyEditRequest(permission: permission))))
     }
@@ -698,6 +720,9 @@ actor AnixartAPIClient {
             }.joined(separator: "&")
             request.httpBody = Data(body.utf8)
             request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        case .multipart(let data, let boundary):
+            request.httpBody = data
+            request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         case nil:
             break
         }

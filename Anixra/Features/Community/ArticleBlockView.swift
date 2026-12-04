@@ -42,14 +42,34 @@ struct ArticleBlockView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .media(let items):
-            VStack(spacing: 8) {
-                ForEach(items) { item in
-                    Color.clear
-                        .aspectRatio(item.aspectRatio, contentMode: .fit)
-                        .overlay { PosterImage(url: item.imageURL) }
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .accessibilityLabel("Изображение из записи")
+            if items.count == 1, let item = items.first {
+                Color.clear
+                    .aspectRatio(item.aspectRatio, contentMode: .fit)
+                    .frame(maxHeight: 380)
+                    .overlay { PosterImage(url: item.imageURL) }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityLabel("Изображение из записи")
+            } else if items.count > 1 {
+                TabView {
+                    ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                        ZStack(alignment: .topTrailing) {
+                            Color.clear
+                                .frame(height: 240)
+                                .overlay { PosterImage(url: item.imageURL) }
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            Text("\(index + 1)/\(items.count)")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(.black.opacity(0.6), in: Capsule())
+                                .padding(10)
+                        }
+                    }
                 }
+                .tabViewStyle(.page(indexDisplayMode: .automatic))
+                .frame(height: 250)
+                .accessibilityLabel("Галерея изображений: \(items.count)")
             }
         case .embed(let embed):
             embedCard(embed)
@@ -61,11 +81,8 @@ struct ArticleBlockView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
-        case .unsupported(let type):
-            Label("Блок (" + type + ") пока не поддерживается", systemImage: "questionmark.square.dashed")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        case .unsupported:
+            EmptyView()
         }
     }
 
@@ -112,5 +129,42 @@ struct ArticleDocumentView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Compact feed-card preview for 1 or more images attached to an article.
+struct FeedMediaPreviewStrip: View {
+    let urls: [URL]
+
+    var body: some View {
+        if urls.count == 1, let url = urls.first {
+            Color.clear
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .frame(maxHeight: 200)
+                .overlay { PosterImage(url: url) }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        } else if urls.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(urls.prefix(5).enumerated()), id: \.offset) { index, url in
+                        ZStack(alignment: .bottomTrailing) {
+                            Color.clear
+                                .frame(width: 156, height: 112)
+                                .overlay { PosterImage(url: url) }
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            if index == 4 && urls.count > 5 {
+                                Text("+\(urls.count - 5)")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.black.opacity(0.65), in: Capsule())
+                                    .padding(6)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

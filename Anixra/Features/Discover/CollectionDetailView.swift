@@ -213,7 +213,7 @@ struct CollectionDetailView: View {
                 case .failed(let message):
                     ErrorRetryView(message: message) { Task { await model.load(refresh: true) } }
                 case .empty:
-                    ContentUnavailableView("Коллекция пуста", systemImage: "square.stack", description: Text("Сервер подтвердил, что в коллекции нет тайтлов"))
+                    ContentUnavailableView("Коллекция пуста", systemImage: "square.stack", description: Text("В этой коллекции пока нет тайтлов"))
                         .frame(maxWidth: .infinity, minHeight: 220)
                 case .loaded:
                     EmptyView()

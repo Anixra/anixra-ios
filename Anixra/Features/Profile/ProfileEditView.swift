@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 @Observable
 @MainActor
@@ -81,6 +83,17 @@ final class ProfileEditViewModel {
         await runMutation("Аватар удалён") {
             _ = try await api.deleteProfileAvatar()
             preferences?.avatar = ""
+        }
+    }
+
+    func uploadAvatar(data: Data) async {
+        await runMutation("Аватар обновлён") {
+            let updated = try await api.uploadProfileAvatar(imageData: data)
+            if !updated.avatar.isEmpty {
+                preferences?.avatar = updated.avatar
+            } else {
+                await load()
+            }
         }
     }
 
@@ -184,6 +197,7 @@ struct ProfileEditView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: ProfileEditViewModel?
     @State private var confirmAvatarDelete = false
+    @State private var selectedPhoto: PhotosPickerItem?
 
     var body: some View {
         NavigationStack {
@@ -249,14 +263,32 @@ struct ProfileEditView: View {
         @Bindable var model = model
         Form {
             Section("Аватар и статус") {
-                if let avatar = model.preferences?.avatar, !avatar.isEmpty {
-                    HStack(spacing: 12) {
-                        ProfileAvatar(url: URL(string: avatar), size: 52)
-                        Spacer()
-                        Button("Удалить аватар", role: .destructive) {
+                HStack(spacing: 12) {
+                    ProfileAvatar(url: URL(string: model.preferences?.avatar ?? ""), size: 52)
+                    PhotosPicker(
+                        selection: $selectedPhoto,
+                        matching: .images,
+                        photoLibrary: .shared()
+                    ) {
+                        Text("Изменить фото")
+                    }
+                    .disabled(model.isSaving || model.preferences?.isChangeAvatarBanned == true)
+                    Spacer()
+                    if let avatar = model.preferences?.avatar, !avatar.isEmpty {
+                        Button("Удалить", role: .destructive) {
                             confirmAvatarDelete = true
                         }
                         .disabled(model.isSaving || model.preferences?.isChangeAvatarBanned == true)
+                    }
+                }
+                .onChange(of: selectedPhoto) { _, newItem in
+                    guard let newItem else { return }
+                    Task {
+                        if let raw = try? await newItem.loadTransferable(type: Data.self),
+                           let jpeg = Self.compressedJPEG(from: raw) {
+                            await model.uploadAvatar(data: jpeg)
+                        }
+                        selectedPhoto = nil
                     }
                 }
                 TextField("Статус профиля", text: $model.statusText, axis: .vertical)
@@ -358,5 +390,18 @@ struct ProfileEditView: View {
                 Text("Безопасность")
             }
         }
+    }
+
+    private static func compressedJPEG(from data: Data) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let maxDimension: CGFloat = 1024
+        let size = image.size
+        let scale = min(1, maxDimension / max(size.width, size.height))
+        let targetSize = CGSize(width: size.width * scale, height: size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        let scaled = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+        return scaled.jpegData(compressionQuality: 0.85)
     }
 }
