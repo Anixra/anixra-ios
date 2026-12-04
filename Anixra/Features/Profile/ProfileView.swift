@@ -742,30 +742,6 @@ struct ProfileView: View {
         }
         .padding(.top, 8)
     }
-}
-
-// MARK: - Pieces
-
-struct StatTile: View {
-    let title: String
-    let value: Int
-
-    var body: some View {
-        VStack(spacing: 3) {
-            Text(value.formatted())
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .padding(.horizontal, 4)
-        .anixraCardSurface(cornerRadius: 14)
-    }
 
     private func profileListsTab(_ detail: ProfileDetail) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -830,6 +806,30 @@ struct StatTile: View {
         }
         .padding(14)
         .anixraCardSurface(cornerRadius: 16)
+    }
+}
+
+// MARK: - Pieces
+
+struct StatTile: View {
+    let title: String
+    let value: Int
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Text(value.formatted())
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 4)
+        .anixraCardSurface(cornerRadius: 14)
     }
 }
 
