@@ -65,7 +65,7 @@ struct CommunityTests {
         } else { Issue.record("block 0 is not a heading") }
         if case .media(let items) = article.document.blocks[4].presentation {
             #expect(items.count == 1)
-            #expect(items[0].aspectRatio == 600.0 / 800.0)
+            #expect(items[0].aspectRatio == 800.0 / 600.0)
         } else { Issue.record("block 4 is not media") }
         if case .embed(let embed) = article.document.blocks[5].presentation {
             #expect(embed.title == "Ссылка")
