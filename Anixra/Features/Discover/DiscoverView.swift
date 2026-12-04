@@ -530,13 +530,13 @@ private struct DiscoverPagedFeedView: View {
                     ContentUnavailableView("Ничего не найдено", systemImage: "film.stack")
                         .frame(maxWidth: .infinity, minHeight: 260)
                 } else {
-                    ReleaseGrid(releases: releases) { release in
-                        if release.id == releases.last?.id {
-                            Task { await loadMore() }
-                        }
-                    }
+                    ReleaseGrid(releases: releases)
                     if isLoadingMore {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                    } else if hasMore {
+                        Color.clear
+                            .frame(height: 1)
+                            .onAppear { Task { await loadMore() } }
                     }
                 }
             }
