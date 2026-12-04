@@ -14,12 +14,9 @@ enum AuthMode: Int, Identifiable {
 
 struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
-    @State private var authMode: AuthMode?
 
     var body: some View {
         Form {
-            accountSection
-
             Section("Основные") {
                 NavigationLink {
                     SettingsAppearanceView()
@@ -67,11 +64,6 @@ struct SettingsView: View {
         }
         .navigationTitle("Настройки")
         .toolbarTitleDisplayMode(.inlineLarge)
-        .sheet(item: $authMode) { mode in
-            AuthView(initialMode: mode)
-                .environment(environment)
-                .environment(environment.session)
-        }
     }
 
     private var appVersion: String {
@@ -85,41 +77,6 @@ struct SettingsView: View {
             return v
         default:
             return ""
-        }
-    }
-
-    @ViewBuilder
-    private var accountSection: some View {
-        let session = environment.session
-        Section("Аккаунт") {
-            if session.isSignedIn, let profile = session.profile {
-                HStack(spacing: 12) {
-                    PosterImage(url: URL(string: profile.avatar))
-                        .frame(width: 52, height: 52)
-                        .clipShape(Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(profile.login).font(.headline)
-                        Text("ID \(profile.id)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 2)
-                Button("Выйти из аккаунта", role: .destructive) { session.logout() }
-            } else {
-                Label("Гостевой режим", systemImage: "person.crop.circle.badge.questionmark")
-                    .font(.headline)
-                Button {
-                    authMode = .password
-                } label: {
-                    Label("Войти по логину и паролю", systemImage: "person.badge.key")
-                }
-                Button {
-                    authMode = .qr
-                } label: {
-                    Label("Войти по QR-коду", systemImage: "qrcode")
-                }
-            }
         }
     }
 }

@@ -163,6 +163,7 @@ struct RootTabView: View {
         // explicit value overrides it for every screen, tabs and sheets alike.
         // The player still forces its own dark scheme inside the cover.
         .preferredColorScheme(environment.appearance.theme.colorScheme)
+        .tint(environment.appearance.accentColor)
         .onOpenURL { url in
             guard url.scheme == "anixra", url.host == "tab",
                   let name = url.pathComponents.dropFirst().first,

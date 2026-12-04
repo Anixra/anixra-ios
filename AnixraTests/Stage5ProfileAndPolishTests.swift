@@ -92,4 +92,23 @@ struct Stage5ProfileAndPolishTests {
         #expect(encoded?["vkPage"] as? String == "vk1")
         #expect(encoded?["tgPage"] as? String == "tg1")
     }
+
+    @Test("AppearancePreferences persists preset and custom hex accent colors")
+    @MainActor
+    func accentColorPersistence() {
+        let suiteName = "anixra.test.accent.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let prefs = AppearancePreferences(defaults: defaults)
+        #expect(prefs.selectedPreset == .indigo)
+
+        prefs.setAccentPreset(.emerald)
+        let reloadedPreset = AppearancePreferences(defaults: defaults)
+        #expect(reloadedPreset.selectedPreset == .emerald)
+
+        prefs.setCustomAccentColor(.red)
+        let reloadedCustom = AppearancePreferences(defaults: defaults)
+        #expect(reloadedCustom.selectedPreset == nil)
+    }
 }

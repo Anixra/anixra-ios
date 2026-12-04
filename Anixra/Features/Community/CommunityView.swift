@@ -152,6 +152,21 @@ struct CommunityView: View {
             .padding(.bottom, 28)
         }
         .refreshable { await model?.load(refresh: true) }
+        .safeAreaInset(edge: .top) {
+            if let model {
+                @Bindable var model = model
+                Picker("Лента", selection: $model.tab) {
+                    ForEach(CommunityViewModel.Tab.allCases) { tab in
+                        Text(tab.title).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(.bar)
+                .onChange(of: model.tab) { _, _ in Task { await model.load() } }
+            }
+        }
         .navigationTitle("Лента")
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
@@ -179,16 +194,6 @@ struct CommunityView: View {
 
     @ViewBuilder
     private func content(_ model: CommunityViewModel) -> some View {
-        @Bindable var model = model
-        Picker("Лента", selection: $model.tab) {
-            ForEach(CommunityViewModel.Tab.allCases) { tab in
-                Text(tab.title).tag(tab)
-            }
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 16)
-        .onChange(of: model.tab) { _, _ in Task { await model.load() } }
-
         switch model.phase {
         case .needsSignIn:
             signInCard

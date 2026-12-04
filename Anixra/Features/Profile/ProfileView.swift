@@ -127,6 +127,7 @@ struct ProfileView: View {
     @State private var model: ProfileViewModel?
     @State private var sheet: Sheet?
     @State private var sectionTab: ProfileSectionTab = .overview
+    @State private var confirmLogout = false
 
     private var targetID: Int? { profileID ?? environment.session.profile?.id }
 
@@ -146,11 +147,27 @@ struct ProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: AppRoute.settings) {
-                    Image(systemName: "gearshape")
+                HStack(spacing: 14) {
+                    if environment.session.isSignedIn {
+                        Button(role: .destructive) {
+                            confirmLogout = true
+                        } label: {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                        }
+                        .accessibilityLabel("Выйти из аккаунта")
+                    }
+                    NavigationLink(value: AppRoute.settings) {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Настройки")
                 }
-                .accessibilityLabel("Настройки")
             }
+        }
+        .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
+            Button("Выйти", role: .destructive) {
+                environment.session.logout()
+            }
+            Button("Отмена", role: .cancel) {}
         }
         .task(id: targetID) {
             guard let id = targetID else {
@@ -362,6 +379,7 @@ struct ProfileView: View {
             }
             .padding(.horizontal, 16)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func avatar(_ detail: ProfileDetail) -> some View {

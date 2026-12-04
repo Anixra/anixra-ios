@@ -19,6 +19,43 @@ struct SettingsAppearanceView: View {
                         Text(theme.title).tag(theme)
                     }
                 }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Акцентный цвет")
+                        .font(.subheadline)
+                    HStack(spacing: 12) {
+                        ForEach(AccentColorPreset.allCases) { preset in
+                            Button {
+                                environment.appearance.setAccentPreset(preset)
+                            } label: {
+                                Circle()
+                                    .fill(preset.color)
+                                    .frame(width: 28, height: 28)
+                                    .overlay {
+                                        if environment.appearance.selectedPreset == preset {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(preset.title)
+                        }
+                        Spacer()
+                        ColorPicker(
+                            "",
+                            selection: Binding(
+                                get: { environment.appearance.accentColor },
+                                set: { environment.appearance.setCustomAccentColor($0) }
+                            ),
+                            supportsOpacity: false
+                        )
+                        .labelsHidden()
+                        .accessibilityLabel("Свой цвет")
+                    }
+                }
+                .padding(.vertical, 4)
             } header: {
                 Text("Оформление")
             } footer: {
@@ -77,7 +114,9 @@ struct SettingsPlaybackView: View {
             }
 
             Section("Офлайн-загрузки") {
-                NavigationLink(value: AppRoute.downloads(nil)) {
+                NavigationLink {
+                    DownloadsView(releaseID: nil)
+                } label: {
                     LabeledContent("Управление загрузками") {
                         Text(downloadsSummary)
                             .foregroundStyle(.secondary)
@@ -146,7 +185,9 @@ struct SettingsDataView: View {
                 LabeledContent("История") {
                     Text("\(RussianPlural.records(footprint.historyCount)) · \(byteText(footprint.historyBytes))")
                 }
-                NavigationLink(value: AppRoute.downloads(nil)) {
+                NavigationLink {
+                    DownloadsView(releaseID: nil)
+                } label: {
                     LabeledContent("Офлайн-загрузки") {
                         Text(downloadsSummary)
                             .foregroundStyle(.secondary)
