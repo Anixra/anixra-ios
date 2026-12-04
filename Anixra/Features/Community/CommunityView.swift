@@ -136,7 +136,6 @@ final class CommunityViewModel {
 
 struct CommunityView: View {
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.openURL) private var systemOpenURL
     @State private var model: CommunityViewModel?
     @State private var authMode: AuthMode?
     @State private var opened: CommunityArticle?
@@ -200,7 +199,7 @@ struct CommunityView: View {
                 environment.router.tab = .search
                 return .handled
             }
-            return systemOpenURL(url)
+            return .systemAction
         })
     }
 

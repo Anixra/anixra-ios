@@ -109,7 +109,6 @@ struct ArticleDetailView: View {
     @State private var draftMessage = ""
     @State private var draftSpoiler = false
     @State private var selectedImageIndex: Int?
-    @Environment(\.openURL) private var systemOpenURL
 
     var body: some View {
         ScrollView {
@@ -217,7 +216,7 @@ struct ArticleDetailView: View {
                 environment.router.tab = .search
                 return .handled
             }
-            return systemOpenURL(url)
+            return .systemAction
         })
     }
 
