@@ -271,6 +271,66 @@ actor AnixartAPIClient {
         try await send(Endpoint(method: .post, path: "channel/\(channelId)/article/all/\(page)"))
     }
 
+    func subscribeChannel(id: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "channel/subscribe/\(id)"))
+    }
+
+    func unsubscribeChannel(id: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "channel/unsubscribe/\(id)"))
+    }
+
+    func article(id: Int) async throws -> ArticleResponse {
+        try await send(Endpoint(path: "article/\(id)"))
+    }
+
+    func voteArticle(id: Int, vote: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "article/vote/\(id)/\(vote)"))
+    }
+
+    func articleComments(articleId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ReleaseComment> {
+        try await send(Endpoint(path: "article/comment/all/\(articleId)/\(page)", query: ["sort": String(sort)]))
+    }
+
+    func addArticleComment(articleId: Int, request: CommentAddRequest) async throws -> CommentAddResponse {
+        try await send(Endpoint(method: .post, path: "article/comment/add/\(articleId)", body: .json(request)))
+    }
+
+    func discoverRecommendations(page: Int = 0, previousPage: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(
+            method: .post,
+            path: "discover/recommendations/\(page)",
+            query: ["previous_page": String(previousPage)]
+        ))
+    }
+
+    func discoverWatching(page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(method: .post, path: "discover/watching/\(page)"))
+    }
+
+    func searchProfiles(query: String, page: Int = 0) async throws -> Page<ProfileSnippet> {
+        try await send(Endpoint(method: .post, path: "search/profiles/\(page)", body: .json(SearchRequest(query: query))))
+    }
+
+    func searchCollections(query: String, page: Int = 0) async throws -> Page<ProfileCollection> {
+        try await send(Endpoint(method: .post, path: "search/collections/\(page)", body: .json(SearchRequest(query: query))))
+    }
+
+    func searchArticles(query: String, page: Int = 0) async throws -> Page<CommunityArticle> {
+        try await send(Endpoint(
+            method: .post,
+            path: "search/articles/\(page)",
+            body: .json(ArticlesSearchRequest(channelId: 0, query: query))
+        ))
+    }
+
+    func searchChannels(query: String, page: Int = 0) async throws -> Page<FeedChannel> {
+        try await send(Endpoint(
+            method: .post,
+            path: "search/channels/\(page)",
+            body: .json(ChannelsSearchRequest(query: query))
+        ))
+    }
+
     func profileDetail(id: Int) async throws -> ProfileDetailResponse {
         try await send(Endpoint(path: "profile/\(id)"))
     }

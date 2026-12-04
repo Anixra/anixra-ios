@@ -177,10 +177,10 @@ struct ArticleBlock: Decodable, Sendable, Hashable, Identifiable {
 
     var plainText: String {
         switch presentation {
-        case .heading(let text, _): text
-        case .paragraph(let text): text
-        case .quote(let text, _, _): text
-        case .list(_, let items): items.joined(separator: "\n")
+        case .heading(let text, _): AnixartHTMLFormatter.plainText(from: text)
+        case .paragraph(let text): AnixartHTMLFormatter.plainText(from: text)
+        case .quote(let text, _, _): AnixartHTMLFormatter.plainText(from: text)
+        case .list(_, let items): items.map { AnixartHTMLFormatter.plainText(from: $0) }.joined(separator: "\n")
         case .embed(let embed): embed.title.isEmpty ? embed.description : embed.title
         case .media, .delimiter, .unsupported: ""
         }

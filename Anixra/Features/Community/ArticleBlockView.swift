@@ -7,11 +7,11 @@ struct ArticleBlockView: View {
     var body: some View {
         switch block.presentation {
         case .heading(let text, let level):
-            Text(text)
+            Text(AnixartHTMLFormatter.attributedString(from: text))
                 .font(level <= 2 ? .title3.weight(.bold) : .headline)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .paragraph(let text):
-            Text(text)
+            Text(AnixartHTMLFormatter.attributedString(from: text))
                 .font(.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .quote(let text, let caption, _):
@@ -20,9 +20,9 @@ struct ArticleBlockView: View {
                     .fill(Color.indigo.opacity(0.55))
                     .frame(width: 3)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(text).font(.body.italic())
+                    Text(AnixartHTMLFormatter.attributedString(from: text)).font(.body.italic())
                     if !caption.isEmpty {
-                        Text(caption)
+                        Text(AnixartHTMLFormatter.attributedString(from: caption))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -36,7 +36,7 @@ struct ArticleBlockView: View {
                         Text(style == "ordered" ? "\(index + 1)." : "•")
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        Text(item).font(.body)
+                        Text(AnixartHTMLFormatter.attributedString(from: item)).font(.body)
                     }
                 }
             }
@@ -97,7 +97,7 @@ struct ArticleBlockView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .anixraCardSurface(cornerRadius: 14)
     }
 }
 

@@ -1,12 +1,12 @@
-# HANDOFF — Anixra 2.1, Этап 3 (Главная, Карточка тайтла, Комментарии 2.0 и Фильтры)
+# HANDOFF — Anixra 2.1, Этап 4 (Обзор, Сообщество и Мульти-поиск)
 
-- Дата / ветка / base SHA: 04.12.2026 / `main` / base `8c3d489` (CI Этапа 2 `47222744862` зелёный, 168 тестов pass).
-- Что сделано на Этапе 3:
-  - `FilterCatalog.swift` + `SearchView.swift`: справочники стран, источников, 172 студий (`StudioPickerSheet` с `.searchable`), сортировка `0...7` и группировка жанров из APK `arrays.xml`.
-  - `ReleaseDetailView.swift` + `ReleaseStage3Models.swift` + `AnixartAPIClient.swift`: сгруппированные действия (`В список`, `Оценить 1–5 ★`, `ShareLink`), полноэкранный лайтбокс кадров `ScreenshotsLightboxView`, секции платформ и видео (`video/release/{id}`).
-  - `ReleaseCommentsView.swift` + `ServiceProtocols.swift`: Комментарии 2.0 (сортировка `1/2/3`, добавление/ответ/редактирование с флагом спойлера, лайк/дизлайк, удаление, жалоба `report/comment/release`).
-  - `HomeView.swift`: сброс `visibleRelease = nil` при переключении без сохранённого скролла; тесты `Stage3CatalogReleaseCommentsTests.swift`.
-- Следующий шаг: дождаться зелёного CI Этапа 3, затем переходить к Этапу 4 (Обзор: Топы/Коллекции/Рекомендации; Сообщество: HTML-рендер/Каналы/Статьи; `.searchScopes`).
+- Дата / ветка / base SHA: 04.12.2026 / `main` / base `a1a6cca` (CI Этапа 3 `47285306440` зелёный).
+- Что сделано на Этапе 4:
+  - `AnixartHTMLFormatter.swift` + `ArticleBlockView.swift` + `CommunityModels.swift`: нативный `AttributedString`-рендер HTML-тегов и сущностей в статьях и карточках ленты.
+  - `ChannelDetailView.swift` + `ArticleDetailView.swift` + `CommunityView.swift` + `AnixraApp.swift`: экраны канала (подписка/отписка, лента) и статьи (лайк, комментарии + форма отправки).
+  - `DiscoverView.swift` + `AnixartAPIClient.swift`: «Топ по рейтингу», чипы «Топ рейтинга»/«Новые серии» и постраничные «Все ›» для `watching`/`recommendations`.
+  - `SearchView.swift` + `CommunityStage4Models.swift`: `.searchScopes` (`Релизы | Профили | Коллекции | Статьи | Каналы`); тесты `Stage4DiscoverCommunitySearchTests.swift`.
+- Следующий шаг: дождаться зелёного CI Этапа 4, затем переходить к Этапу 5 (Профиль 2.0: обложка, вкладки, друзья/ЧС, финальный QA).
 - Этап и acceptance IDs: этап 8 по `09_ROADMAP.md` — SET, AUTH, NTF, DWN, DAT. Предыдущие этапы 0–7 закрыты, их evidence — в `PROGRESS.md` и разделах ниже.
 - Что сделано на этапе 8 (в порядке коммитов):
   - `5218c5a` — тема `AppTheme` (system/light/dark) в `AppearancePreferences` + `UserDefaults`, применяется `preferredColorScheme` на `RootTabView`; плеер всегда тёмный; раздел «Оформление»; CI-хук `ANIXRA_THEME` и снимок `26-settings-theme-light`; `AppearancePreferencesTests`. Раздел «Воспроизведение» — только скорость и автопереход (те же `PlaybackPreferences`, скорость уходит в живой `AVPlayer`); PiP/режим экрана/озвучка/источник/качество остались в панели плеера по отзыву владельца.

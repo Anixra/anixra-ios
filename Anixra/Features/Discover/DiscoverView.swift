@@ -14,6 +14,7 @@ final class DiscoverViewModel {
     private static let requestTimeout: Double = 30
 
     private(set) var hub: DiscoverHub?
+    private(set) var topRated: [AnimeRelease] = []
     private(set) var phase: Phase = .idle
     private(set) var schedule: ScheduleResponse?
     private(set) var isLoadingRandom = false
@@ -61,10 +62,17 @@ final class DiscoverViewModel {
         phase = .loading
         let api = self.api
         do {
-            let response = try await withTimeout(seconds: Self.requestTimeout) {
+            async let hubTask = withTimeout(seconds: Self.requestTimeout) {
                 try await api.discoverHub()
             }
+            var topFilter = FilterRequest()
+            topFilter.sort = 1
+            async let topTask = try? api.filter(topFilter, page: 0)
+            let response = try await hubTask
             hub = response
+            if let topPage = await topTask {
+                topRated = Array(topPage.content.prefix(15))
+            }
             phase = .loaded
         } catch {
             if error is CancellationError || Task.isCancelled {
@@ -237,11 +245,16 @@ struct DiscoverView: View {
         }
         quickActions(hub)
         if !hub.watching.isEmpty {
-            releaseRail(title: "Смотрят сейчас", releases: hub.watching)
+            releaseRailHeader(title: "Смотрят сейчас", destination: DiscoverPagedFeedView(kind: .watching))
+            releaseRailContent(hub.watching)
+        }
+        if let topRated = model?.topRated, !topRated.isEmpty {
+            releaseRail(title: "Топ по рейтингу", releases: topRated)
         }
         if environment.session.isSignedIn {
             if !hub.recommendations.isEmpty {
-                releaseRail(title: "Рекомендации", releases: hub.recommendations)
+                releaseRailHeader(title: "Рекомендации", destination: DiscoverPagedFeedView(kind: .recommendations))
+                releaseRailContent(hub.recommendations)
             }
         } else {
             recommendationsPrompt
@@ -265,6 +278,30 @@ struct DiscoverView: View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    Button {
+                        var top = FilterRequest()
+                        top.sort = 1
+                        Task {
+                            environment.router.tab = .search
+                            await environment.search.applyAndSearch(top)
+                        }
+                    } label: {
+                        Label("Топ рейтинга", systemImage: "star.fill")
+                            .anixraFilterChip()
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        var fresh = FilterRequest()
+                        fresh.sort = 0
+                        Task {
+                            environment.router.tab = .search
+                            await environment.search.applyAndSearch(fresh)
+                        }
+                    } label: {
+                        Label("Новые серии", systemImage: "sparkles")
+                            .anixraFilterChip()
+                    }
+                    .buttonStyle(.plain)
                     Button {
                         var popular = FilterRequest()
                         popular.sort = 3
@@ -424,6 +461,139 @@ struct DiscoverView: View {
                 }
             }
             .padding(.horizontal, 16)
+        }
+    }
+
+    private func releaseRailHeader<Destination: View>(title: String, destination: Destination) -> some View {
+        HStack {
+            Text(title)
+                .font(.title3.weight(.bold))
+            Spacer()
+            NavigationLink {
+                destination
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Все")
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.indigo)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func releaseRailContent(_ releases: [AnimeRelease]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 12) {
+                ForEach(releases) { release in
+                    ReleaseCard(release: release)
+                        .frame(width: 155)
+                }
+            }
+        }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
+    }
+}
+
+private struct DiscoverPagedFeedView: View {
+    enum Kind {
+        case watching
+        case recommendations
+
+        var title: String {
+            switch self {
+            case .watching: "Смотрят сейчас"
+            case .recommendations: "Рекомендации"
+            }
+        }
+    }
+
+    let kind: Kind
+    @Environment(AppEnvironment.self) private var environment
+    @State private var releases: [AnimeRelease] = []
+    @State private var isLoading = false
+    @State private var isLoadingMore = false
+    @State private var hasMore = true
+    @State private var nextPage = 0
+    @State private var errorMessage: String?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 16) {
+                if releases.isEmpty && isLoading {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 260)
+                } else if let errorMessage, releases.isEmpty {
+                    ErrorRetryView(message: errorMessage) { Task { await load(refresh: true) } }
+                } else if releases.isEmpty {
+                    ContentUnavailableView("Ничего не найдено", systemImage: "film.stack")
+                        .frame(maxWidth: .infinity, minHeight: 260)
+                } else {
+                    ReleaseGrid(releases: releases) { release in
+                        if release.id == releases.last?.id {
+                            Task { await loadMore() }
+                        }
+                    }
+                    if isLoadingMore {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                }
+            }
+            .padding(.bottom, 24)
+        }
+        .navigationTitle(kind.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .refreshable { await load(refresh: true) }
+        .task {
+            if releases.isEmpty {
+                await load(refresh: false)
+            }
+        }
+    }
+
+    private func load(refresh: Bool) async {
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+        if refresh { nextPage = 0; hasMore = true }
+        defer { isLoading = false }
+        do {
+            let page = try await fetch(page: 0)
+            releases = HomeViewModel.unique(page.content)
+            nextPage = 1
+            hasMore = page.content.count >= 25
+        } catch {
+            if !(error is CancellationError) {
+                errorMessage = descriptiveMessage(for: error)
+            }
+        }
+    }
+
+    private func loadMore() async {
+        guard hasMore, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        let pageNumber = nextPage
+        do {
+            let page = try await fetch(page: pageNumber)
+            let existing = Set(releases.map(\.id))
+            let fresh = page.content.filter { !existing.contains($0.id) }
+            releases.append(contentsOf: fresh)
+            nextPage = pageNumber + 1
+            hasMore = page.content.count >= 25 && !fresh.isEmpty
+        } catch {
+            // Keep loaded items intact on append failure.
+        }
+    }
+
+    private func fetch(page: Int) async throws -> Page<AnimeRelease> {
+        switch kind {
+        case .watching:
+            try await environment.api.discoverWatching(page: page)
+        case .recommendations:
+            try await environment.api.discoverRecommendations(page: page, previousPage: max(0, page - 1))
         }
     }
 }

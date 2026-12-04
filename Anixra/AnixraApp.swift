@@ -59,6 +59,8 @@ enum AppRoute: Hashable {
     /// Episodes kept on disk (DOCS_API §20). `nil` is the whole library; an id
     /// narrows the screen to one release.
     case downloads(Int?)
+    case channel(Int)
+    case article(Int)
 }
 
 extension View {
@@ -94,6 +96,10 @@ extension View {
                     NotificationsView()
                 case .downloads(let releaseID):
                     DownloadsView(releaseID: releaseID)
+                case .channel(let id):
+                    ChannelDetailView(channelID: id)
+                case .article(let id):
+                    ArticleDetailView(articleID: id)
                 }
             }
             .toolbarVisibility(.hidden, for: .tabBar)

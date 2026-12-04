@@ -206,10 +206,12 @@ struct CommunityView: View {
                     .frame(maxWidth: .infinity, minHeight: 300)
             } else {
                 ForEach(model.articles) { article in
-                    Button { opened = article } label: { CommunityCard(article: article) }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 16)
-                        .onAppear { if article.id == model.articles.last?.id { Task { await model.loadMore() } } }
+                    NavigationLink(value: AppRoute.article(article.id)) {
+                        CommunityCard(article: article)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .onAppear { if article.id == model.articles.last?.id { Task { await model.loadMore() } } }
                 }
                 if model.snapshot.isLoadingMore {
                     ProgressView().frame(maxWidth: .infinity)
@@ -222,10 +224,13 @@ struct CommunityView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 14) {
                 ForEach(model.subscriptions) { channel in
-                    VStack(spacing: 6) {
-                        ProfileAvatar(url: channel.avatarURL, size: 48)
-                        Text(channel.title).font(.caption2).lineLimit(1).frame(width: 64)
+                    NavigationLink(value: AppRoute.channel(channel.id)) {
+                        VStack(spacing: 6) {
+                            ProfileAvatar(url: channel.avatarURL, size: 48)
+                            Text(channel.title).font(.caption2).lineLimit(1).frame(width: 64)
+                        }
                     }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
@@ -248,7 +253,7 @@ struct CommunityView: View {
             .controlSize(.large)
         }
         .padding(18)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .anixraCardSurface(cornerRadius: 20)
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }

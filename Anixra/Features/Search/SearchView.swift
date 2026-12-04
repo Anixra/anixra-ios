@@ -416,6 +416,22 @@ final class SearchViewModel {
     }
 }
 
+enum SearchScope: String, CaseIterable, Identifiable, Hashable {
+    case releases, profiles, collections, articles, channels
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .releases: "Релизы"
+        case .profiles: "Профили"
+        case .collections: "Коллекции"
+        case .articles: "Статьи"
+        case .channels: "Каналы"
+        }
+    }
+}
+
 /// The search tab. iOS 26 gives a tab with `role: .search` a search field that
 /// expands from the dock, so this screen only provides the results and the
 /// filter entry; the field itself is the system one bound by `.searchable`.
@@ -424,13 +440,24 @@ struct SearchTabView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var showFilters = false
     @State private var visibleRelease: Int?
+    @State private var scope: SearchScope = .releases
+    @State private var scopedProfiles: [ProfileSnippet] = []
+    @State private var scopedCollections: [ProfileCollection] = []
+    @State private var scopedArticles: [CommunityArticle] = []
+    @State private var scopedChannels: [FeedChannel] = []
+    @State private var scopedLoading = false
+    @State private var scopedError: String?
 
     var body: some View {
         @Bindable var search = environment.search
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 18) {
-                    results(search)
+                    if scope == .releases {
+                        results(search)
+                    } else {
+                        scopedResults(query: search.trimmedQuery)
+                    }
                 }
                 .padding(.top, 4)
                 .padding(.bottom, 32)
@@ -454,6 +481,11 @@ struct SearchTabView: View {
                 text: $search.query,
                 prompt: "Аниме, жанр, студия"
             )
+            .searchScopes($scope) {
+                ForEach(SearchScope.allCases) { item in
+                    Text(item.title).tag(item)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -497,6 +529,7 @@ struct SearchTabView: View {
         // cancelling and refetching, because the task is cancelled on every
         // keystroke and re-run by SwiftUI.
         .task(id: search.requestKey) {
+            guard scope == .releases else { return }
             if let anchor = search.anchor, search.snapshotKey == search.requestKey {
                 visibleRelease = anchor
             }
@@ -506,6 +539,172 @@ struct SearchTabView: View {
             guard !Task.isCancelled else { return }
             search.beginLoad()
         }
+        .task(id: "\(scope.rawValue):\(search.trimmedQuery)") {
+            guard scope != .releases else { return }
+            await performScopedSearch(query: search.trimmedQuery, scope: scope)
+        }
+    }
+
+    private func performScopedSearch(query: String, scope: SearchScope) async {
+        scopedError = nil
+        guard !query.isEmpty else {
+            scopedProfiles = []
+            scopedCollections = []
+            scopedArticles = []
+            scopedChannels = []
+            scopedLoading = false
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        scopedLoading = true
+        defer { scopedLoading = false }
+        do {
+            switch scope {
+            case .releases:
+                break
+            case .profiles:
+                scopedProfiles = try await environment.api.searchProfiles(query: query, page: 0).content
+            case .collections:
+                scopedCollections = try await environment.api.searchCollections(query: query, page: 0).content
+            case .articles:
+                scopedArticles = try await environment.api.searchArticles(query: query, page: 0).content
+            case .channels:
+                scopedChannels = try await environment.api.searchChannels(query: query, page: 0).content
+            }
+        } catch {
+            if !(error is CancellationError) {
+                scopedError = descriptiveMessage(for: error)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func scopedResults(query: String) -> some View {
+        if query.isEmpty {
+            ContentUnavailableView(
+                "Введите запрос",
+                systemImage: "magnifyingglass",
+                description: Text("Поиск по разделу «\(scope.title)»")
+            )
+            .frame(maxWidth: .infinity, minHeight: 260)
+            .padding(.horizontal, 16)
+        } else if scopedLoading {
+            ProgressView().frame(maxWidth: .infinity, minHeight: 240)
+        } else if let scopedError {
+            ErrorRetryView(message: scopedError) {
+                Task { await performScopedSearch(query: query, scope: scope) }
+            }
+            .padding(.horizontal, 16)
+        } else {
+            switch scope {
+            case .releases:
+                EmptyView()
+            case .profiles:
+                if scopedProfiles.isEmpty {
+                    scopedEmptyView
+                } else {
+                    ForEach(scopedProfiles) { profile in
+                        NavigationLink(value: AppRoute.profile(profile.id)) {
+                            HStack(spacing: 12) {
+                                ProfileAvatar(url: profile.avatarURL, size: 44)
+                                Text(profile.login)
+                                    .font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(12)
+                            .anixraCardSurface(cornerRadius: 16)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+                    }
+                }
+            case .collections:
+                if scopedCollections.isEmpty {
+                    scopedEmptyView
+                } else {
+                    ForEach(scopedCollections) { collection in
+                        NavigationLink(value: AppRoute.collection(collection.id)) {
+                            HStack(spacing: 12) {
+                                PosterImage(url: collection.imageURL)
+                                    .frame(width: 48, height: 68)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(collection.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(2)
+                                    Text("\(collection.releaseCount) тайтлов · ★ \(collection.favoritesCount)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(12)
+                            .anixraCardSurface(cornerRadius: 16)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+                    }
+                }
+            case .articles:
+                if scopedArticles.isEmpty {
+                    scopedEmptyView
+                } else {
+                    ForEach(scopedArticles) { article in
+                        NavigationLink(value: AppRoute.article(article.id)) {
+                            CommunityArticleRowCard(article: article)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+                    }
+                }
+            case .channels:
+                if scopedChannels.isEmpty {
+                    scopedEmptyView
+                } else {
+                    ForEach(scopedChannels) { channel in
+                        NavigationLink(value: AppRoute.channel(channel.id)) {
+                            HStack(spacing: 12) {
+                                ProfileAvatar(url: channel.avatarURL, size: 46)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 4) {
+                                        Text(channel.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .lineLimit(1)
+                                        if channel.isVerified {
+                                            Image(systemName: "checkmark.seal.fill")
+                                                .font(.caption)
+                                                .foregroundStyle(.indigo)
+                                        }
+                                    }
+                                    Text("\(channel.subscriberCount.formatted()) подписчиков · \(channel.articleCount) записей")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(12)
+                            .anixraCardSurface(cornerRadius: 16)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+                    }
+                }
+            }
+        }
+    }
+
+    private var scopedEmptyView: some View {
+        ContentUnavailableView(
+            "Ничего не найдено",
+            systemImage: "magnifyingglass",
+            description: Text("Попробуйте изменить запрос")
+        )
+        .frame(maxWidth: .infinity, minHeight: 240)
+        .padding(.horizontal, 16)
     }
 
     @ViewBuilder

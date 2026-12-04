@@ -349,6 +349,14 @@
 - [x] **Страница релиза (`ReleaseDetailView.swift`, `ReleaseStage3Models.swift`, `AnixartAPIClient.swift`):** сгруппирована панель действий («В список», «Оценить» `1...5 ★`, «Поделиться»); добавлен полноэкранный просмотр кадров `ScreenshotsLightboxView`; подключены легальные платформы и видео/трейлеры через `GET video/release/{id}` (`ReleaseVideosResponse`).
 - [x] **Комментарии 2.0 (`ReleaseCommentsView.swift`, `ServiceProtocols.swift`):** добавлена сортировка (`Сначала новые` / `Сначала старые` / `Популярные`), панель написания/ответа/редактирования с тумблером спойлера, лайки/дизлайки, удаление своих комментариев и жалобы (`report/comment/release`).
 - [x] **Дополнительная защита якоря Главной (`HomeView.swift`):** сброс `visibleRelease = nil` при возврате на верх вкладки без прокрутки. Юнит-тесты в `Stage3CatalogReleaseCommentsTests.swift`.
+- [x] **CI Этапа 3 зелёный (`47285306440`):** `resolve`, `build` (все тесты прошли) и `release` (`Anixra-unsigned-ipa`) завершены успешно.
+
+## Anixra 2.1 — Этап 4: Обзор, Сообщество (HTML, Каналы, Статьи) и Мульти-поиск
+
+- [x] **HTML-рендер в Сообществе (`AnixartHTMLFormatter.swift`, `ArticleBlockView.swift`, `CommunityModels.swift`):** добавлен безопасный парсер встроенного HTML (`<b>`, `<i>`, `<u>`, `<s>`, `<code>`, `<a href>`, `<br>`, `<p>` и HTML-сущностей) в нативный `AttributedString`; карточки ленты очищают HTML в превью.
+- [x] **Экраны Канала и Статьи (`ChannelDetailView.swift`, `ArticleDetailView.swift`, `CommunityView.swift`, `AnixraApp.swift`):** добавлены маршруты `.channel(Int)` и `.article(Int)`, подписка/отписка от канала (`channel/subscribe|unsubscribe/{id}`), голосование за статьи (`article/vote/{id}/{vote}`), чтение и добавление комментариев к статье (`article/comment/all|add`).
+- [x] **Расширение Обзора (`DiscoverView.swift`, `AnixartAPIClient.swift`):** добавлены «Топ по рейтингу», чипы «Топ рейтинга» и «Новые серии», а также постраничные экраны «Все ›» (`DiscoverPagedFeedView`) для `discover/watching/{page}` и `discover/recommendations/{page}`.
+- [x] **Мульти-поиск `.searchScopes` (`SearchView.swift`, `CommunityStage4Models.swift`):** в `Tab(role: .search)` добавлены области поиска **Релизы | Профили | Коллекции | Статьи | Каналы** с вызовами `search/profiles`, `search/collections`, `search/articles`, `search/channels`. Юнит-тесты в `Stage4DiscoverCommunitySearchTests.swift`.
 
 
 
