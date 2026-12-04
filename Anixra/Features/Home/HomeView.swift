@@ -463,6 +463,8 @@ struct HomeView: View {
         let firstID = model.releases(for: section).first?.id
         if let saved, saved != firstID {
             visibleRelease = saved
+        } else {
+            visibleRelease = nil
         }
         Task { await model.ensureLoaded() }
     }

@@ -1,11 +1,12 @@
-# HANDOFF — Anixra 2.1, Этап 2 (Фиксы dev41, Плеер 2.0 и Нативные экстракторы)
+# HANDOFF — Anixra 2.1, Этап 3 (Главная, Карточка тайтла, Комментарии 2.0 и Фильтры)
 
-- Дата / ветка / base SHA: 04.12.2026 / `main` / base `1946f64` (CI + 29 скриншотов `47210827777` зелёные).
-- Что сделано на Этапе 2:
-  - `HomeView.swift` / `SettingsView.swift`: исправлен вертикальный прыжок скролла при переключении вкладок («Дунхуа → Моя вкладка»), убран дубль «Фильтры каталога…» из меню слева, очищен вывод версии без `— (—)`.
-  - Плеер 2.0: `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`, порог `watchEpisode` 85%, ленивый `AVAudioSession`, `await player.seek` при старте, HLS `.legible` субтитры, настраиваемый шаг перемотки (`5/10/15/30с`), накопление двойных тапов, зажатие `2×`, pinch-to-fill, портретный список серий при lock, кнопка пропуска при скрытых контролах и таймер сна.
-  - `NativeVideoExtractors.swift` + `VideoStreamExtractor.swift`: нативные парсеры Sibnet, RuTube, OK.ru, Mail.ru, SovetRomantica и StudioMir; тесты `Stage2PlayerAndExtractorsTests.swift`.
-- Следующий шаг: дождаться зелёного CI, затем переходить к Этапу 3 (разгрузка Главной, регруппировка Карточки тайтла + Комментарии 2.0 и справочники в Фильтрах).
+- Дата / ветка / base SHA: 04.12.2026 / `main` / base `8c3d489` (CI Этапа 2 `47222744862` зелёный, 168 тестов pass).
+- Что сделано на Этапе 3:
+  - `FilterCatalog.swift` + `SearchView.swift`: справочники стран, источников, 172 студий (`StudioPickerSheet` с `.searchable`), сортировка `0...7` и группировка жанров из APK `arrays.xml`.
+  - `ReleaseDetailView.swift` + `ReleaseStage3Models.swift` + `AnixartAPIClient.swift`: сгруппированные действия (`В список`, `Оценить 1–5 ★`, `ShareLink`), полноэкранный лайтбокс кадров `ScreenshotsLightboxView`, секции платформ и видео (`video/release/{id}`).
+  - `ReleaseCommentsView.swift` + `ServiceProtocols.swift`: Комментарии 2.0 (сортировка `1/2/3`, добавление/ответ/редактирование с флагом спойлера, лайк/дизлайк, удаление, жалоба `report/comment/release`).
+  - `HomeView.swift`: сброс `visibleRelease = nil` при переключении без сохранённого скролла; тесты `Stage3CatalogReleaseCommentsTests.swift`.
+- Следующий шаг: дождаться зелёного CI Этапа 3, затем переходить к Этапу 4 (Обзор: Топы/Коллекции/Рекомендации; Сообщество: HTML-рендер/Каналы/Статьи; `.searchScopes`).
 - Этап и acceptance IDs: этап 8 по `09_ROADMAP.md` — SET, AUTH, NTF, DWN, DAT. Предыдущие этапы 0–7 закрыты, их evidence — в `PROGRESS.md` и разделах ниже.
 - Что сделано на этапе 8 (в порядке коммитов):
   - `5218c5a` — тема `AppTheme` (system/light/dark) в `AppearancePreferences` + `UserDefaults`, применяется `preferredColorScheme` на `RootTabView`; плеер всегда тёмный; раздел «Оформление»; CI-хук `ANIXRA_THEME` и снимок `26-settings-theme-light`; `AppearancePreferencesTests`. Раздел «Воспроизведение» — только скорость и автопереход (те же `PlaybackPreferences`, скорость уходит в живой `AVPlayer`); PiP/режим экрана/озвучка/источник/качество остались в панели плеера по отзыву владельца.

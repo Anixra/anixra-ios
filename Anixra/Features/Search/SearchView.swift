@@ -603,6 +603,7 @@ struct FiltersView: View {
     @State private var showYears = false
     @State private var showGenres = false
     @State private var showDubberPicker = false
+    @State private var showStudioPicker = false
 
     init(model: SearchViewModel, initialFilter: FilterRequest? = nil, apply: @escaping (FilterRequest) -> Void) {
         self.model = model
@@ -666,6 +667,9 @@ struct FiltersView: View {
                     retry: { Task { await model.loadDirectory() } }
                 )
             }
+            .sheet(isPresented: $showStudioPicker) {
+                StudioPickerSheet(selection: $draft.studio)
+            }
         }
         .presentationDetents([.large])
     }
@@ -699,12 +703,7 @@ struct FiltersView: View {
                 title: "Сортировка",
                 selection: $draft.sort,
                 display: sortLabel,
-                options: [
-                    ("По обновлению", 0),
-                    ("По оценке", 1),
-                    ("По году", 2),
-                    ("По популярности", 3)
-                ]
+                options: FilterCatalog.sortOptions.map { ($0.title, $0.id) }
             )
         } header: {
             Text("Основное")
@@ -733,12 +732,7 @@ struct FiltersView: View {
     }
 
     private var sortLabel: String {
-        switch draft.sort {
-        case 1: return "По оценке"
-        case 2: return "По году"
-        case 3: return "По популярности"
-        default: return "По обновлению"
-        }
+        FilterCatalog.sortLabel(for: draft.sort)
     }
 
     private var seasonLabel: String {
@@ -829,22 +823,42 @@ struct FiltersView: View {
 
     private var detailsSection: some View {
         Section {
-            TextField("Страна, например Япония", text: Binding(
-                get: { draft.country ?? "" },
-                set: { draft.country = $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-            ))
-            TextField("Студия", text: Binding(
-                get: { draft.studio ?? "" },
-                set: { draft.studio = $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-            ))
-            TextField("Первоисточник", text: Binding(
-                get: { draft.source ?? "" },
-                set: { draft.source = $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-            ))
+            FilterMenuRow(
+                title: "Страна",
+                selection: $draft.country,
+                display: draft.country ?? "Неважно",
+                options: [("Неважно", nil)] + FilterCatalog.countries.map { ($0, Optional($0)) }
+            )
+            Button {
+                showStudioPicker = true
+            } label: {
+                HStack(spacing: 12) {
+                    Text("Студия")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    Text(draft.studio ?? "Неважно")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            FilterMenuRow(
+                title: "Первоисточник",
+                selection: $draft.source,
+                display: draft.source ?? "Неважно",
+                options: [("Неважно", nil)] + FilterCatalog.sources.map { ($0, Optional($0)) }
+            )
         } header: {
             Text("Страна, студия, источник")
         } footer: {
-            Text("Аниме — Япония, Дунхуа — Китай: проверено вживую 03.12.2026.")
+            Text("Справочники синхронизированы с каталогом Anixart.")
         }
     }
 
@@ -1152,32 +1166,99 @@ private struct GenreFlowLayout: Layout {
     }
 }
 
-private struct GenreSelector: View {
-    @Binding var selected: [String]
-    private let genres = "авангард,гурман,драма,комедия,повседневность,приключения,романтика,сверхъестественное,спорт,тайна,триллер,ужасы,фантастика,фэнтези,экшен,эротика,этти,детское,дзёсей,сэйнэн,сёдзё,сёдзё-ай,сёнен,сёнен-ай,CGDCT,антропоморфизм,боевые искусства,вампиры,взрослые персонажи,видеоигры,военное,выживание,гарем,гонки,городское фэнтези,гэг-юмор,детектив,жестокость,забота о детях,злодейка,игра с высокими ставками,идолы (жен.),идолы (муж.),изобразительное искусство,исполнительское искусство,исторический,исэкай,иясикэй,командный спорт,космос,кроссдрессинг,культура отаку,любовный многоугольник,магическая смена пола,махо-сёдзё,медицина,меха,мифология,музыка,образовательное,организованная преступность,пародия,питомцы,психологическое,путешествие во времени,работа,реверс-гарем,романтический подтекст,самураи,спортивные единоборства,стратегические игры,супер сила,удостоено наград,хулиганы,школа,шоу-бизнес".components(separatedBy: ",")
+private struct StudioPickerSheet: View {
+    @Binding var selection: String?
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var filteredStudios: [String] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return FilterCatalog.studios }
+        return FilterCatalog.studios.filter { $0.localizedCaseInsensitiveContains(q) }
+    }
 
     var body: some View {
-        GenreFlowLayout(spacing: 8) {
-            ForEach(genres, id: \.self) { genre in
+        NavigationStack {
+            List {
                 Button {
-                    if selected.contains(genre) {
-                        selected.removeAll { $0 == genre }
-                    } else {
-                        selected.append(genre)
-                    }
+                    selection = nil
+                    dismiss()
                 } label: {
-                    Text(genre)
-                        .font(.caption)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .frame(minHeight: 44)
-                        .padding(.horizontal, 10)
-                        .background(selected.contains(genre) ? Color.indigo : Color(uiColor: .secondarySystemFill))
-                        .foregroundStyle(selected.contains(genre) ? .white : .primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    HStack {
+                        Text("Неважно")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if selection == nil {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.indigo)
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected.contains(genre) ? .isSelected : [])
+                ForEach(filteredStudios, id: \.self) { studio in
+                    Button {
+                        selection = studio
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(studio)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if selection == studio {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.indigo)
+                            }
+                        }
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "Поиск студии")
+            .navigationTitle("Студия")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+}
+
+private struct GenreSelector: View {
+    @Binding var selected: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(FilterCatalog.genreGroups) { group in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(group.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                    GenreFlowLayout(spacing: 8) {
+                        ForEach(group.genres, id: \.self) { genre in
+                            Button {
+                                if selected.contains(genre) {
+                                    selected.removeAll { $0 == genre }
+                                } else {
+                                    selected.append(genre)
+                                }
+                            } label: {
+                                Text(genre)
+                                    .font(.caption)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+                                    .frame(minHeight: 44)
+                                    .padding(.horizontal, 10)
+                                    .background(selected.contains(genre) ? Color.indigo : Color(uiColor: .secondarySystemFill))
+                                    .foregroundStyle(selected.contains(genre) ? .white : .primary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected.contains(genre) ? .isSelected : [])
+                        }
+                    }
+                }
             }
         }
     }

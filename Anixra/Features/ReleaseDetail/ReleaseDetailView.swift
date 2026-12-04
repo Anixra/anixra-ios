@@ -6,8 +6,11 @@ import UIKit
 final class ReleaseDetailViewModel {
     let releaseID: Int
     private(set) var release: AnimeRelease?
+    private(set) var videosResponse: ReleaseVideosResponse?
     private(set) var isLoading = false
+    private(set) var isVoting = false
     var errorMessage: String?
+    var actionError: String?
     private let api: AnixartAPIClient
 
     init(releaseID: Int, api: AnixartAPIClient) {
@@ -21,9 +24,36 @@ final class ReleaseDetailViewModel {
         errorMessage = nil
         defer { isLoading = false }
         do {
-            release = try await api.release(id: releaseID)
+            async let detailTask = api.release(id: releaseID)
+            async let videosTask = try? api.releaseVideos(releaseId: releaseID)
+            release = try await detailTask
+            videosResponse = await videosTask
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    func vote(stars: Int) async {
+        guard !isVoting, (1...5).contains(stars) else { return }
+        isVoting = true
+        defer { isVoting = false }
+        do {
+            _ = try await api.voteRelease(releaseId: releaseID, vote: stars)
+            release?.yourVote = stars
+        } catch {
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
+    func clearVote() async {
+        guard !isVoting else { return }
+        isVoting = true
+        defer { isVoting = false }
+        do {
+            _ = try await api.deleteReleaseVote(releaseId: releaseID)
+            release?.yourVote = nil
+        } catch {
+            actionError = descriptiveMessage(for: error)
         }
     }
 }
@@ -40,6 +70,9 @@ struct ReleaseDetailView: View {
     @State private var showsEpisodes = false
     @State private var pendingEpisode: Int?
     @State private var didAutoOpenEpisodes = false
+    @State private var selectedScreenshotIndex: Int?
+    @State private var showsVoteSheet = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -87,12 +120,33 @@ struct ReleaseDetailView: View {
             }
         }
         .alert("Закладки", isPresented: Binding(
-            get: { bookmarkError != nil },
-            set: { if !$0 { bookmarkError = nil } }
+            get: { bookmarkError != nil || model?.actionError != nil },
+            set: { if !$0 { bookmarkError = nil; model?.actionError = nil } }
         )) {
-            Button("OK") { bookmarkError = nil }
+            Button("OK") { bookmarkError = nil; model?.actionError = nil }
         } message: {
-            Text(bookmarkError ?? "")
+            Text(bookmarkError ?? model?.actionError ?? "")
+        }
+        .sheet(isPresented: $showsVoteSheet) {
+            if let release = model?.release, let model {
+                ReleaseVoteSheet(
+                    title: release.title,
+                    currentVote: release.yourVote,
+                    onVote: { stars in await model.vote(stars: stars) },
+                    onClear: { await model.clearVote() }
+                )
+            }
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { selectedScreenshotIndex != nil },
+            set: { if !$0 { selectedScreenshotIndex = nil } }
+        )) {
+            if let release = model?.release, let start = selectedScreenshotIndex {
+                ScreenshotsLightboxView(
+                    images: screenshotURLs(release),
+                    initialIndex: start
+                )
+            }
         }
     }
 
@@ -137,6 +191,8 @@ struct ReleaseDetailView: View {
                 genres(release)
                 description(release)
                 screenshots(release)
+                videosSection
+                platformsSection
                 ratingSection(release)
                 listStatsSection(release)
                 details(release)
@@ -272,23 +328,51 @@ struct ReleaseDetailView: View {
         VStack(spacing: 12) {
             watchButton(release)
 
-            Menu {
-                ForEach(BookmarkStatus.allCases) { status in
-                    Button(status.title) { updateBookmark(release, status: status) }
+            HStack(spacing: 10) {
+                Menu {
+                    ForEach(BookmarkStatus.allCases) { status in
+                        Button(status.title) { updateBookmark(release, status: status) }
+                    }
+                    if environment.library.status(for: release.id) != nil {
+                        Divider()
+                        Button("Удалить из списка", role: .destructive) { updateBookmark(release, status: nil) }
+                    }
+                } label: {
+                    Label(
+                        environment.library.status(for: release.id)?.title ?? "В список",
+                        systemImage: environment.library.status(for: release.id) == nil ? "plus" : "bookmark.fill"
+                    )
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
                 }
-                if environment.library.status(for: release.id) != nil {
-                    Divider()
-                    Button("Удалить из списка", role: .destructive) { updateBookmark(release, status: nil) }
+                .buttonStyle(.bordered)
+
+                Button {
+                    showsVoteSheet = true
+                } label: {
+                    if let vote = release.yourVote, vote > 0 {
+                        Label("\(vote)", systemImage: "star.fill")
+                            .padding(.vertical, 11)
+                            .padding(.horizontal, 6)
+                    } else {
+                        Label("Оценить", systemImage: "star")
+                            .padding(.vertical, 11)
+                            .padding(.horizontal, 6)
+                    }
                 }
-            } label: {
-                Label(
-                    environment.library.status(for: release.id)?.title ?? "Добавить в список",
-                    systemImage: environment.library.status(for: release.id) == nil ? "plus" : "bookmark.fill"
-                )
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 11)
+                .buttonStyle(.bordered)
+                .tint(release.yourVote != nil ? .yellow : nil)
+
+                if let shareURL = URL(string: "https://anixart.tv/release/\(release.id)") {
+                    ShareLink(item: shareURL) {
+                        Image(systemName: "square.and.arrow.up")
+                            .padding(.vertical, 11)
+                            .padding(.horizontal, 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Поделиться релизом")
+                }
             }
-            .buttonStyle(.bordered)
 
             if environment.downloads.records.contains(where: { $0.key.releaseId == release.id }) {
                 NavigationLink(value: AppRoute.downloads(release.id)) {
@@ -471,10 +555,15 @@ struct ReleaseDetailView: View {
                 SectionTitle(title: "Кадры")
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 12) {
-                        ForEach(images, id: \.self) { image in
-                            PosterImage(url: URL(string: image))
-                                .frame(width: 260, height: 150)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                        ForEach(Array(images.enumerated()), id: \.offset) { index, image in
+                            Button {
+                                selectedScreenshotIndex = index
+                            } label: {
+                                PosterImage(url: URL(string: image))
+                                    .frame(width: 260, height: 150)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal)
@@ -617,6 +706,74 @@ struct ReleaseDetailView: View {
     }
 
     @ViewBuilder
+    private var videosSection: some View {
+        let videos = model?.videosResponse?.lastVideos ?? []
+        if !videos.isEmpty {
+            VStack(spacing: 10) {
+                SectionTitle(title: "Видео и трейлеры")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(videos) { video in
+                            Button {
+                                if let url = video.playableURL {
+                                    openURL(url)
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ZStack {
+                                        PosterImage(url: video.imageURL)
+                                            .frame(width: 220, height: 124)
+                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                        Image(systemName: "play.circle.fill")
+                                            .font(.largeTitle)
+                                            .foregroundStyle(.white)
+                                            .shadow(radius: 6)
+                                    }
+                                    Text(video.title)
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(2)
+                                        .frame(width: 220, alignment: .leading)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var platformsSection: some View {
+        let platforms = model?.videosResponse?.streamingPlatforms ?? []
+        if !platforms.isEmpty {
+            VStack(spacing: 10) {
+                SectionTitle(title: "Платформы")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(platforms) { platform in
+                            Button {
+                                if let url = platform.targetURL {
+                                    openURL(url)
+                                }
+                            } label: {
+                                Label(platform.name, systemImage: "play.tv")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .anixraCardSurface(cornerRadius: 12)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
     private func related(_ release: AnimeRelease) -> some View {
         let items = (release.relatedReleases + release.recommendedReleases).reduce(into: [AnimeRelease]()) { result, item in
             if !result.contains(where: { $0.id == item.id }) { result.append(item) }
@@ -634,6 +791,129 @@ struct ReleaseDetailView: View {
                     .padding(.horizontal)
                 }
             }
+        }
+    }
+}
+
+private struct ReleaseVoteSheet: View {
+    let title: String
+    let currentVote: Int?
+    let onVote: (Int) async -> Void
+    let onClear: () async -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var selected: Int
+    @State private var isSaving = false
+
+    init(
+        title: String,
+        currentVote: Int?,
+        onVote: @escaping (Int) async -> Void,
+        onClear: @escaping () async -> Void
+    ) {
+        self.title = title
+        self.currentVote = currentVote
+        self.onVote = onVote
+        self.onClear = onClear
+        _selected = State(initialValue: currentVote ?? 5)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Text(title)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+
+                HStack(spacing: 14) {
+                    ForEach(1...5, id: \.self) { star in
+                        Button {
+                            selected = star
+                        } label: {
+                            Image(systemName: star <= selected ? "star.fill" : "star")
+                                .font(.title)
+                                .foregroundStyle(star <= selected ? .yellow : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(star) из 5")
+                    }
+                }
+
+                Button {
+                    isSaving = true
+                    Task {
+                        await onVote(selected)
+                        isSaving = false
+                        dismiss()
+                    }
+                } label: {
+                    Text("Сохранить оценку (\(selected) ★)")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.indigo)
+                .disabled(isSaving)
+
+                if currentVote != nil {
+                    Button("Удалить оценку", role: .destructive) {
+                        isSaving = true
+                        Task {
+                            await onClear()
+                            isSaving = false
+                            dismiss()
+                        }
+                    }
+                    .disabled(isSaving)
+                }
+            }
+            .padding()
+            .navigationTitle("Оценка релиза")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.height(300)])
+    }
+}
+
+private struct ScreenshotsLightboxView: View {
+    let images: [String]
+    @State private var selection: Int
+    @Environment(\.dismiss) private var dismiss
+
+    init(images: [String], initialIndex: Int) {
+        self.images = images
+        _selection = State(initialValue: initialIndex)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            TabView(selection: $selection) {
+                ForEach(Array(images.enumerated()), id: \.offset) { index, rawURL in
+                    PosterImage(url: URL(string: rawURL))
+                        .scaledToFit()
+                        .tag(index)
+                        .padding()
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .automatic))
+
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title)
+                    .foregroundStyle(.white, .black.opacity(0.6))
+                    .padding()
+            }
+            .accessibilityLabel("Закрыть галерею")
         }
     }
 }

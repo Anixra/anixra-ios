@@ -341,6 +341,14 @@
   - В `PlayerManager`: ленивая активация `AVAudioSession`, ожидание стартового `await player.seek` до снятия подготовки и поддержка HLS-субтитров (`AVMediaSelectionGroup(.legible)`).
   - Жесты: настраиваемый шаг перемотки (`5/10/15/30с`), накопление быстрых двойных тапов с корректным склонением (`RussianPlural.seconds`), зажатие для `2×` скорости с пилюлей-индикатором, pinch-to-fill в ландшафте, портретная панель серий доступна при блокировке жестов, кнопка пропуска опенинга/эндинга в чистом режиме, таймер сна (`Выкл / Конец серии / 15м / 30м / 60м`).
 - [x] **Нативные видеоэкстракторы (`NativeVideoExtractors.swift`, `VideoStreamExtractor.swift`):** портированы и встроены в `VideoExtractorResolver` 6 парсеров из APK (`SibnetExtractor`, `RuTubeExtractor`, `OKExtractor`, `MailRuExtractor`, `SovetRomanticaExtractor`, `StudioMirExtractor`). Юнит-тесты в `Stage2PlayerAndExtractorsTests.swift`.
+- [x] **CI Этапа 2 зелёный (`47222744862`):** `resolve`, `build` (все 168 тестов прошли) и `release` (`Anixra-unsigned-ipa`) завершены успешно.
+
+## Anixra 2.1 — Этап 3: Главная, Карточка тайтла, Комментарии 2.0 и Фильтры
+
+- [x] **Справочники и Фильтры (`FilterCatalog.swift`, `SearchView.swift`):** ручные `TextField` («Страна», «Студия», «Первоисточник») заменены на выпадающие `Menu` и поисковый лист `StudioPickerSheet` (172 студии из APK `arrays.xml`); сортировка расширена до `0...7` по `DOCS_API.md`; жанры сгруппированы по разделам «Основные», «Аудитория», «Тематика».
+- [x] **Страница релиза (`ReleaseDetailView.swift`, `ReleaseStage3Models.swift`, `AnixartAPIClient.swift`):** сгруппирована панель действий («В список», «Оценить» `1...5 ★`, «Поделиться»); добавлен полноэкранный просмотр кадров `ScreenshotsLightboxView`; подключены легальные платформы и видео/трейлеры через `GET video/release/{id}` (`ReleaseVideosResponse`).
+- [x] **Комментарии 2.0 (`ReleaseCommentsView.swift`, `ServiceProtocols.swift`):** добавлена сортировка (`Сначала новые` / `Сначала старые` / `Популярные`), панель написания/ответа/редактирования с тумблером спойлера, лайки/дизлайки, удаление своих комментариев и жалобы (`report/comment/release`).
+- [x] **Дополнительная защита якоря Главной (`HomeView.swift`):** сброс `visibleRelease = nil` при возврате на верх вкладки без прокрутки. Юнит-тесты в `Stage3CatalogReleaseCommentsTests.swift`.
 
 
 

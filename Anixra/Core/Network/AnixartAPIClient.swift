@@ -173,11 +173,47 @@ actor AnixartAPIClient {
     /// Verified live 03.12.2026 (DOCS_API §17): pages from 0, 25 per page,
     /// `total_count=74` on release 20927; replies use `sort=2`.
     func releaseComments(releaseId: Int, page: Int = 0) async throws -> Page<ReleaseComment> {
-        try await send(Endpoint(path: "release/comment/all/\(releaseId)/\(page)", query: ["sort": "1"]))
+        try await releaseComments(releaseId: releaseId, page: page, sort: 1)
+    }
+
+    func releaseComments(releaseId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ReleaseComment> {
+        try await send(Endpoint(path: "release/comment/all/\(releaseId)/\(page)", query: ["sort": String(sort)]))
     }
 
     func commentReplies(commentId: Int, page: Int = 0) async throws -> Page<ReleaseComment> {
         try await send(Endpoint(path: "release/comment/replies/\(commentId)/\(page)", query: ["sort": "2"]))
+    }
+
+    func addReleaseComment(releaseId: Int, request: CommentAddRequest) async throws -> CommentAddResponse {
+        try await send(Endpoint(method: .post, path: "release/comment/add/\(releaseId)", body: request))
+    }
+
+    func editReleaseComment(commentId: Int, request: CommentEditRequest) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "release/comment/edit/\(commentId)", body: request))
+    }
+
+    func deleteReleaseComment(commentId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "release/comment/delete/\(commentId)"))
+    }
+
+    func voteReleaseComment(commentId: Int, vote: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "release/comment/vote/\(commentId)/\(vote)"))
+    }
+
+    func reportReleaseComment(_ request: ReleaseCommentReportRequest) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "report/comment/release", body: request))
+    }
+
+    func voteRelease(releaseId: Int, vote: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "release/vote/add/\(releaseId)/\(vote)"))
+    }
+
+    func deleteReleaseVote(releaseId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "release/vote/delete/\(releaseId)"))
+    }
+
+    func releaseVideos(releaseId: Int) async throws -> ReleaseVideosResponse {
+        try await send(Endpoint(path: "video/release/\(releaseId)"))
     }
 
     /// Verified live 03.12.2026: `GET /release/random` returns `code=0`

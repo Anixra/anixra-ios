@@ -40,11 +40,43 @@ protocol CollectionAPI: Sendable {
     func randomRelease() async throws -> AnimeRelease
 }
 
-/// The verified release comment reads (DOCS_API §17). Writes, votes,
-/// edit and delete stay out: they need an authorized test account (CMT03).
+/// The verified release comment reads (DOCS_API §17) plus interactive comment
+/// mutations (sort, add, reply, edit, delete, vote, report) verified against APK.
 protocol ReleaseCommentsAPI: Sendable {
     func releaseComments(releaseId: Int, page: Int) async throws -> Page<ReleaseComment>
+    func releaseComments(releaseId: Int, page: Int, sort: Int) async throws -> Page<ReleaseComment>
     func commentReplies(commentId: Int, page: Int) async throws -> Page<ReleaseComment>
+    func addReleaseComment(releaseId: Int, request: CommentAddRequest) async throws -> CommentAddResponse
+    func editReleaseComment(commentId: Int, request: CommentEditRequest) async throws -> APIResult
+    func deleteReleaseComment(commentId: Int) async throws -> APIResult
+    func voteReleaseComment(commentId: Int, vote: Int) async throws -> APIResult
+    func reportReleaseComment(_ request: ReleaseCommentReportRequest) async throws -> APIResult
+}
+
+extension ReleaseCommentsAPI {
+    func releaseComments(releaseId: Int, page: Int, sort: Int) async throws -> Page<ReleaseComment> {
+        try await releaseComments(releaseId: releaseId, page: page)
+    }
+
+    func addReleaseComment(releaseId: Int, request: CommentAddRequest) async throws -> CommentAddResponse {
+        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+    }
+
+    func editReleaseComment(commentId: Int, request: CommentEditRequest) async throws -> APIResult {
+        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+    }
+
+    func deleteReleaseComment(commentId: Int) async throws -> APIResult {
+        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+    }
+
+    func voteReleaseComment(commentId: Int, vote: Int) async throws -> APIResult {
+        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+    }
+
+    func reportReleaseComment(_ request: ReleaseCommentReportRequest) async throws -> APIResult {
+        throw AnixartError.api(code: 401, message: "Требуется вход в аккаунт")
+    }
 }
 
 /// The verified profile section reads (DOCS_API §18). Friend requests,
