@@ -360,6 +360,50 @@ actor AnixartAPIClient {
         return try await send(Endpoint(method: .post, path: "profile/preference/status/edit", body: .json(StatusRequest(status: status))))
     }
 
+    func profilePreferences() async throws -> ProfilePreferenceResponse {
+        try await send(Endpoint(path: "profile/preference/my"))
+    }
+
+    func profileSocial() async throws -> ProfileSocialResponse {
+        try await send(Endpoint(path: "profile/preference/social"))
+    }
+
+    func editProfileSocial(_ request: SocialPagesEditRequest) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "profile/preference/social/edit", body: .json(request)))
+    }
+
+    func changeLogin(_ login: String) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "profile/preference/login/change", query: ["login": login]))
+    }
+
+    func deleteProfileAvatar() async throws -> APIResult {
+        try await send(Endpoint(path: "profile/preference/avatar/delete"))
+    }
+
+    func editPrivacyStats(_ permission: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "profile/preference/privacy/stats/edit", body: .json(PrivacyEditRequest(permission: permission))))
+    }
+
+    func editPrivacyCounts(_ permission: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "profile/preference/privacy/counts/edit", body: .json(PrivacyEditRequest(permission: permission))))
+    }
+
+    func editPrivacySocial(_ permission: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "profile/preference/privacy/social/edit", body: .json(PrivacyEditRequest(permission: permission))))
+    }
+
+    func editPrivacyFriendRequests(_ permission: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "profile/preference/privacy/friendRequests/edit", body: .json(PrivacyEditRequest(permission: permission))))
+    }
+
+    func toggleIncognito() async throws -> APIResult {
+        try await send(Endpoint(path: "profile/preference/privacy/incognito/edit"))
+    }
+
+    func changePassword(current: String, new: String) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "profile/preference/password/change", body: .form(["current": current, "new": new])))
+    }
+
     func profileFriends(id: Int, page: Int = 0) async throws -> Page<ProfileFriend> {
         try await send(Endpoint(path: "profile/friend/all/\(id)/\(page)"))
     }

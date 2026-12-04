@@ -362,6 +362,8 @@
 ## Anixra 2.1 — Этап 5: Профиль 2.0, авторизованные мутации и финальный QA
 
 - [x] **Профиль 2.0 (`ProfileView.swift`, `AnixartAPIClient.swift`):** добавлен сегмент-переключатель вкладок `Обзор | Статистика | Списки` (включая прямые ссылки на списки, коллекции, видео, значки и друзей), редактирование статуса (`profile/preference/status/edit`), чёрный список (`profile/blocklist/all`, `add`, `remove`) и заявки в друзья (`profile/friend/request/send`, `remove`). Юнит-тесты в `Stage5ProfileAndPolishTests.swift`.
+- [x] **CI Этапа 5 и 29 скриншотов (`47289918717`, `47295810229`):** `resolve`, `build`, `release` и `screenshots` (Light + Dark + AX5) пройдены и проверены.
+- [x] **Полное редактирование профиля и приватности (`ProfileEditView.swift`, `ProfilePreferenceModels.swift`, `AnixartAPIClient.swift`):** добавлен экран редактирования профиля: удаление аватара (`profile/preference/avatar/delete`), смена статуса и логина (`profile/preference/login/change`), соцсети (`profile/preference/social`, `social/edit`), приватность (статистика, счётчики, соцсети, заявки в друзья, инкогнито) и смена пароля (`profile/preference/password/change`).
 
 
 

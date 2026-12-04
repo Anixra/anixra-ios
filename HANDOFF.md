@@ -1,9 +1,9 @@
-# HANDOFF — Anixra 2.1, Этап 5 (Профиль 2.0 и Финальный QA)
+# HANDOFF — Anixra 2.1, Этап 5+ (Профиль 2.0, Полное редактирование профиля и QA)
 
-- Дата / ветка / base SHA: 04.12.2026 / `main` / base `bfbf3e2` (CI Этапа 4 `47287543438` зелёный).
-- Что сделано на Этапе 5:
-  - `ProfileView.swift` + `AnixartAPIClient.swift`: Профиль 2.0 (`Обзор | Статистика | Списки`), редактирование статуса (`profile/preference/status/edit`), чёрный список (`profile/blocklist/all|add|remove`), заявки в друзья (`profile/friend/request/send|remove`), семантические поверхности `anixraCardSurface`; тесты `Stage5ProfileAndPolishTests.swift`.
-- Следующий шаг: дождаться зелёного CI (сборки + тестов + скриншотов Light/Dark при наличии) и завершить отчёт пользователю.
+- Дата / ветка / base SHA: 04.12.2026 / `main` / base `cec47ac` (CI + 29 скриншотов `47295810229` зелёные).
+- Что сделано:
+  - `ProfileEditView.swift` + `ProfilePreferenceModels.swift` + `AnixartAPIClient.swift` + `ProfileView.swift`: полное редактирование профиля (удаление аватара, статус, логин, соцсети VK/TG/IG/TT/Discord, приватность статистики/счётчиков/соцсетей/заявок/инкогнито, смена пароля); расширены тесты `Stage5ProfileAndPolishTests.swift`.
+- Следующий шаг: дождаться зелёного CI. Далее по плану — создание/редактирование коллекций, «Только по Wi-Fi» и пакетная загрузка в офлайн-загрузках, живая проверка на тестовом аккаунте и iPhone.
 - Этап и acceptance IDs: этап 8 по `09_ROADMAP.md` — SET, AUTH, NTF, DWN, DAT. Предыдущие этапы 0–7 закрыты, их evidence — в `PROGRESS.md` и разделах ниже.
 - Что сделано на этапе 8 (в порядке коммитов):
   - `5218c5a` — тема `AppTheme` (system/light/dark) в `AppearancePreferences` + `UserDefaults`, применяется `preferredColorScheme` на `RootTabView`; плеер всегда тёмный; раздел «Оформление»; CI-хук `ANIXRA_THEME` и снимок `26-settings-theme-light`; `AppearancePreferencesTests`. Раздел «Воспроизведение» — только скорость и автопереход (те же `PlaybackPreferences`, скорость уходит в живой `AVPlayer`); PiP/режим экрана/озвучка/источник/качество остались в панели плеера по отзыву владельца.

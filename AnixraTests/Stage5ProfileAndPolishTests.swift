@@ -46,4 +46,50 @@ struct Stage5ProfileAndPolishTests {
         #expect(decoded.profile?.friendStatus == 1)
         #expect(decoded.profile?.listCounts.map(\.value) == [4, 10, 55, 2, 1])
     }
+
+    @Test("ProfilePreferenceResponse & ProfileSocialResponse decode and requests encode cleanly")
+    func profilePreferenceAndSocialCoding() throws {
+        let prefJSON = """
+        {
+          "code": 0,
+          "avatar": "https://example.com/ava.jpg",
+          "status": "Онгоинги",
+          "privacy_stats": 1,
+          "privacy_counts": 2,
+          "privacy_social": 0,
+          "privacy_friend_requests": 1,
+          "is_incognito": true,
+          "is_login_changed": false,
+          "is_change_login_banned": false,
+          "is_change_avatar_banned": false,
+          "email_hint": "a***@mail.ru"
+        }
+        """
+        let pref = try JSONDecoder().decode(ProfilePreferenceResponse.self, from: Data(prefJSON.utf8))
+        #expect(pref.privacyStats == 1)
+        #expect(pref.privacyCounts == 2)
+        #expect(pref.privacyFriendRequests == 1)
+        #expect(pref.isIncognito == true)
+        #expect(pref.emailHint == "a***@mail.ru")
+
+        let socialJSON = """
+        {
+          "code": 0,
+          "vk_page": "durov",
+          "tg_page": "anixra",
+          "inst_page": "",
+          "tt_page": "",
+          "discord_page": "user#0001"
+        }
+        """
+        let social = try JSONDecoder().decode(ProfileSocialResponse.self, from: Data(socialJSON.utf8))
+        #expect(social.vkPage == "durov")
+        #expect(social.tgPage == "anixra")
+        #expect(social.discordPage == "user#0001")
+
+        let socialReq = SocialPagesEditRequest(vkPage: "vk1", tgPage: "tg1", instPage: "", ttPage: "", discordPage: "")
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(socialReq)) as? [String: Any]
+        #expect(encoded?["vkPage"] as? String == "vk1")
+        #expect(encoded?["tgPage"] as? String == "tg1")
+    }
 }

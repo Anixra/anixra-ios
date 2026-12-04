@@ -103,13 +103,13 @@ struct ProfileView: View {
 
     private enum Sheet: Identifiable {
         case auth(AuthMode)
-        case editStatus(String)
+        case editProfile(login: String, status: String)
         case blockList
 
         var id: String {
             switch self {
             case .auth(let mode): "auth-\(mode.rawValue)"
-            case .editStatus: "edit-status"
+            case .editProfile: "edit-profile"
             case .blockList: "block-list"
             }
         }
@@ -171,10 +171,11 @@ struct ProfileView: View {
                 AuthView(initialMode: mode)
                     .environment(environment)
                     .environment(environment.session)
-            case .editStatus(let current):
-                ProfileStatusEditSheet(currentStatus: current) { updated in
-                    await model?.updateStatus(updated) ?? false
+            case .editProfile(let login, let status):
+                ProfileEditView(initialLogin: login, initialStatus: status) {
+                    await model?.load(refresh: true)
                 }
+                .environment(environment)
             case .blockList:
                 ProfileBlockListSheet()
                     .environment(environment)
@@ -334,9 +335,9 @@ struct ProfileView: View {
                     HStack(spacing: 10) {
                         if model.isMyProfile || profileID == nil {
                             Button {
-                                sheet = .editStatus(detail.status)
+                                sheet = .editProfile(login: detail.login, status: detail.status)
                             } label: {
-                                Label("Статус", systemImage: "pencil")
+                                Label("Редактировать", systemImage: "pencil")
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 7)
