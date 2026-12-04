@@ -30,8 +30,14 @@ struct SettingsView: View {
                     Label("Плеер и загрузки", systemImage: "play.rectangle")
                 }
 
+                NavigationLink {
+                    SettingsNotificationPreferencesView()
+                } label: {
+                    Label("Уведомления", systemImage: "bell.badge")
+                }
+
                 NavigationLink(value: AppRoute.notifications) {
-                    Label("Уведомления", systemImage: "bell")
+                    Label("История уведомлений", systemImage: "bell")
                 }
             }
 

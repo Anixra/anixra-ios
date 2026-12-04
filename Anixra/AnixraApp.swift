@@ -12,7 +12,7 @@ struct AnixraApp: App {
                 .environment(environment)
                 .environment(environment.library)
                 .environment(environment.session)
-                .tint(.indigo)
+                .tint(environment.appearance.accentColor)
         }
     }
 }
@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// `AppRoute` instead of a bare release id for that reason.
 enum AppRoute: Hashable {
     case release(Int)
+    case randomRelease(Int)
     /// `nil` means the signed-in user's own profile; a guest with no id gets
     /// the guest card.
     case profile(Int?)
@@ -74,6 +75,8 @@ extension View {
                 switch route {
                 case .release(let id):
                     ReleaseDetailView(releaseID: id)
+                case .randomRelease(let id):
+                    ReleaseDetailView(releaseID: id, allowsRandomRoll: true)
                 case .profile(let id):
                     ProfileView(profileID: id)
                 case .settings:

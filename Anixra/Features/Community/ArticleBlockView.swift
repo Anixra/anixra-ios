@@ -3,6 +3,7 @@ import SwiftUI
 /// Renderer for one typed article block (06_SOCIAL_PROFILE.md: typed DTO -> presentation mapping). Text is shown as plain text: markup from the payload is never executed, an embed never opens by itself, and an unknown block stays visible as `.unsupported` instead of dropping the whole article.
 struct ArticleBlockView: View {
     let block: ArticleBlock
+    var onOpenImage: ((String) -> Void)? = nil
 
     var body: some View {
         switch block.presentation {
@@ -17,7 +18,7 @@ struct ArticleBlockView: View {
         case .quote(let text, let caption, _):
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Color.indigo.opacity(0.55))
+                    .fill(Color.accentColor.opacity(0.6))
                     .frame(width: 3)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(AnixartHTMLFormatter.attributedString(from: text)).font(.body.italic())
@@ -43,28 +44,38 @@ struct ArticleBlockView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         case .media(let items):
             if items.count == 1, let item = items.first {
-                Color.clear
-                    .aspectRatio(item.aspectRatio, contentMode: .fit)
-                    .frame(maxHeight: 380)
-                    .overlay { PosterImage(url: item.imageURL) }
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .accessibilityLabel("Изображение из записи")
+                Button {
+                    if let raw = item.imageURL?.absoluteString { onOpenImage?(raw) }
+                } label: {
+                    Color.clear
+                        .aspectRatio(item.aspectRatio, contentMode: .fit)
+                        .frame(maxHeight: 380)
+                        .overlay { PosterImage(url: item.imageURL) }
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Изображение из записи")
             } else if items.count > 1 {
                 TabView {
                     ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                        ZStack(alignment: .topTrailing) {
-                            Color.clear
-                                .frame(height: 240)
-                                .overlay { PosterImage(url: item.imageURL) }
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            Text("\(index + 1)/\(items.count)")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(.black.opacity(0.6), in: Capsule())
-                                .padding(10)
+                        Button {
+                            if let raw = item.imageURL?.absoluteString { onOpenImage?(raw) }
+                        } label: {
+                            ZStack(alignment: .topTrailing) {
+                                Color.clear
+                                    .frame(height: 240)
+                                    .overlay { PosterImage(url: item.imageURL) }
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                Text("\(index + 1)/\(items.count)")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.black.opacity(0.6), in: Capsule())
+                                    .padding(10)
+                            }
                         }
+                        .buttonStyle(.plain)
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
@@ -121,11 +132,12 @@ struct ArticleBlockView: View {
 /// The whole typed document of one article, in payload order.
 struct ArticleDocumentView: View {
     let document: ArticlePayload
+    var onOpenImage: ((String) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(document.blocks) { block in
-                ArticleBlockView(block: block)
+                ArticleBlockView(block: block, onOpenImage: onOpenImage)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -140,30 +152,49 @@ struct FeedMediaPreviewStrip: View {
         if urls.count == 1, let url = urls.first {
             Color.clear
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .frame(maxHeight: 200)
+                .frame(maxHeight: 210)
                 .overlay { PosterImage(url: url) }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        } else if urls.count > 1 {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Array(urls.prefix(5).enumerated()), id: \.offset) { index, url in
-                        ZStack(alignment: .bottomTrailing) {
-                            Color.clear
-                                .frame(width: 156, height: 112)
-                                .overlay { PosterImage(url: url) }
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            if index == 4 && urls.count > 5 {
-                                Text("+\(urls.count - 5)")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(.black.opacity(0.65), in: Capsule())
-                                    .padding(6)
-                            }
+        } else if urls.count == 2 {
+            HStack(spacing: 6) {
+                ForEach(0..<2, id: \.self) { index in
+                    Color.clear
+                        .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                        .frame(maxHeight: 165)
+                        .overlay { PosterImage(url: urls[index]) }
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+        } else if urls.count >= 3 {
+            HStack(spacing: 6) {
+                Color.clear
+                    .frame(height: 196)
+                    .overlay { PosterImage(url: urls[0]) }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                VStack(spacing: 6) {
+                    Color.clear
+                        .frame(height: 95)
+                        .overlay { PosterImage(url: urls[1]) }
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    ZStack(alignment: .bottomTrailing) {
+                        Color.clear
+                            .frame(height: 95)
+                            .overlay { PosterImage(url: urls[2]) }
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        if urls.count > 3 {
+                            Text("+\(urls.count - 3)")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(.black.opacity(0.68), in: Capsule())
+                                .padding(6)
                         }
                     }
                 }
+                .frame(width: 124)
             }
         }
     }

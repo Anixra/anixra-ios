@@ -200,38 +200,11 @@ struct DiscoverView: View {
             .task { await model?.loadSchedule() }
         }
         .sheet(isPresented: $showCollections) {
-            NavigationStack {
-                List {
-                    ForEach(model?.hub?.collections ?? []) { collection in
-                        NavigationLink(value: AppRoute.collection(collection.id)) {
-                            HStack(spacing: 12) {
-                                PosterImage(url: collection.imageURL)
-                                    .frame(width: 46, height: 64)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(collection.title)
-                                        .font(.subheadline.weight(.semibold))
-                                        .lineLimit(2)
-                                    Text("Тайтлов: \(collection.releaseCount)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
-                .appRouteDestinations()
-                .navigationTitle("Коллекции")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Закрыть") { showCollections = false }
-                    }
-                }
-            }
+            CollectionsHubSheet(fallbackCollections: model?.hub?.collections ?? [])
+                .environment(environment)
         }
         .navigationDestination(item: $randomReleaseID) { releaseID in
-            ReleaseDetailView(releaseID: releaseID)
+            ReleaseDetailView(releaseID: releaseID, allowsRandomRoll: true)
         }
     }
 
@@ -260,7 +233,7 @@ struct DiscoverView: View {
             collectionsRail(hub.collections)
         }
         if !hub.discussing.isEmpty {
-            releaseRail(title: "Обсуждают", releases: hub.discussing)
+            discussedSection(hub.discussing)
         }
         if !hub.comments.isEmpty {
             commentsSection(hub.comments)
@@ -325,7 +298,6 @@ struct DiscoverView: View {
                             .anixraFilterChip()
                     }
                     .buttonStyle(.plain)
-                    .disabled(hub.collections.isEmpty)
                     Button {
                         showFilters = true
                     } label: {
@@ -376,7 +348,7 @@ struct DiscoverView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "sparkles")
                 .font(.title3)
-                .foregroundStyle(.indigo)
+                .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Рекомендации по вашему вкусу")
                     .font(.subheadline.weight(.semibold))
@@ -428,6 +400,51 @@ struct DiscoverView: View {
         }
     }
 
+    private func discussedSection(_ releases: [AnimeRelease]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Обсуждаемое сегодня")
+            VStack(spacing: 8) {
+                ForEach(Array(releases.prefix(5).enumerated()), id: \.element.id) { index, release in
+                    NavigationLink(value: AppRoute.release(release.id)) {
+                        HStack(spacing: 12) {
+                            Text("\(index + 1)")
+                                .font(.headline.monospacedDigit())
+                                .foregroundStyle(index == 0 ? Color.accentColor : .secondary)
+                                .frame(width: 20, alignment: .center)
+                            PosterImage(url: release.imageURL)
+                                .frame(width: 48, height: 68)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(release.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                HStack(spacing: 6) {
+                                    if let year = release.year, !year.isEmpty {
+                                        Text(year)
+                                    }
+                                    if release.commentCount > 0 {
+                                        Label("\(release.commentCount.formatted())", systemImage: "bubble.left")
+                                    }
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(10)
+                        .anixraCardSurface(cornerRadius: 14)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
     private func commentsSection(_ comments: [ReleaseComment]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Свежие комментарии")
@@ -461,7 +478,7 @@ struct DiscoverView: View {
                         .font(.caption.weight(.semibold))
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.indigo)
+                .foregroundStyle(Color.accentColor)
             }
         }
         .padding(.horizontal, 16)

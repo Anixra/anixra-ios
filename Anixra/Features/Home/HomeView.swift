@@ -353,6 +353,8 @@ struct HomeView: View {
     @State private var visibleRelease: Int?
     @State private var showFilters = false
     @State private var showCustomFilters = false
+    @State private var showRenameCustomTab = false
+    @State private var draftCustomTitle = ""
 
     private var initialSection: HomeSection {
         ProcessInfo.processInfo.environment["ANIXRA_INITIAL_SECTION"]
@@ -448,6 +450,18 @@ struct HomeView: View {
                 }
             }
         }
+        .alert("Название вкладки", isPresented: $showRenameCustomTab) {
+            TextField("Моя вкладка", text: $draftCustomTitle)
+            Button("Сохранить") {
+                environment.home.setCustomTabTitle(draftCustomTitle)
+            }
+            Button("Сбросить", role: .destructive) {
+                environment.home.setCustomTabTitle(nil)
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Отображается на панели разделов Главной.")
+        }
     }
 
     private func select(_ section: HomeSection) {
@@ -531,13 +545,13 @@ struct HomeView: View {
                         .lineLimit(1)
                     if let fraction = record.progressFraction, fraction > 0 {
                         ProgressView(value: fraction)
-                            .tint(.indigo)
+                            .tint(Color.accentColor)
                     }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "play.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(.indigo)
+                    .foregroundStyle(Color.accentColor)
             }
             .padding(10)
             .frame(minHeight: 76)
@@ -562,11 +576,27 @@ struct HomeView: View {
         HStack(spacing: 8) {
             Menu {
                 Button("Настроить Мою вкладку") { showCustomFilters = true }
+                Button("Переименовать Мою вкладку") {
+                    draftCustomTitle = environment.home.customTabTitle ?? ""
+                    showRenameCustomTab = true
+                }
+                if let current = model?.section {
+                    Button {
+                        environment.home.setDefaultSection(current)
+                    } label: {
+                        Label(
+                            environment.home.defaultSection == current ? "Стартовая вкладка ✓" : "Сделать стартовой",
+                            systemImage: "pin"
+                        )
+                    }
+                }
+                Divider()
                 Button("Сбросить Мою вкладку", role: .destructive) {
                     environment.home.setCustomFilter(nil)
+                    environment.home.setCustomTabTitle(nil)
                     model?.setCustomFilter(nil)
                 }
-                .disabled(environment.home.customFilter == nil)
+                .disabled(environment.home.customFilter == nil && environment.home.customTabTitle == nil)
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .frame(minWidth: 44, minHeight: 44)
@@ -580,7 +610,7 @@ struct HomeView: View {
                         Button {
                             select(section)
                         } label: {
-                            Text(section.title)
+                            Text(section == .custom ? environment.home.resolvedCustomTitle : section.title)
                                 .anixraFilterChip(isSelected: model?.section == section)
                         }
                         .buttonStyle(.plain)

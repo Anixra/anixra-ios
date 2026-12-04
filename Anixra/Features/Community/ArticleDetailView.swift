@@ -108,14 +108,23 @@ struct ArticleDetailView: View {
     @State private var model: ArticleDetailViewModel?
     @State private var draftMessage = ""
     @State private var draftSpoiler = false
+    @State private var selectedImageIndex: Int?
+    @Environment(\.openURL) private var systemOpenURL
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if let article = model?.article, let model {
+                    let gallery = article.previewImages.map(\.absoluteString)
                     articleHeader(article)
-                    ArticleDocumentView(document: article.document)
-                        .padding(.horizontal, 16)
+                    ArticleDocumentView(document: article.document) { tappedURL in
+                        if let idx = gallery.firstIndex(of: tappedURL) {
+                            selectedImageIndex = idx
+                        } else {
+                            selectedImageIndex = 0
+                        }
+                    }
+                    .padding(.horizontal, 16)
                     actionsBar(article, model: model)
                     Divider().padding(.horizontal, 16)
                     commentsSection(model)
@@ -136,7 +145,7 @@ struct ArticleDetailView: View {
                         draftSpoiler.toggle()
                     } label: {
                         Image(systemName: draftSpoiler ? "eye.slash.fill" : "eye.slash")
-                            .foregroundStyle(draftSpoiler ? .indigo : .secondary)
+                            .foregroundStyle(draftSpoiler ? Color.accentColor : .secondary)
                             .frame(width: 36, height: 36)
                     }
                     .buttonStyle(.plain)
@@ -157,7 +166,7 @@ struct ArticleDetailView: View {
                     } label: {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.title2)
-                            .foregroundStyle(draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.indigo)
+                            .foregroundStyle(draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.accentColor)
                             .frame(width: 36, height: 36)
                     }
                     .disabled(draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.isSubmitting)
@@ -188,6 +197,28 @@ struct ArticleDetailView: View {
         } message: {
             Text(model?.actionError ?? "")
         }
+        .fullScreenCover(isPresented: Binding(
+            get: { selectedImageIndex != nil },
+            set: { if !$0 { selectedImageIndex = nil } }
+        )) {
+            if let article = model?.article, let index = selectedImageIndex {
+                let images = article.previewImages.map(\.absoluteString)
+                if !images.isEmpty {
+                    MediaLightboxView(images: images, initialIndex: index)
+                }
+            }
+        }
+        .environment(\.openURL, OpenURLAction { url in
+            if url.scheme == "anixra", url.host == "hashtag",
+               let tag = url.pathComponents.dropFirst().first?.removingPercentEncoding,
+               !tag.isEmpty {
+                environment.search.query = "#\(tag)"
+                environment.router.requestedSearchScope = .articles
+                environment.router.tab = .search
+                return .handled
+            }
+            return systemOpenURL(url)
+        })
     }
 
     private func articleHeader(_ article: CommunityArticle) -> some View {
@@ -226,7 +257,7 @@ struct ArticleDetailView: View {
             } label: {
                 Label("\(article.voteCount)", systemImage: article.vote == 2 ? "hand.thumbsup.fill" : "hand.thumbsup")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(article.vote == 2 ? .indigo : .secondary)
+                    .foregroundStyle(article.vote == 2 ? Color.accentColor : .secondary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .anixraCardSurface(cornerRadius: 12)

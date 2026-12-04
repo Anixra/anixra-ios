@@ -9,7 +9,7 @@ enum AnixartHTMLFormatter {
         guard !rawHTML.isEmpty else { return AttributedString() }
         // Fast path when there are no HTML tags or entities.
         if !rawHTML.contains("<") && !rawHTML.contains("&") {
-            return AttributedString(rawHTML)
+            return applyHashtagLinks(to: AttributedString(rawHTML))
         }
 
         var result = AttributedString()
@@ -90,7 +90,36 @@ enum AnixartHTMLFormatter {
             }
         }
 
-        return result
+        return applyHashtagLinks(to: result)
+    }
+
+    /// Highlights standalone `#hashtag` tokens without overwriting explicit `<a href>` links.
+    static func applyHashtagLinks(to input: AttributedString) -> AttributedString {
+        let plain = String(input.characters)
+        guard plain.contains("#"),
+              let regex = try? NSRegularExpression(pattern: #"(?:^|(?<=[\s(\["«]))#([\p{L}\p{N}_]{2,40})"#) else {
+            return input
+        }
+        var output = input
+        let nsPlain = plain as NSString
+        let matches = regex.matches(in: plain, range: NSRange(location: 0, length: nsPlain.length))
+        for match in matches {
+            guard match.numberOfRanges > 1,
+                  let swiftRange = Range(match.range, in: plain),
+                  let tagRange = Range(match.range(at: 1), in: plain),
+                  let attrStart = AttributedString.Index(swiftRange.lowerBound, within: output),
+                  let attrEnd = AttributedString.Index(swiftRange.upperBound, within: output) else {
+                continue
+            }
+            let attrSliceRange = attrStart..<attrEnd
+            guard output[attrSliceRange].link == nil else { continue }
+            let tag = String(plain[tagRange])
+            if let encoded = tag.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+               let url = URL(string: "anixra://hashtag/\(encoded)") {
+                output[attrSliceRange].link = url
+            }
+        }
+        return output
     }
 
     static func plainText(from rawHTML: String) -> String {

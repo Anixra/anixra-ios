@@ -364,6 +364,21 @@
 - [x] **Профиль 2.0 (`ProfileView.swift`, `AnixartAPIClient.swift`):** добавлен сегмент-переключатель вкладок `Обзор | Статистика | Списки` (включая прямые ссылки на списки, коллекции, видео, значки и друзей), редактирование статуса (`profile/preference/status/edit`), чёрный список (`profile/blocklist/all`, `add`, `remove`) и заявки в друзья (`profile/friend/request/send`, `remove`). Юнит-тесты в `Stage5ProfileAndPolishTests.swift`.
 - [x] **CI Этапа 5 и 29 скриншотов (`47289918717`, `47295810229`):** `resolve`, `build`, `release` и `screenshots` (Light + Dark + AX5) пройдены и проверены.
 - [x] **Полное редактирование профиля и приватности (`ProfileEditView.swift`, `ProfilePreferenceModels.swift`, `AnixartAPIClient.swift`):** добавлен экран редактирования профиля: удаление аватара (`profile/preference/avatar/delete`), смена статуса и логина (`profile/preference/login/change`), соцсети (`profile/preference/social`, `social/edit`), приватность (статистика, счётчики, соцсети, заявки в друзья, инкогнито) и смена пароля (`profile/preference/password/change`).
+- [x] **Фиксы после ревью видео iPhone (`e7c7bd8`, CI `47352469052`):** центрирован header профиля, вынесена кнопка выхода в шапку Профиля и убрана из Настроек, исправлен цикл перехода `NavigationLink` в `Управление загрузками`, добавлен выбор акцентного цвета (6 пресетов + системный `ColorPicker`), исправлены aspect-ratio медиа-превью и закреплённый переключатель `Моя лента | Свежее`, добавлено автолистание в `Интересное` и нативный push для `Случайный`.
+
+## Anixra 2.1 — Этап 6: Расширенный паритет по Android-видеореференсу
+
+- [x] **Карточка тайтла и Коллекции (`ReleaseDetailView.swift`, `CollectionsSheets.swift`, `BookmarksView.swift`, `DiscoverView.swift`, `AnixartAPIClient.swift`):**
+  - В меню и панели действий тайтла добавлены `Добавить в свою коллекцию` (`collectionMy/all/release/{id}/{page}`, `collectionMy/release/add|remove`), `В коллекциях` (`collection/all/release/{id}/{page}`), жалоба на релиз (`report/release/reasons`, `POST report/release`) и быстрая оценка 1–5 ★ прямо в блоке «Оценки».
+  - Жанры и поля «Страна / Студия / Источник» стали кликабельными: открывают Поиск с предзаполненным `FilterRequest`.
+  - Для `Случайный` добавлен отдельный маршрут `AppRoute.randomRelease(Int)` с плавающей кнопкой `Ещё случайный` без вложенных sheet-ловушек.
+  - В `Списки → Коллекции` и в хабе `Коллекции` (`collection/hub`: «Созданные вами», «Популярные за неделю», «Под ваш вкус») добавлено создание собственных коллекций (`POST collectionMy/create`), а «Обсуждаемое сегодня» в Обзоре оформлено компактным рейтинговым списком.
+- [x] **Главная, Сообщество, Уведомления, Плеер и Профиль (`HomeView.swift`, `HomePreferences.swift`, `AnixartHTMLFormatter.swift`, `ArticleBlockView.swift`, `ArticleDetailView.swift`, `SettingsSubscreens.swift`, `PlaybackPreferences.swift`, `OfflineDownloadTransport.swift`, `ProfileView.swift`):**
+  - «Моя вкладка» поддерживает переименование и установку текущей вкладки стартовой; акцентный цвет пользователя последовательно применяется вместо захардкоженного `.indigo`.
+  - В Ленте и Статьях `#хэштеги` подсвечиваются и открывают Поиск по постам, превью из 2–3+ фото собираются в аккуратный коллаж, а тап по изображению в статье открывает общую зумируемую галерею `MediaLightboxView`.
+  - В Настройки добавлен экран `Уведомления` (`NotificationPreferenceApi`: переключатели подписок на серии, связанные релизы, комментарии, статьи и жалобы) и переключатель «Загружать только по Wi-Fi» (`AVURLAssetAllowsCellularAccessKey`).
+  - В плеере настраивается шаг пропуска заставки (`60 / 85 / 90 / 120 с`) с быстрой пилюлей `+N с`, когда у эпизода нет серверных skip-меток.
+  - В Профиле отображаются соцсети (`profile/social/{id}`), `История никнеймов` (`profile/login/history/all/{id}/{page}`) и `Здоровье аккаунта` (`profile/health/status`). Юнит-тесты в `Stage6AndroidParityTests.swift`.
 
 
 

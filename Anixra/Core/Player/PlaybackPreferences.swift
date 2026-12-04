@@ -8,6 +8,7 @@ import Observation
 final class PlaybackPreferences {
     static let rates: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
     static let seekSteps: [Int] = [5, 10, 15, 30]
+    static let openingSkipOptions: [Int] = [60, 85, 90, 120]
 
     private(set) var preferredDubberID: Int?
     private(set) var preferredSourceID: Int?
@@ -17,6 +18,8 @@ final class PlaybackPreferences {
     private(set) var autoPictureInPicture: Bool
     private(set) var fillsScreen: Bool
     private(set) var seekStepSeconds: Int
+    private(set) var openingSkipSeconds: Int
+    private(set) var wifiOnlyDownloads: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -29,6 +32,8 @@ final class PlaybackPreferences {
         static let autoPiP = "playback.autoPiP.v1"
         static let fillsScreen = "playback.fillsScreen.v1"
         static let seekStep = "playback.seekStep.v1"
+        static let openingSkip = "playback.openingSkip.v1"
+        static let wifiOnlyDownloads = "downloads.wifiOnly.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -45,6 +50,9 @@ final class PlaybackPreferences {
         fillsScreen = defaults.object(forKey: Key.fillsScreen) as? Bool ?? false
         let storedStep = defaults.object(forKey: Key.seekStep) as? Int ?? 10
         seekStepSeconds = Self.seekSteps.contains(storedStep) ? storedStep : 10
+        let storedOpening = defaults.object(forKey: Key.openingSkip) as? Int ?? 85
+        openingSkipSeconds = Self.openingSkipOptions.contains(storedOpening) ? storedOpening : 85
+        wifiOnlyDownloads = defaults.object(forKey: Key.wifiOnlyDownloads) as? Bool ?? false
     }
 
     func setPreferredDubber(_ id: Int?) {
@@ -87,5 +95,16 @@ final class PlaybackPreferences {
         let clamped = Self.seekSteps.contains(value) ? value : 10
         seekStepSeconds = clamped
         defaults.set(clamped, forKey: Key.seekStep)
+    }
+
+    func setOpeningSkipSeconds(_ value: Int) {
+        let clamped = Self.openingSkipOptions.contains(value) ? value : 85
+        openingSkipSeconds = clamped
+        defaults.set(clamped, forKey: Key.openingSkip)
+    }
+
+    func setWifiOnlyDownloads(_ value: Bool) {
+        wifiOnlyDownloads = value
+        defaults.set(value, forKey: Key.wifiOnlyDownloads)
     }
 }

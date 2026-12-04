@@ -214,7 +214,7 @@ private struct AnixraFilterChipModifier: ViewModifier {
             .padding(.vertical, 8)
             .background {
                 if isSelected {
-                    Capsule().fill(.indigo)
+                    Capsule().fill(Color.accentColor)
                 } else {
                     Capsule()
                         .fill(Color(uiColor: colorScheme == .light ? .secondarySystemBackground : .tertiarySystemBackground))
@@ -279,5 +279,83 @@ extension View {
     /// Legacy name retained for untouched callers; routes to the semantic tag chip.
     func glassChip() -> some View {
         anixraTagChip()
+    }
+}
+
+/// Shared full-screen gallery with swipe pagination and double-tap/pinch zoom.
+struct MediaLightboxView: View {
+    let images: [String]
+    @State private var selection: Int
+    @Environment(\.dismiss) private var dismiss
+
+    init(images: [String], initialIndex: Int) {
+        self.images = images
+        let bounded = images.isEmpty ? 0 : min(max(0, initialIndex), images.count - 1)
+        _selection = State(initialValue: bounded)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            TabView(selection: $selection) {
+                ForEach(Array(images.enumerated()), id: \.offset) { index, rawURL in
+                    ZoomableImageSlide(url: URL(string: rawURL))
+                        .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .automatic))
+
+            HStack {
+                if images.count > 1 {
+                    Text("\(selection + 1) / \(images.count)")
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.black.opacity(0.55), in: Capsule())
+                }
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title)
+                        .foregroundStyle(.white, .black.opacity(0.6))
+                }
+                .accessibilityLabel("Закрыть галерею")
+            }
+            .padding()
+        }
+    }
+}
+
+private struct ZoomableImageSlide: View {
+    let url: URL?
+    @State private var scale: CGFloat = 1
+    @State private var steadyScale: CGFloat = 1
+
+    var body: some View {
+        PosterImage(url: url)
+            .scaledToFit()
+            .scaleEffect(scale)
+            .gesture(
+                MagnifyGesture()
+                    .onChanged { value in
+                        scale = min(max(1, steadyScale * value.magnification), 4)
+                    }
+                    .onEnded { _ in
+                        withAnimation(.snappy(duration: 0.2)) {
+                            if scale < 1.05 { scale = 1 }
+                            steadyScale = scale
+                        }
+                    }
+            )
+            .onTapGesture(count: 2) {
+                withAnimation(.snappy(duration: 0.25)) {
+                    scale = scale > 1.1 ? 1 : 2.2
+                    steadyScale = scale
+                }
+            }
+            .padding()
     }
 }

@@ -15,10 +15,27 @@ enum AppTab: String, Hashable, CaseIterable {
     case search
 }
 
+enum SearchScope: String, CaseIterable, Identifiable, Hashable {
+    case releases, profiles, collections, articles, channels
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .releases: "Релизы"
+        case .profiles: "Люди"
+        case .collections: "Списки"
+        case .articles: "Посты"
+        case .channels: "Каналы"
+        }
+    }
+}
+
 /// Owns the selected tab so any screen can hand the user to another tab — the
 /// filter button in a feed sends the user to search with the filter applied.
 @Observable
 @MainActor
 final class AppRouter {
     var tab: AppTab = .home
+    var requestedSearchScope: SearchScope?
 }

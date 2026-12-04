@@ -10,12 +10,14 @@ import Observation
 final class HomePreferences {
     var defaultSection: HomeSection
     var customFilter: FilterRequest?
+    var customTabTitle: String?
 
     @ObservationIgnored private let defaults: UserDefaults
 
     private enum Key {
         static let defaultSection = "home.defaultSection.v1"
         static let customFilter = "home.customFilter.v1"
+        static let customTabTitle = "home.customTabTitle.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -31,9 +33,12 @@ final class HomePreferences {
         } else {
             customFilter = nil
         }
+        let storedTitle = defaults.string(forKey: Key.customTabTitle)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        customTabTitle = storedTitle?.isEmpty == false ? storedTitle : nil
     }
 
     var isCustomConfigured: Bool { customFilter != nil }
+    var resolvedCustomTitle: String { customTabTitle ?? HomeSection.custom.title }
 
     func setDefaultSection(_ section: HomeSection) {
         defaultSection = section
@@ -49,8 +54,19 @@ final class HomePreferences {
         }
     }
 
+    func setCustomTabTitle(_ title: String?) {
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        customTabTitle = trimmed?.isEmpty == false ? trimmed : nil
+        if let customTabTitle {
+            defaults.set(customTabTitle, forKey: Key.customTabTitle)
+        } else {
+            defaults.removeObject(forKey: Key.customTabTitle)
+        }
+    }
+
     func reset() {
         setDefaultSection(.latest)
         setCustomFilter(nil)
+        setCustomTabTitle(nil)
     }
 }

@@ -416,25 +416,6 @@ final class SearchViewModel {
     }
 }
 
-enum SearchScope: String, CaseIterable, Identifiable, Hashable {
-    case releases, profiles, collections, articles, channels
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .releases: "Релизы"
-        case .profiles: "Люди"
-        case .collections: "Списки"
-        case .articles: "Посты"
-        case .channels: "Каналы"
-        }
-    }
-}
-
-/// The search tab. iOS 26 gives a tab with `role: .search` a search field that
-/// expands from the dock, so this screen only provides the results and the
-/// filter entry; the field itself is the system one bound by `.searchable`.
 struct SearchTabView: View {
     @Environment(\.dismissSearch) private var dismissSearch
     @Environment(AppEnvironment.self) private var environment
@@ -516,11 +497,20 @@ struct SearchTabView: View {
             }
         }
         .task {
+            if let requested = environment.router.requestedSearchScope {
+                scope = requested
+                environment.router.requestedSearchScope = nil
+            }
             // CI aid: open the filters sheet straight away for a screenshot.
             if ProcessInfo.processInfo.environment["ANIXRA_OPEN_FILTERS"] == "1" {
                 try? await Task.sleep(for: .milliseconds(600))
                 showFilters = true
             }
+        }
+        .onChange(of: environment.router.requestedSearchScope) { _, requested in
+            guard let requested else { return }
+            scope = requested
+            environment.router.requestedSearchScope = nil
         }
         // The debounce belongs to typing only. `.task(id:)` also runs when the
         // tab is entered again or the results come back into view, but then the

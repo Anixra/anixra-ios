@@ -21,7 +21,7 @@ struct PlayerSettingsPanel: View {
                                     .foregroundStyle(.white)
                                     .frame(maxWidth: .infinity, minHeight: 38)
                                     .background(
-                                        selected ? Color.indigo : Color.white.opacity(0.08),
+                                        selected ? Color.accentColor : Color.white.opacity(0.08),
                                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     )
                             }
@@ -43,7 +43,29 @@ struct PlayerSettingsPanel: View {
                                     .foregroundStyle(.white)
                                     .frame(maxWidth: .infinity, minHeight: 36)
                                     .background(
-                                        selected ? Color.indigo : Color.white.opacity(0.08),
+                                        selected ? Color.accentColor : Color.white.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }
+
+                section("Пропуск заставки") {
+                    HStack(spacing: 8) {
+                        ForEach(PlaybackPreferences.openingSkipOptions, id: \.self) { step in
+                            let selected = model.preferences.openingSkipSeconds == step
+                            Button {
+                                model.setOpeningSkipSeconds(step)
+                            } label: {
+                                Text("+\(step) с")
+                                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .background(
+                                        selected ? Color.accentColor : Color.white.opacity(0.08),
                                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     )
                             }
@@ -71,7 +93,7 @@ struct PlayerSettingsPanel: View {
                                     .padding(.horizontal, 8)
                                     .frame(maxWidth: .infinity, minHeight: 36)
                                     .background(
-                                        selected ? Color.indigo : Color.white.opacity(0.08),
+                                        selected ? Color.accentColor : Color.white.opacity(0.08),
                                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     )
                             }
@@ -165,7 +187,7 @@ struct PlayerSettingsPanel: View {
                 Spacer()
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18))
-                    .foregroundStyle(isOn ? Color.indigo : .white.opacity(0.35))
+                    .foregroundStyle(isOn ? Color.accentColor : .white.opacity(0.35))
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 4)

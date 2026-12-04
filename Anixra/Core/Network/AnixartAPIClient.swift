@@ -171,6 +171,45 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "collection/\(id)/releases/\(page)"))
     }
 
+    func collectionHub() async throws -> CollectionHubResponse {
+        try await send(Endpoint(path: "collection/hub"))
+    }
+
+    func releaseCollections(releaseId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ProfileCollection> {
+        try await send(Endpoint(path: "collection/all/release/\(releaseId)/\(page)", query: ["sort": String(sort)]))
+    }
+
+    func myReleaseCollections(releaseId: Int, page: Int = 0) async throws -> Page<ProfileCollection> {
+        try await send(Endpoint(path: "collectionMy/all/release/\(releaseId)/\(page)"))
+    }
+
+    func createCollection(_ request: CollectionCreateEditRequest) async throws -> CollectionCreateEditResponse {
+        try await send(Endpoint(method: .post, path: "collectionMy/create", body: .json(request)))
+    }
+
+    @discardableResult
+    func addReleaseToCollection(collectionId: Int, releaseId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "collectionMy/release/add/\(collectionId)", query: ["release_id": String(releaseId)]))
+    }
+
+    @discardableResult
+    func removeReleaseFromCollection(collectionId: Int, releaseId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "collectionMy/release/remove/\(collectionId)", query: ["release_id": String(releaseId)]))
+    }
+
+    func releaseReportReasons() async throws -> [ReleaseReportReason] {
+        try await send(Endpoint(path: "report/release/reasons", allowedCodes: []))
+    }
+
+    @discardableResult
+    func reportRelease(releaseId: Int, reasonId: Int, message: String) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "report/release",
+            body: .json(ReleaseCommentReportRequest(entityId: releaseId, message: message, reason: reasonId))
+        ))
+    }
+
     /// Verified live 03.12.2026 (DOCS_API §17): pages from 0, 25 per page,
     /// `total_count=74` on release 20927; replies use `sort=2`.
     func releaseComments(releaseId: Int, page: Int = 0) async throws -> Page<ReleaseComment> {
@@ -473,6 +512,27 @@ actor AnixartAPIClient {
     @discardableResult
     func markNotificationsRead() async throws -> APIResult {
         try await send(Endpoint(path: "notification/read"))
+    }
+
+    func notificationPreferences() async throws -> NotificationPreferencesResponse {
+        try await send(Endpoint(path: "profile/preference/notification/my"))
+    }
+
+    @discardableResult
+    func toggleNotificationPreference(_ toggle: NotificationPreferenceToggle) async throws -> APIResult {
+        try await send(Endpoint(path: toggle.path))
+    }
+
+    func profileHealthStatus() async throws -> ProfileHealthStatusResponse {
+        try await send(Endpoint(path: "profile/health/status"))
+    }
+
+    func profileLoginHistory(id: Int, page: Int = 0) async throws -> Page<ProfileLoginHistoryItem> {
+        try await send(Endpoint(path: "profile/login/history/all/\(id)/\(page)"))
+    }
+
+    func publicProfileSocial(id: Int) async throws -> ProfileSocialResponse {
+        try await send(Endpoint(path: "profile/social/\(id)"))
     }
 
     func episodeTypes(releaseId: Int) async throws -> [Dubber] {

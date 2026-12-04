@@ -136,6 +136,7 @@ final class CommunityViewModel {
 
 struct CommunityView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.openURL) private var systemOpenURL
     @State private var model: CommunityViewModel?
     @State private var authMode: AuthMode?
     @State private var opened: CommunityArticle?
@@ -190,6 +191,17 @@ struct CommunityView: View {
         .sheet(item: $opened) { article in
             ArticleSheet(article: article)
         }
+        .environment(\.openURL, OpenURLAction { url in
+            if url.scheme == "anixra", url.host == "hashtag",
+               let tag = url.pathComponents.dropFirst().first?.removingPercentEncoding,
+               !tag.isEmpty {
+                environment.search.query = "#\(tag)"
+                environment.router.requestedSearchScope = .articles
+                environment.router.tab = .search
+                return .handled
+            }
+            return systemOpenURL(url)
+        })
     }
 
     @ViewBuilder
@@ -245,7 +257,7 @@ struct CommunityView: View {
     private var signInCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "person.3.fill").font(.title2).foregroundStyle(.indigo)
+                Image(systemName: "person.3.fill").font(.title2).foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Лента Anixart").font(.headline)
                     Text("Записи каналов и блогов видны после входа: лента открывается только аккаунту.").font(.footnote).foregroundStyle(.secondary)
@@ -278,7 +290,11 @@ private struct CommunityCard: View {
                 if article.isPinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary) }
             }
             if !article.text.isEmpty {
-                Text(article.text).font(.subheadline).lineLimit(6).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Text(AnixartHTMLFormatter.applyHashtagLinks(to: AttributedString(article.text)))
+                    .font(.subheadline)
+                    .lineLimit(6)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             FeedMediaPreviewStrip(urls: article.previewImages)
             HStack(spacing: 16) {

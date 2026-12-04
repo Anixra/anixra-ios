@@ -19,6 +19,15 @@ enum AnixraFormatters {
         return formatter
     }()
 
+    @MainActor
+    private static let dateTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
     /// Formats a playback duration in seconds as `H:MM:SS` or `M:SS`.
     static func clock(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds > 0 else { return "0:00" }
@@ -46,5 +55,11 @@ enum AnixraFormatters {
     @MainActor
     static func mediumDate(_ date: Date) -> String {
         mediumDateFormatter.string(from: date)
+    }
+
+    @MainActor
+    static func dateTime(unixSeconds: Int) -> String {
+        guard unixSeconds > 0 else { return "—" }
+        return dateTimeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(unixSeconds)))
     }
 }

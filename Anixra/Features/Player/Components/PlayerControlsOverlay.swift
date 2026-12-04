@@ -177,6 +177,19 @@ struct PlayerBottomBar: View {
                 }
                 .buttonStyle(.plain)
                 .frame(minHeight: 44)
+            } else if !compact, model.snapshot.duration == 0 || model.snapshot.currentTime < model.snapshot.duration - 20 {
+                Button {
+                    model.skipOpening()
+                } label: {
+                    Label("+\(model.preferences.openingSkipSeconds) с", systemImage: "forward.frame")
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(Color.white.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
             }
 
             PlayerTimeline(model: model)

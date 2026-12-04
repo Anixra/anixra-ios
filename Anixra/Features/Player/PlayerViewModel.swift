@@ -728,6 +728,14 @@ final class PlayerViewModel {
         preferences.setSeekStepSeconds(seconds)
     }
 
+    func setOpeningSkipSeconds(_ seconds: Int) {
+        preferences.setOpeningSkipSeconds(seconds)
+    }
+
+    func skipOpening() {
+        seek(by: Double(preferences.openingSkipSeconds))
+    }
+
     var subtitleTracks: [SubtitleTrack] { manager.subtitleTracks }
     var selectedSubtitleID: String? { manager.selectedSubtitleID }
 

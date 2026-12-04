@@ -135,12 +135,19 @@ final class BookmarksViewModel {
             // Keep existing rows visible if paging fails.
         }
     }
+
+    func prependMyCollection(_ collection: ProfileCollection) {
+        if !myCollections.contains(where: { $0.id == collection.id }) {
+            myCollections.insert(collection, at: 0)
+        }
+    }
 }
 
 struct BookmarksView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: BookmarksViewModel?
     @State private var authMode: AuthMode?
+    @State private var showsCreateCollection = false
 
     var body: some View {
         ScrollView {
@@ -192,6 +199,12 @@ struct BookmarksView: View {
             AuthView(initialMode: mode)
                 .environment(environment)
                 .environment(environment.session)
+        }
+        .sheet(isPresented: $showsCreateCollection) {
+            CreateCollectionSheet { created in
+                model?.prependMyCollection(created)
+            }
+            .environment(environment)
         }
         .refreshable { await model?.synchronize(environment) }
         .onChange(of: environment.session.isSignedIn) { _, _ in
@@ -371,20 +384,35 @@ struct BookmarksView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 260)
             .padding(.horizontal, 16)
-        } else if model.savedCollections.isEmpty && model.myCollections.isEmpty {
-            ContentUnavailableView(
-                "Коллекций пока нет",
-                systemImage: "square.stack.3d.up",
-                description: Text("Сохраняйте подборки из раздела «Обзор» — они появятся здесь")
-            )
-            .frame(maxWidth: .infinity, minHeight: 260)
         } else {
-            VStack(alignment: .leading, spacing: 20) {
-                if !model.myCollections.isEmpty {
-                    collectionGroup(title: "Мои коллекции", items: model.myCollections, isPagedSaved: false, model: model)
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Spacer()
+                    Button {
+                        showsCreateCollection = true
+                    } label: {
+                        Label("Создать коллекцию", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                 }
-                if !model.savedCollections.isEmpty {
-                    collectionGroup(title: "Сохранённые коллекции", items: model.savedCollections, isPagedSaved: true, model: model)
+                .padding(.horizontal, 16)
+
+                if model.savedCollections.isEmpty && model.myCollections.isEmpty {
+                    ContentUnavailableView(
+                        "Коллекций пока нет",
+                        systemImage: "square.stack.3d.up",
+                        description: Text("Создайте свою или сохраняйте подборки из раздела «Обзор»")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 220)
+                } else {
+                    if !model.myCollections.isEmpty {
+                        collectionGroup(title: "Мои коллекции", items: model.myCollections, isPagedSaved: false, model: model)
+                    }
+                    if !model.savedCollections.isEmpty {
+                        collectionGroup(title: "Сохранённые коллекции", items: model.savedCollections, isPagedSaved: true, model: model)
+                    }
                 }
             }
         }

@@ -32,9 +32,12 @@ final class AssetDownloadTransport: NSObject, OfflineDownloadTransport {
         let session = self.session ?? makeSession()
         // Same header key the player uses, so a provider that needs a Referer
         // or a User-Agent downloads exactly like it streams.
-        let options: [String: Any] = headers.isEmpty
+        var options: [String: Any] = headers.isEmpty
             ? [:]
             : ["AVURLAssetHTTPHeaderFieldsKey": headers]
+        if UserDefaults.standard.bool(forKey: "downloads.wifiOnly.v1") {
+            options[AVURLAssetAllowsCellularAccessKey] = false
+        }
         let asset = AVURLAsset(url: url, options: options)
         guard let task = session.makeAssetDownloadTask(
             asset: asset,

@@ -15,6 +15,7 @@ final class ProfileViewModel {
 
     let profileID: Int
     private(set) var detail: ProfileDetail?
+    private(set) var social: ProfileSocialResponse?
     private(set) var isMyProfile = false
     private(set) var phase: Phase = .idle
     private(set) var isMutating = false
@@ -32,14 +33,17 @@ final class ProfileViewModel {
         let api = self.api
         let profileID = self.profileID
         do {
-            let response = try await withTimeout(seconds: Self.requestTimeout) {
+            async let detailTask = withTimeout(seconds: Self.requestTimeout) {
                 try await api.profileDetail(id: profileID)
             }
+            async let socialTask: ProfileSocialResponse? = try? api.publicProfileSocial(id: profileID)
+            let response = try await detailTask
             guard let profile = response.profile else {
                 throw AnixartError.missingData("profile")
             }
             detail = profile
             isMyProfile = response.isMyProfile
+            social = await socialTask
             phase = .loaded
         } catch {
             if error is CancellationError || Task.isCancelled {
@@ -105,12 +109,16 @@ struct ProfileView: View {
         case auth(AuthMode)
         case editProfile(login: String, status: String)
         case blockList
+        case loginHistory
+        case healthStatus
 
         var id: String {
             switch self {
             case .auth(let mode): "auth-\(mode.rawValue)"
             case .editProfile: "edit-profile"
             case .blockList: "block-list"
+            case .loginHistory: "login-history"
+            case .healthStatus: "health-status"
             }
         }
     }
@@ -195,6 +203,14 @@ struct ProfileView: View {
                 .environment(environment)
             case .blockList:
                 ProfileBlockListSheet()
+                    .environment(environment)
+            case .loginHistory:
+                if let targetID {
+                    ProfileLoginHistorySheet(profileID: targetID)
+                        .environment(environment)
+                }
+            case .healthStatus:
+                ProfileHealthSheet()
                     .environment(environment)
             }
         }
@@ -342,6 +358,26 @@ struct ProfileView: View {
                                     .anixraCardSurface(cornerRadius: 12)
                             }
                             .buttonStyle(.plain)
+
+                            Menu {
+                                Button {
+                                    sheet = .healthStatus
+                                } label: {
+                                    Label("Здоровье аккаунта", systemImage: "heart.text.square")
+                                }
+                                Button {
+                                    sheet = .loginHistory
+                                } label: {
+                                    Label("История никнеймов", systemImage: "clock.arrow.circlepath")
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .anixraCardSurface(cornerRadius: 12)
+                            }
+                            .accessibilityLabel("Дополнительно")
                         } else {
                             let friendLabel: String = switch detail.friendStatus {
                             case 1: "В друзьях"
@@ -360,21 +396,33 @@ struct ProfileView: View {
                             .buttonStyle(.plain)
                             .disabled(model.isMutating)
 
-                            Button(role: .destructive) {
-                                Task { await model.blockUser() }
+                            Menu {
+                                Button {
+                                    sheet = .loginHistory
+                                } label: {
+                                    Label("История никнеймов", systemImage: "clock.arrow.circlepath")
+                                }
+                                Button(role: .destructive) {
+                                    Task { await model.blockUser() }
+                                } label: {
+                                    Label("Заблокировать", systemImage: "hand.raised")
+                                }
                             } label: {
-                                Image(systemName: "hand.raised")
+                                Image(systemName: "ellipsis")
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 7)
                                     .anixraCardSurface(cornerRadius: 12)
                             }
-                            .buttonStyle(.plain)
                             .disabled(model.isMutating)
-                            .accessibilityLabel("Заблокировать пользователя")
+                            .accessibilityLabel("Действия с профилем")
                         }
                     }
                     .padding(.top, 4)
+                }
+
+                if let social = model?.social {
+                    socialLinksRow(social)
                 }
             }
             .padding(.horizontal, 16)
@@ -964,6 +1012,174 @@ private struct ProfileBlockListSheet: View {
         do {
             _ = try await environment.api.unblockProfile(profileId: profile.id)
             profiles.removeAll { $0.id == profile.id }
+        } catch {
+            errorMessage = descriptiveMessage(for: error)
+        }
+    }
+}
+
+private extension ProfileView {
+    @ViewBuilder
+    func socialLinksRow(_ social: ProfileSocialResponse) -> some View {
+        let links: [(String, URL?)] = [
+            social.vkPage.isEmpty ? nil : ("VK", URL(string: "https://vk.com/\(social.vkPage)")),
+            social.tgPage.isEmpty ? nil : ("Telegram", URL(string: "https://t.me/\(social.tgPage)")),
+            social.instPage.isEmpty ? nil : ("Instagram", URL(string: "https://instagram.com/\(social.instPage)")),
+            social.ttPage.isEmpty ? nil : ("TikTok", URL(string: "https://tiktok.com/@\(social.ttPage)")),
+            social.discordPage.isEmpty ? nil : ("Discord: \(social.discordPage)", nil),
+        ].compactMap { $0 }
+
+        if !links.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(links, id: \.0) { entry in
+                        if let url = entry.1 {
+                            Link(destination: url) {
+                                Label(entry.0, systemImage: "link")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                    .anixraTagChip()
+                            }
+                        } else {
+                            Button {
+                                UIPasteboard.general.string = social.discordPage
+                            } label: {
+                                Label(entry.0, systemImage: "doc.on.doc")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .anixraTagChip()
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+}
+
+private struct ProfileLoginHistorySheet: View {
+    let profileID: Int
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var items: [ProfileLoginHistoryItem] = []
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading && items.isEmpty {
+                    ProgressView("Загрузка…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage, items.isEmpty {
+                    ErrorRetryView(message: errorMessage) { Task { await load() } }
+                } else if items.isEmpty {
+                    ContentUnavailableView(
+                        "История никнеймов пуста",
+                        systemImage: "clock.arrow.circlepath",
+                        description: Text("Пользователь ещё не менял никнейм.")
+                    )
+                } else {
+                    List(items) { item in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.newLogin)
+                                .font(.subheadline.weight(.semibold))
+                            if item.timestamp > 0 {
+                                Text(AnixraFormatters.relativeDate(unixSeconds: item.timestamp))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+            .navigationTitle("История никнеймов")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+            .task { await load() }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func load() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            items = try await environment.api.profileLoginHistory(id: profileID, page: 0).content
+        } catch {
+            errorMessage = descriptiveMessage(for: error)
+        }
+    }
+}
+
+private struct ProfileHealthSheet: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var status: ProfileHealthStatusResponse?
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let status {
+                    let hasActiveRestriction = status.lastBanExpires > Int(Date().timeIntervalSince1970)
+                        || status.blogSuspensionExpires > Int(Date().timeIntervalSince1970)
+                        || status.blogMuteExpires > Int(Date().timeIntervalSince1970)
+                    Section("Состояние") {
+                        LabeledContent("Статус", value: hasActiveRestriction ? "Есть ограничения" : "Всё хорошо")
+                        LabeledContent("Всего блокировок", value: "\(status.banCount)")
+                        LabeledContent("За последние 3 месяца", value: "\(status.banFor3MonthCount)")
+                    }
+                    if hasActiveRestriction {
+                        Section("Активные ограничения") {
+                            if status.lastBanExpires > 0 {
+                                LabeledContent("Бан до", value: AnixraFormatters.dateTime(unixSeconds: status.lastBanExpires))
+                            }
+                            if status.blogSuspensionExpires > 0 {
+                                LabeledContent("Ограничение блога до", value: AnixraFormatters.dateTime(unixSeconds: status.blogSuspensionExpires))
+                            }
+                            if status.blogMuteExpires > 0 {
+                                LabeledContent("Мут в блоге до", value: AnixraFormatters.dateTime(unixSeconds: status.blogMuteExpires))
+                            }
+                        }
+                    }
+                } else if isLoading {
+                    ProgressView("Проверяем аккаунт…")
+                } else if let errorMessage {
+                    Section {
+                        Text(errorMessage).foregroundStyle(.red)
+                        Button("Повторить") { Task { await load() } }
+                    }
+                }
+            }
+            .navigationTitle("Здоровье аккаунта")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+            .task { await load() }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func load() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            status = try await environment.api.profileHealthStatus()
         } catch {
             errorMessage = descriptiveMessage(for: error)
         }

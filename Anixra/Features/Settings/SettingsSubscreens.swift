@@ -103,6 +103,14 @@ struct SettingsPlaybackView: View {
                         Text(rateLabel(rate)).tag(rate)
                     }
                 }
+                Picker("Пропуск заставки", selection: Binding(
+                    get: { preferences.openingSkipSeconds },
+                    set: { preferences.setOpeningSkipSeconds($0) }
+                )) {
+                    ForEach(PlaybackPreferences.openingSkipOptions, id: \.self) { step in
+                        Text("+\(step) с").tag(step)
+                    }
+                }
                 Toggle("Следующая серия автоматически", isOn: Binding(
                     get: { preferences.autoPlayNext },
                     set: { environment.playback.setAutoPlayNext($0) }
@@ -114,6 +122,10 @@ struct SettingsPlaybackView: View {
             }
 
             Section("Офлайн-загрузки") {
+                Toggle("Загружать только по Wi-Fi", isOn: Binding(
+                    get: { preferences.wifiOnlyDownloads },
+                    set: { preferences.setWifiOnlyDownloads($0) }
+                ))
                 NavigationLink {
                     DownloadsView(releaseID: nil)
                 } label: {
@@ -551,5 +563,125 @@ struct SettingsDiagnosticsView: View {
             account: account,
             failures: failures
         )
+    }
+}
+
+// MARK: - Notification Preferences (NotificationPreferenceApi)
+
+struct SettingsNotificationPreferencesView: View {
+    @Environment(AppEnvironment.self) private var environment
+    @State private var prefs: NotificationPreferencesResponse?
+    @State private var isLoading = false
+    @State private var busyToggle: NotificationPreferenceToggle?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Form {
+            if !environment.session.isSignedIn {
+                Section {
+                    ContentUnavailableView(
+                        "Войдите в аккаунт",
+                        systemImage: "bell.slash",
+                        description: Text("Настройки уведомлений синхронизируются с аккаунтом Anixart.")
+                    )
+                }
+            } else if isLoading && prefs == nil {
+                Section {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Загрузка настроек уведомлений…")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else if let prefs {
+                Section("Релизы") {
+                    preferenceRow("Новые серии", toggle: .episode, value: prefs.isEpisodeNotificationsEnabled)
+                    preferenceRow("Первая серия", toggle: .firstEpisode, value: prefs.isFirstEpisodeNotificationEnabled)
+                    preferenceRow("Связанные релизы", toggle: .relatedRelease, value: prefs.isRelatedReleaseNotificationsEnabled)
+                }
+
+                Section("Сообщество и коллекции") {
+                    preferenceRow("Комментарии к релизам", toggle: .comment, value: prefs.isCommentNotificationsEnabled)
+                    preferenceRow("Комментарии к моим коллекциям", toggle: .myCollectionComment, value: prefs.isMyCollectionCommentNotificationsEnabled)
+                    preferenceRow("Новые записи каналов", toggle: .article, value: prefs.isArticleNotificationsEnabled)
+                    preferenceRow("Комментарии к моим записям", toggle: .myArticleComment, value: prefs.isMyArticleCommentNotificationsEnabled)
+                }
+
+                Section("Модерация") {
+                    preferenceRow("Рассмотрение жалоб", toggle: .reportProcess, value: prefs.isReportProcessNotificationsEnabled)
+                }
+            } else if let errorMessage {
+                Section {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                    Button("Повторить") { Task { await load() } }
+                }
+            }
+
+            if let errorMessage, prefs != nil {
+                Section {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+        .navigationTitle("Уведомления")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+
+    private func preferenceRow(
+        _ title: String,
+        toggle: NotificationPreferenceToggle,
+        value: Bool
+    ) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { value },
+            set: { _ in Task { await flip(toggle) } }
+        ))
+        .disabled(busyToggle != nil)
+    }
+
+    private func load() async {
+        guard environment.session.isSignedIn, !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            prefs = try await environment.api.notificationPreferences()
+        } catch {
+            errorMessage = descriptiveMessage(for: error)
+        }
+    }
+
+    private func flip(_ toggle: NotificationPreferenceToggle) async {
+        guard prefs != nil else { return }
+        busyToggle = toggle
+        errorMessage = nil
+        defer { busyToggle = nil }
+        applyLocalFlip(toggle)
+        do {
+            _ = try await environment.api.toggleNotificationPreference(toggle)
+        } catch {
+            applyLocalFlip(toggle)
+            errorMessage = descriptiveMessage(for: error)
+        }
+    }
+
+    private func applyLocalFlip(_ toggle: NotificationPreferenceToggle) {
+        guard var current = prefs else { return }
+        switch toggle {
+        case .episode: current.isEpisodeNotificationsEnabled.toggle()
+        case .firstEpisode: current.isFirstEpisodeNotificationEnabled.toggle()
+        case .relatedRelease: current.isRelatedReleaseNotificationsEnabled.toggle()
+        case .reportProcess: current.isReportProcessNotificationsEnabled.toggle()
+        case .comment: current.isCommentNotificationsEnabled.toggle()
+        case .myCollectionComment: current.isMyCollectionCommentNotificationsEnabled.toggle()
+        case .article: current.isArticleNotificationsEnabled.toggle()
+        case .myArticleComment: current.isMyArticleCommentNotificationsEnabled.toggle()
+        }
+        prefs = current
     }
 }
