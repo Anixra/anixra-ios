@@ -6,11 +6,11 @@ import Testing
 struct Stage4DiscoverCommunitySearchTests {
     @Test("AnixartHTMLFormatter parses inline HTML tags and entities cleanly")
     func htmlFormatterParsesTagsAndEntities() {
-        let html = #"<b>Привет</b> &amp; <i>мир</i>!<br><a href="https://anixart.tv">Ссылка</a> &mdash; <script>alert(1)</script><code>ok</code>"#
+        let html = #"<b>Привет</b> &amp; <i>мир</i>! &#34;Цитата&#34; &#x1f3c7;&#x1f3fb;<br><a href="https://anixart.tv">Ссылка</a> &mdash; <script>alert(1)</script><code>ok</code>"#
         let attributed = AnixartHTMLFormatter.attributedString(from: html)
         let plain = String(attributed.characters)
 
-        #expect(plain == "Привет & мир!\nСсылка — alert(1)ok")
+        #expect(plain == "Привет & мир! \"Цитата\" 🏇🏻\nСсылка — alert(1)ok")
         #expect(!plain.contains("<b>"))
         #expect(!plain.contains("<a "))
         #expect(!plain.contains("&amp;"))
@@ -43,6 +43,6 @@ struct Stage4DiscoverCommunitySearchTests {
 
     @Test("SearchScope covers all five Anixart search scopes")
     func searchScopes() {
-        #expect(SearchScope.allCases.map(\.title) == ["Релизы", "Профили", "Коллекции", "Статьи", "Каналы"])
+        #expect(SearchScope.allCases.map(\.title) == ["Релизы", "Люди", "Списки", "Посты", "Каналы"])
     }
 }

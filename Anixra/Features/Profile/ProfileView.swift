@@ -497,7 +497,7 @@ struct ProfileView: View {
             SectionTitle(title: "Динамика просмотра")
             WatchDynamicsChart(entries: entries)
                 .padding(.horizontal, 16)
-            Text("Дневные counts с сервера; дни без ответа не дорисовываются.")
+            Text("Дневная активность с сервера; дни без просмотров не отображаются.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 16)

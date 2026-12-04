@@ -117,7 +117,32 @@ enum AnixartHTMLFormatter {
         for (entity, replacement) in named {
             output = output.replacingOccurrences(of: entity, with: replacement)
         }
-        return output
+        return decodeNumericEntities(output)
+    }
+
+    private static func decodeNumericEntities(_ text: String) -> String {
+        guard text.contains("&#"),
+              let regex = try? NSRegularExpression(pattern: #"&#(x[0-9a-fA-F]+|[0-9]+);"#) else {
+            return text
+        }
+        let nsText = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
+        guard !matches.isEmpty else { return text }
+
+        let result = NSMutableString(string: text)
+        for match in matches.reversed() {
+            let body = nsText.substring(with: match.range(at: 1))
+            let scalarValue: UInt32?
+            if body.hasPrefix("x") || body.hasPrefix("X") {
+                scalarValue = UInt32(body.dropFirst(), radix: 16)
+            } else {
+                scalarValue = UInt32(body, radix: 10)
+            }
+            if let scalarValue, let scalar = UnicodeScalar(scalarValue) {
+                result.replaceCharacters(in: match.range, with: String(scalar))
+            }
+        }
+        return result as String
     }
 
     private static func extractHref(from tag: String) -> URL? {

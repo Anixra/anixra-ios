@@ -152,9 +152,12 @@ struct ChannelDetailView: View {
     private func channelHeader(_ channel: FeedChannel, model: ChannelDetailViewModel) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let cover = channel.coverURL {
-                PosterImage(url: cover)
+                Color.clear
                     .frame(height: 140)
                     .frame(maxWidth: .infinity)
+                    .overlay {
+                        PosterImage(url: cover)
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             HStack(spacing: 12) {

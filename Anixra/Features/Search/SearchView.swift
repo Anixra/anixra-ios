@@ -424,9 +424,9 @@ enum SearchScope: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .releases: "Релизы"
-        case .profiles: "Профили"
-        case .collections: "Коллекции"
-        case .articles: "Статьи"
+        case .profiles: "Люди"
+        case .collections: "Списки"
+        case .articles: "Посты"
         case .channels: "Каналы"
         }
     }
@@ -1073,12 +1073,12 @@ struct FiltersView: View {
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
             }
-            LabeledContent("Длительность от, мин") {
+            LabeledContent("Длит. от, мин") {
                 TextField("—", text: durationFromText)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
             }
-            LabeledContent("Длительность до, мин") {
+            LabeledContent("Длит. до, мин") {
                 TextField("—", text: durationToText)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
@@ -1105,7 +1105,7 @@ struct FiltersView: View {
         } header: {
             Text("Возрастной рейтинг")
         } footer: {
-            Text("Значения 1–5 и подписи 0+/6+/12+/16+/18+ — из AniX FiltersModal; в AnixDart enum только 1–4, поэтому 18+ требует живой проверки.")
+            Text("Показывать релизы с выбранным возрастным рейтингом.")
         }
     }
 
