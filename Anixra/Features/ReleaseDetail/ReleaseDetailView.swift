@@ -199,6 +199,32 @@ final class ReleaseDetailViewModel {
         }
     }
 
+    @discardableResult
+    func reportPreviewComment(_ comment: ReleaseComment, reason: Int, message: String) async -> Bool {
+        do {
+            _ = try await api.reportReleaseComment(
+                ReleaseCommentReportRequest(entityId: comment.id, message: message, reason: reason)
+            )
+            return true
+        } catch {
+            actionError = descriptiveMessage(for: error)
+            return false
+        }
+    }
+
+    func deletePreviewComment(_ comment: ReleaseComment) async {
+        do {
+            _ = try await api.deleteReleaseComment(commentId: comment.id)
+            if var current = release {
+                current.previewComments.removeAll { $0.id == comment.id }
+                current.commentCount = max(0, current.commentCount - 1)
+                release = current
+            }
+        } catch {
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
     nonisolated static func scoreDelta(from oldVote: Int, to newVote: Int) -> Int {
         func value(_ v: Int) -> Int {
             switch v {
@@ -258,6 +284,8 @@ struct ReleaseDetailView: View {
     @State private var commentDraft = ""
     @State private var commentSpoiler = false
     @State private var replyingToComment: ReleaseComment?
+    @State private var reportingComment: ReleaseComment?
+    @State private var deletingComment: ReleaseComment?
 
     private let commentsAnchorID = "release.comments.section"
 
@@ -360,34 +388,31 @@ struct ReleaseDetailView: View {
                     .environment(environment)
             }
         }
+        .sheet(item: $reportingComment) { target in
+            CommentReportSheet(comment: target) { reason, message in
+                await model?.reportPreviewComment(target, reason: reason, message: message) ?? false
+            }
+        }
+        .confirmationDialog(
+            "Удалить комментарий?",
+            isPresented: Binding(
+                get: { deletingComment != nil },
+                set: { if !$0 { deletingComment = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Удалить", role: .destructive) {
+                if let target = deletingComment {
+                    deletingComment = nil
+                    Task { await model?.deletePreviewComment(target) }
+                }
+            }
+            Button("Отмена", role: .cancel) { deletingComment = nil }
+        }
         .toolbar {
             if let release = model?.release {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button {
-                            showsStreamingPlatforms = true
-                        } label: {
-                            Label("Где посмотреть / Источники", systemImage: "play.tv")
-                        }
-                        Button {
-                            showsEpisodes = true
-                        } label: {
-                            Label("Озвучки и серии", systemImage: "waveform")
-                        }
-                        Divider()
-                        Button {
-                            showsAddToCollection = true
-                        } label: {
-                            Label("Добавить в коллекцию", systemImage: "folder.badge.plus")
-                        }
-                        if (model?.releaseCollectionsTotal ?? 0) > 0 {
-                            Button {
-                                showsReleaseCollections = true
-                            } label: {
-                                Label("В коллекциях (\(model?.releaseCollectionsTotal ?? 0))", systemImage: "square.stack.3d.up")
-                            }
-                        }
-                        Divider()
                         if let shareURL = URL(string: "https://anixart.tv/release/\(release.id)") {
                             ShareLink(item: shareURL) {
                                 Label("Поделиться", systemImage: "square.and.arrow.up")
@@ -1693,10 +1718,12 @@ struct ReleaseDetailView: View {
                 .padding(.horizontal, 16)
 
             if !release.previewComments.isEmpty {
+                let currentProfileID = environment.session.profile?.id
                 VStack(spacing: 10) {
                     ForEach(release.previewComments.prefix(5)) { comment in
                         ReleaseCommentRow(
                             comment: comment,
+                            isOwn: currentProfileID != nil && currentProfileID == comment.profile?.id,
                             onReply: { target in
                                 guard environment.session.isSignedIn else {
                                     showsAuth = true
@@ -1705,6 +1732,16 @@ struct ReleaseDetailView: View {
                                 withAnimation(.snappy) {
                                     replyingToComment = target
                                 }
+                            },
+                            onDelete: { target in
+                                deletingComment = target
+                            },
+                            onReport: { target in
+                                guard environment.session.isSignedIn else {
+                                    showsAuth = true
+                                    return
+                                }
+                                reportingComment = target
                             },
                             onVote: { target, voteDirection in
                                 guard environment.session.isSignedIn else {

@@ -181,6 +181,15 @@ struct RootTabView: View {
         .fullScreenCover(item: $playback.presentedRequest) { request in
             AnixraPlayerView(request: request)
         }
+        .sheet(item: $playback.externalPlatformsRelease) { release in
+            ReleaseStreamingPlatformsSheet(
+                release: release,
+                initialPlatforms: []
+            ) {
+                playback.present(release: release)
+            }
+            .environment(environment)
+        }
         // One place owns the theme, and it is a real view body so a change in
         // Settings re-renders immediately. `nil` keeps the system choice; an
         // explicit value overrides it for every screen, tabs and sheets alike.

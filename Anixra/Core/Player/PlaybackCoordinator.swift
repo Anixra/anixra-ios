@@ -16,6 +16,7 @@ struct PlaybackRequest: Identifiable {
 @MainActor
 final class PlaybackCoordinator {
     var presentedRequest: PlaybackRequest?
+    var externalPlatformsRelease: AnimeRelease?
     private(set) var viewModel: PlayerViewModel?
 
     let pictureInPicture = PictureInPictureManager()
@@ -81,6 +82,15 @@ final class PlaybackCoordinator {
             keepsControlsVisible: keepsControls
         )
         model.onRequestClose = { [weak self] in self?.closePlayer() }
+        model.onOpenExternalPlatforms = { [weak self] in
+            guard let self else { return }
+            let target = request.release
+            self.closePlayer()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(320))
+                self?.externalPlatformsRelease = target
+            }
+        }
         model.onEpisodeStarted = { [weak self] release, episode in
             self?.markRemoteHistory(release: release, episode: episode)
         }

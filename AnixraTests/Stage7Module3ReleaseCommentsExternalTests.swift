@@ -71,4 +71,69 @@ struct Stage7Module3ReleaseCommentsExternalTests {
         #expect(services.map(\.id) == ["kinopoisk", "vkvideo", "rutube", "shikimori"])
         #expect(services.allSatisfy { $0.url.scheme == "https" })
     }
+
+    @Test("SourcesResponse decodes Jackson @id integer back-references on multi-source dubbers like AniLiberty")
+    func sourcesResponseJacksonBackReference() throws {
+        let raw = Data("""
+        {
+          "code": 0,
+          "sources": [
+            {
+              "@id": 1,
+              "id": 412,
+              "type": {
+                "@id": 2,
+                "id": 365,
+                "name": "AniLiberty",
+                "is_sub": false,
+                "episodes_count": 12,
+                "view_count": 0,
+                "pinned": false,
+                "quality": 0
+              },
+              "name": "Kodik",
+              "episodes_count": 12,
+              "quality": 0
+            },
+            {
+              "@id": 3,
+              "id": 413,
+              "type": 2,
+              "name": "Liberty",
+              "episodes_count": 10,
+              "quality": 0
+            }
+          ]
+        }
+        """.utf8)
+        let decoded = try JSONDecoder().decode(SourcesResponse.self, from: raw)
+        #expect(decoded.sources.count == 2)
+        #expect(decoded.sources[0].name == "Kodik")
+        #expect(decoded.sources[1].name == "Liberty")
+        #expect(decoded.sources[1].type.id == 365)
+        #expect(decoded.sources[1].type.name == "AniLiberty")
+
+        // Default selection picks Kodik first when no preferred source is set
+        let reversed = [decoded.sources[1], decoded.sources[0]]
+        #expect(PlaybackSelectionPolicy.source(in: reversed, preferredID: nil)?.name == "Kodik")
+        #expect(PlaybackSelectionPolicy.source(in: reversed, preferredID: 413)?.name == "Liberty")
+    }
+
+    @Test("AllVideoExtractor (CVH) and VKVideoExtractor parse multi-quality direct streams")
+    func allVideoAndVKExtractors() throws {
+        let cvhHTML = """
+        <script>new Playerjs({file:"[720p]https://cdn.test/720.mp4,[1080p]https://cdn.test/1080.mp4"});</script>
+        """
+        let cvhURL = try #require(URL(string: "https://secvideo1.online/embed/123"))
+        let cvhStreams = try AllVideoExtractor.parse(html: cvhHTML, originalURL: cvhURL)
+        #expect(cvhStreams.map(\.quality) == ["1080p", "720p"])
+
+        let vkHTML = """
+        {"url720":"https:\\/\\/vkvd.test\\/v720.mp4","url1080":"https:\\/\\/vkvd.test\\/v1080.mp4"}
+        """
+        let vkURL = try #require(URL(string: "https://vkvideo.ru/video_ext.php?oid=-1&id=2"))
+        let vkStreams = try VKVideoExtractor.parse(html: vkHTML, originalURL: vkURL)
+        #expect(vkStreams.map(\.quality) == ["1080p", "720p"])
+        #expect(vkStreams.first?.url.absoluteString == "https://vkvd.test/v1080.mp4")
+    }
 }

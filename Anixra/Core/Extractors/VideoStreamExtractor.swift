@@ -50,6 +50,8 @@ struct VideoExtractorResolver: Sendable {
     private let mailru = MailRuExtractor()
     private let sovet = SovetRomanticaExtractor()
     private let studiomir = StudioMirExtractor()
+    private let allvideo = AllVideoExtractor()
+    private let vkvideo = VKVideoExtractor()
     private let fallback = WebFallbackExtractor()
 
     func streams(for url: URL) async throws -> [VideoStream] {
@@ -59,6 +61,20 @@ struct VideoExtractorResolver: Sendable {
         }
         if ["anilibria.tv", "new.anilib.one", "anixart.libria.fun", "anilibria.top", "aniliberty.top"].contains(host) {
             return try await liberty.extract(from: url)
+        }
+        if host == "vk.com" || host.hasSuffix(".vk.com") || host == "vkvideo.ru" || host.hasSuffix(".vkvideo.ru") {
+            do {
+                return try await vkvideo.extract(from: url)
+            } catch {
+                return try await fallback.extract(from: url)
+            }
+        }
+        if ["secvideo1.online", "csst.online", "sstrge.online"].contains(host) || host.contains("cdnvideohub") {
+            do {
+                return try await allvideo.extract(from: url)
+            } catch {
+                return try await fallback.extract(from: url)
+            }
         }
         if host.contains("sibnet.ru") {
             return try await sibnet.extract(from: url)

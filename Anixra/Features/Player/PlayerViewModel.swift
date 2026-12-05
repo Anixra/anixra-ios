@@ -55,6 +55,7 @@ final class PlayerViewModel {
     private(set) var isSpeedBoostActive = false
 
     var onRequestClose: (() -> Void)?
+    var onOpenExternalPlatforms: (() -> Void)?
     var onEpisodeStarted: ((AnimeRelease, Episode) -> Void)?
     var onEpisodeWatched: ((AnimeRelease, Episode) -> Void)?
     var onSnapshotUpdated: ((PlaybackSnapshot, AnimeRelease, Episode?) -> Void)?
@@ -190,56 +191,105 @@ final class PlayerViewModel {
             try Task.checkCancellation()
             dubbers = dubberList
             dubbersState = dubberList.isEmpty ? .empty : .loaded
-            guard let dubber = PlaybackSelectionPolicy.dubber(
-                in: dubberList,
+            let candidateDubbers = PlaybackSelectionPolicy.orderedDubbers(
+                dubberList,
                 preferredID: preferences.preferredDubberID
-            ) else {
+            )
+            guard let primaryDubber = candidateDubbers.first else {
                 throw PlayerLoadError.noDubbers
             }
-            selectedDubber = dubber
 
-            phase = .loadingSources
-            sourcesState = .loading
-            let sourceList = try await resolver.sources(releaseId: releaseID, typeId: dubber.id)
-            try Task.checkCancellation()
-            sources = sourceList
-            sourcesState = sourceList.isEmpty ? .empty : .loaded
-            guard let source = PlaybackSelectionPolicy.source(
-                in: sourceList,
-                preferredID: preferences.preferredSourceID
-            ) else {
-                throw PlayerLoadError.noSources
+            var lastError: Error = PlayerLoadError.noSources
+            var firstFailedSourceName: String?
+            var firstFailedDubberName: String?
+
+            // Multi-stage fallback: try primary dubber's ordered sources (Kodik first by default),
+            // then up to 2 fallback dubbers if the initial dubber has no playable stream.
+            for (dubberIdx, dubber) in candidateDubbers.prefix(3).enumerated() {
+                selectedDubber = dubber
+                phase = .loadingSources
+                sourcesState = .loading
+                let sourceList: [VideoSource]
+                do {
+                    sourceList = try await resolver.sources(releaseId: releaseID, typeId: dubber.id)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    lastError = error
+                    if dubberIdx == 0 { firstFailedDubberName = dubber.name }
+                    continue
+                }
+                try Task.checkCancellation()
+                sources = sourceList
+                sourcesState = sourceList.isEmpty ? .empty : .loaded
+
+                let candidateSources = PlaybackSelectionPolicy.orderedSources(
+                    sourceList,
+                    preferredID: dubberIdx == 0 ? preferences.preferredSourceID : nil
+                )
+                guard !candidateSources.isEmpty else {
+                    lastError = PlayerLoadError.noSources
+                    if dubberIdx == 0 { firstFailedDubberName = dubber.name }
+                    continue
+                }
+
+                for (sourceIdx, source) in candidateSources.enumerated() {
+                    selectedSource = source
+                    phase = .loadingEpisodes
+                    episodesState = .loading
+                    do {
+                        let episodeList = try await resolver.episodes(
+                            releaseId: releaseID,
+                            typeId: dubber.id,
+                            sourceId: source.id
+                        )
+                        try Task.checkCancellation()
+                        episodes = episodeList
+                        episodesState = episodeList.isEmpty ? .empty : .loaded
+
+                        let target = preferredEpisode ?? lastWatchedPosition()
+                        guard let episode = PlaybackSelectionPolicy.episode(in: episodeList, matching: target)
+                                ?? PlaybackSelectionPolicy.first(in: episodeList) else {
+                            throw PlayerLoadError.noEpisodes
+                        }
+
+                        let config = try await resolve(
+                            dubber: dubber,
+                            source: source,
+                            episodes: episodeList,
+                            episode: episode
+                        )
+                        try Task.checkCancellation()
+                        try await apply(config, resumeAt: nil, shouldPlay: true)
+
+                        if dubberIdx > 0, let failedDub = firstFailedDubberName {
+                            showNotice("Озвучка «\(failedDub)» недоступна — переключено на «\(dubber.name)»")
+                        } else if sourceIdx > 0, let failedSrc = firstFailedSourceName {
+                            showNotice("Плеер \(failedSrc) недоступен — переключено на \(source.name)")
+                        }
+                        return
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        lastError = error
+                        if dubberIdx == 0 && sourceIdx == 0 {
+                            firstFailedSourceName = source.name
+                        }
+                    }
+                }
+                if dubberIdx == 0 {
+                    firstFailedDubberName = dubber.name
+                }
             }
-            selectedSource = source
 
-            phase = .loadingEpisodes
-            episodesState = .loading
-            let episodeList = try await resolver.episodes(
-                releaseId: releaseID,
-                typeId: dubber.id,
-                sourceId: source.id
-            )
-            try Task.checkCancellation()
-            episodes = episodeList
-            episodesState = episodeList.isEmpty ? .empty : .loaded
-            let target = preferredEpisode ?? lastWatchedPosition()
-            guard let episode = PlaybackSelectionPolicy.episode(in: episodeList, matching: target)
-                    ?? PlaybackSelectionPolicy.first(in: episodeList) else {
-                throw PlayerLoadError.noEpisodes
+            // All candidates failed: keep primary dubber/sources visible if available, then present error.
+            if selectedDubber == nil {
+                selectedDubber = primaryDubber
             }
-
-            let config = try await resolve(
-                dubber: dubber,
-                source: source,
-                episodes: episodeList,
-                episode: episode
-            )
-            try Task.checkCancellation()
-            try await apply(config, resumeAt: nil, shouldPlay: true)
+            throw lastError
         } catch is CancellationError {
             return
         } catch {
-            // The panel for the step that failed must not keep saying "loading".
             markCurrentListFailed(error)
             present(error)
         }
@@ -273,41 +323,59 @@ final class PlayerViewModel {
                 let sourceList = try await self.resolver.sources(releaseId: self.release.id, typeId: dubber.id)
                 try Task.checkCancellation()
                 guard self.operationID == id else { return }
-                guard let source = PlaybackSelectionPolicy.source(
-                    in: sourceList,
+                let orderedSources = PlaybackSelectionPolicy.orderedSources(
+                    sourceList,
                     preferredID: self.preferences.preferredSourceID
-                ) else {
+                )
+                guard !orderedSources.isEmpty else {
                     throw PlayerLoadError.noSources
                 }
-                let episodeList = try await self.resolver.episodes(
-                    releaseId: self.release.id,
-                    typeId: dubber.id,
-                    sourceId: source.id
-                )
-                try Task.checkCancellation()
-                guard self.operationID == id else { return }
-                guard let episode = PlaybackSelectionPolicy.episode(in: episodeList, matching: targetPosition) else {
-                    throw PlayerLoadError.episodeUnavailable(
-                        position: targetPosition ?? 0,
-                        dubber: dubber.name
-                    )
+
+                var lastError: Error = PlayerLoadError.noSources
+                var applied = false
+                for source in orderedSources {
+                    do {
+                        let episodeList = try await self.resolver.episodes(
+                            releaseId: self.release.id,
+                            typeId: dubber.id,
+                            sourceId: source.id
+                        )
+                        try Task.checkCancellation()
+                        guard self.operationID == id else { return }
+                        guard let episode = PlaybackSelectionPolicy.episode(in: episodeList, matching: targetPosition)
+                                ?? (targetPosition == nil ? PlaybackSelectionPolicy.first(in: episodeList) : nil) else {
+                            throw PlayerLoadError.episodeUnavailable(
+                                position: targetPosition ?? 0,
+                                dubber: dubber.name
+                            )
+                        }
+                        let config = try await self.resolve(
+                            dubber: dubber,
+                            source: source,
+                            episodes: episodeList,
+                            episode: episode
+                        )
+                        guard self.operationID == id else { return }
+                        try await self.apply(
+                            config,
+                            resumeAt: self.resumePosition(for: episode, preserving: true),
+                            shouldPlay: shouldPlay
+                        )
+                        guard self.operationID == id else { return }
+                        self.sources = sourceList
+                        self.sourcesState = sourceList.isEmpty ? .empty : .loaded
+                        self.endOperation(id)
+                        applied = true
+                        break
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        lastError = error
+                    }
                 }
-                let config = try await self.resolve(
-                    dubber: dubber,
-                    source: source,
-                    episodes: episodeList,
-                    episode: episode
-                )
-                guard self.operationID == id else { return }
-                try await self.apply(
-                    config,
-                    resumeAt: self.resumePosition(for: episode, preserving: true),
-                    shouldPlay: shouldPlay
-                )
-                guard self.operationID == id else { return }
-                self.sources = sourceList
-                self.sourcesState = sourceList.isEmpty ? .empty : .loaded
-                self.endOperation(id)
+                if !applied {
+                    throw lastError
+                }
             } catch is CancellationError {
             } catch {
                 self.failOperation(id, error: error)

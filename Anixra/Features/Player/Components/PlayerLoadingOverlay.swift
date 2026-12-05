@@ -51,22 +51,53 @@ struct PlayerLoadingOverlay: View {
                 .foregroundStyle(.white.opacity(0.75))
                 .multilineTextAlignment(.center)
 
-            HStack(spacing: 10) {
-                Button("Повторить") {
-                    model.retry()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.indigo)
-
-                if let url = model.webFallback?.url {
-                    Button("В браузере") {
-                        UIApplication.shared.open(url)
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button("Повторить") {
+                        model.retry()
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.white)
-                } else if !model.sources.isEmpty {
-                    Button("Другой источник") {
-                        model.open(.sources)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.accentColor)
+
+                    if let url = model.webFallback?.url {
+                        Button("В браузере") {
+                            UIApplication.shared.open(url)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.white)
+                    } else if !model.sources.isEmpty {
+                        Button("Сменить плеер") {
+                            model.open(.sources)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.white)
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    if model.webFallback?.url != nil, !model.sources.isEmpty {
+                        Button("Сменить плеер") {
+                            model.open(.sources)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.white)
+                    }
+
+                    if model.dubbers.count > 1 {
+                        Button("Сменить озвучку") {
+                            model.open(.dubbers)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.white)
+                    }
+                }
+
+                if let openExternal = model.onOpenExternalPlatforms {
+                    Button {
+                        openExternal()
+                    } label: {
+                        Label("Где посмотреть (внешние сервисы)", systemImage: "play.tv")
+                            .font(.system(size: 13, weight: .semibold))
                     }
                     .buttonStyle(.bordered)
                     .tint(.white)

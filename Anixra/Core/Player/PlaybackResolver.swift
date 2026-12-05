@@ -111,17 +111,45 @@ struct PlaybackResolver: PlaybackResolving {
 /// Pure selection rules, so auto-selection is testable without networking.
 enum PlaybackSelectionPolicy {
     static func dubber(in dubbers: [Dubber], preferredID: Int?) -> Dubber? {
-        if let preferredID, let match = dubbers.first(where: { $0.id == preferredID }) {
-            return match
-        }
-        return dubbers.first
+        orderedDubbers(dubbers, preferredID: preferredID).first
     }
 
-    static func source(in sources: [VideoSource], preferredID: Int?) -> VideoSource? {
-        if let preferredID, let match = sources.first(where: { $0.id == preferredID }) {
-            return match
+    static func orderedDubbers(_ dubbers: [Dubber], preferredID: Int?) -> [Dubber] {
+        guard let preferredID,
+              let idx = dubbers.firstIndex(where: { $0.id == preferredID }) else {
+            return dubbers
         }
-        return sources.first
+        var copy = dubbers
+        let preferred = copy.remove(at: idx)
+        copy.insert(preferred, at: 0)
+        return copy
+    }
+
+    /// Selects the preferred source when present; otherwise defaults to Kodik first,
+    /// then Liberty/AniLibria, then the first available source.
+    static func source(in sources: [VideoSource], preferredID: Int?) -> VideoSource? {
+        orderedSources(sources, preferredID: preferredID).first
+    }
+
+    static func orderedSources(_ sources: [VideoSource], preferredID: Int?) -> [VideoSource] {
+        guard !sources.isEmpty else { return [] }
+        let scored = sources.enumerated().sorted { lhs, rhs in
+            let lRank = sourcePriority(lhs.element, preferredID: preferredID)
+            let rRank = sourcePriority(rhs.element, preferredID: preferredID)
+            if lRank != rRank { return lRank < rRank }
+            return lhs.offset < rhs.offset
+        }
+        return scored.map(\.element)
+    }
+
+    private static func sourcePriority(_ source: VideoSource, preferredID: Int?) -> Int {
+        if let preferredID, source.id == preferredID { return 0 }
+        let name = source.name.lowercased()
+        if name.contains("kodik") { return 1 }
+        if name.contains("liberty") || name.contains("anilibria") || name.contains("libria") { return 2 }
+        if name.contains("sibnet") { return 3 }
+        if name.contains("vk") { return 4 }
+        return 5
     }
 
     static func episode(in episodes: [Episode], matching position: Int?) -> Episode? {

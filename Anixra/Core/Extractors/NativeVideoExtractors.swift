@@ -433,3 +433,104 @@ struct StudioMirExtractor: VideoStreamExtractor {
         return streams
     }
 }
+
+// MARK: - AllVideo / CVH (secvideo1.online, csst.online, sstrge.online)
+
+struct AllVideoExtractor: VideoStreamExtractor {
+    private let session: URLSession
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    func extract(from url: URL) async throws -> [VideoStream] {
+        let (html, _) = try await ExtractorHTTP.fetchString(url: url, session: session)
+        return try Self.parse(html: html, originalURL: url)
+    }
+
+    static func parse(html: String, originalURL: URL) throws -> [VideoStream] {
+        guard let fileMatch = ExtractorHTTP.firstCapture(pattern: #"file:\s*"([^"]+)""#, in: html),
+              fileMatch.count > 1 else {
+            throw ExtractorError.noStreams
+        }
+        let rawList = fileMatch[1].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawList.isEmpty else { throw ExtractorError.noStreams }
+
+        let headers = [
+            "User-Agent": KodikExtractor.browserUserAgent,
+            "Referer": originalURL.absoluteString,
+        ]
+        let matches = ExtractorHTTP.allCaptures(pattern: #"\[([0-9]+p)\]([^,]+)"#, in: rawList)
+        var streams: [VideoStream] = []
+        for match in matches where match.count > 2 {
+            let quality = match[1]
+            let rawURL = match[2].trimmingCharacters(in: .whitespacesAndNewlines)
+            if let streamURL = URL(string: rawURL) {
+                let kind: VideoStreamKind = rawURL.lowercased().contains(".m3u8") ? .hls : .mp4
+                streams.append(VideoStream(quality: quality, url: streamURL, headers: headers, kind: kind, opening: nil, ending: nil))
+            }
+        }
+        if streams.isEmpty, let directURL = URL(string: rawList) {
+            let kind: VideoStreamKind = rawList.lowercased().contains(".m3u8") ? .hls : .mp4
+            return [VideoStream(quality: "Default", url: directURL, headers: headers, kind: kind, opening: nil, ending: nil)]
+        }
+        guard !streams.isEmpty else { throw ExtractorError.noStreams }
+        return streams.sorted { $0.height > $1.height }
+    }
+}
+
+// MARK: - VK Video (vk.com / vkvideo.ru)
+
+struct VKVideoExtractor: VideoStreamExtractor {
+    private let session: URLSession
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    func extract(from url: URL) async throws -> [VideoStream] {
+        let headers = [
+            "Referer": "https://vkvideo.ru/",
+            "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
+        ]
+        let (html, _) = try await ExtractorHTTP.fetchString(url: url, headers: headers, session: session)
+        return try Self.parse(html: html, originalURL: url)
+    }
+
+    static func parse(html: String, originalURL: URL) throws -> [VideoStream] {
+        let headers = [
+            "User-Agent": KodikExtractor.browserUserAgent,
+            "Referer": originalURL.absoluteString,
+        ]
+        var streams: [VideoStream] = []
+        let mp4Keys: [(pattern: String, quality: String)] = [
+            (#""(?:url|mp4_)2160"\s*:\s*"(https?:[^"]+)""#, "2160p"),
+            (#""(?:url|mp4_)1440"\s*:\s*"(https?:[^"]+)""#, "1440p"),
+            (#""(?:url|mp4_)1080"\s*:\s*"(https?:[^"]+)""#, "1080p"),
+            (#""(?:url|mp4_)720"\s*:\s*"(https?:[^"]+)""#, "720p"),
+            (#""(?:url|mp4_)480"\s*:\s*"(https?:[^"]+)""#, "480p"),
+            (#""(?:url|mp4_)360"\s*:\s*"(https?:[^"]+)""#, "360p"),
+            (#""(?:url|mp4_)240"\s*:\s*"(https?:[^"]+)""#, "240p"),
+        ]
+        var seenQualities: Set<String> = []
+        for entry in mp4Keys {
+            if let match = ExtractorHTTP.firstCapture(pattern: entry.pattern, in: html),
+               match.count > 1 {
+                let unescaped = match[1].replacingOccurrences(of: #"\/"#, with: "/")
+                if let streamURL = URL(string: unescaped), seenQualities.insert(entry.quality).inserted {
+                    streams.append(VideoStream(quality: entry.quality, url: streamURL, headers: headers, kind: .mp4, opening: nil, ending: nil))
+                }
+            }
+        }
+        if streams.isEmpty,
+           let hlsMatch = ExtractorHTTP.firstCapture(pattern: #""hls(?:_ondemand)?"\s*:\s*"(https?:[^"]+)""#, in: html),
+           hlsMatch.count > 1 {
+            let unescaped = hlsMatch[1].replacingOccurrences(of: #"\/"#, with: "/")
+            if let hlsURL = URL(string: unescaped) {
+                streams.append(VideoStream(quality: "Auto", url: hlsURL, headers: headers, kind: .hls, opening: nil, ending: nil))
+            }
+        }
+        guard !streams.isEmpty else { throw ExtractorError.noStreams }
+        return streams.sorted { $0.height > $1.height }
+    }
+}

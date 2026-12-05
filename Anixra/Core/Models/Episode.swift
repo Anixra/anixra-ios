@@ -80,7 +80,14 @@ struct VideoSource: Codable, Sendable, Hashable, Identifiable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.decodeLossyInt(forKey: .id)
-        type = try c.decode(Dubber.self, forKey: .type)
+        if let decodedDubber = try? c.decode(Dubber.self, forKey: .type) {
+            type = decodedDubber
+        } else if let refID = try? c.decode(Int.self, forKey: .type) {
+            // Jackson @JsonIdentityInfo serializes repeated Dubber references as an integer `@id`.
+            type = Dubber(id: refID, name: "")
+        } else {
+            type = Dubber(id: 0, name: "")
+        }
         name = c.decodeLossyString(forKey: .name)
         episodesCount = c.decodeLossyInt(forKey: .episodesCount)
         quality = c.decodeLossyInt(forKey: .quality)
@@ -190,7 +197,30 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
         self.isWatched = isWatched
     }
 }
-struct SourcesResponse: Codable, Sendable { var code: Int; var sources: [VideoSource] }
+struct SourcesResponse: Codable, Sendable {
+    var code: Int
+    var sources: [VideoSource]
+
+    enum CodingKeys: String, CodingKey { case code, sources }
+
+    init(code: Int = 0, sources: [VideoSource] = []) {
+        self.code = code
+        self.sources = sources
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = c.decodeLossyInt(forKey: .code)
+        var decoded = c.decodeLossyArray(VideoSource.self, forKey: .sources)
+        // Hydrate Jackson `@JsonIdentityInfo` integer back-references with the first full Dubber.
+        if let canonicalDubber = decoded.first(where: { !$0.type.name.isEmpty })?.type {
+            for idx in decoded.indices where decoded[idx].type.name.isEmpty {
+                decoded[idx].type = canonicalDubber
+            }
+        }
+        sources = decoded
+    }
+}
 struct EpisodesResponse: Codable, Sendable { var code: Int; var episodes: [Episode] }
 /// `GET episode/target/{release}/{source}/{position}`. With `?download=true`
 /// the same path answers the download variant: `download_speed_limit` appears

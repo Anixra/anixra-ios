@@ -760,7 +760,7 @@ struct ReleaseCommentRow: View {
     }
 }
 
-private struct CommentReportSheet: View {
+struct CommentReportSheet: View {
     let comment: ReleaseComment
     let submit: (Int, String) async -> Bool
 
