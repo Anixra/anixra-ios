@@ -472,6 +472,7 @@ struct CollectionsHubView: View {
     @State private var searchQuery = ""
     @State private var searchedCollections: [ProfileCollection] = []
     @State private var isSearching = false
+    @State private var catalogGeneration = 0
 
     private var trimmedQuery: String {
         searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -575,12 +576,10 @@ struct CollectionsHubView: View {
             .frame(maxWidth: .infinity, minHeight: 240)
             .padding(.horizontal, 16)
         } else {
-            VStack(spacing: 10) {
-                ForEach(searchedCollections) { collection in
-                    collectionListRow(collection)
-                }
+            ForEach(searchedCollections) { collection in
+                collectionListRow(collection)
+                    .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
         }
     }
 
@@ -672,48 +671,46 @@ struct CollectionsHubView: View {
         .contentMargins(.horizontal, 16, for: .scrollContent)
     }
 
+    @ViewBuilder
     private var allCollectionsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Все коллекции")
-                        .font(.title3.weight(.bold))
-                    if totalCount > 0 {
-                        Text("\(totalCount.formatted()) подборок")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                Menu {
-                    Picker("Сортировка", selection: $sortMode) {
-                        ForEach(SortMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(sortMode.title)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Все коллекции")
+                    .font(.title3.weight(.bold))
+                if totalCount > 0 {
+                    Text("\(totalCount.formatted()) подборок")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 16)
-
-            if allCollections.isEmpty && isLoading {
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 160)
-            } else {
-                VStack(spacing: 10) {
-                    ForEach(allCollections) { collection in
-                        collectionListRow(collection)
+            Spacer()
+            Menu {
+                Picker("Сортировка", selection: $sortMode) {
+                    ForEach(SortMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
                     }
                 }
-                .padding(.horizontal, 16)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(sortMode.title)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+            }
+        }
+        .padding(.horizontal, 16)
+
+        if allCollections.isEmpty && isLoading {
+            ProgressView()
+                .frame(maxWidth: .infinity, minHeight: 160)
+        } else {
+            LazyVStack(spacing: 10) {
+                ForEach(allCollections) { collection in
+                    collectionListRow(collection)
+                }
 
                 if isLoadingMore {
                     ProgressView()
@@ -722,11 +719,12 @@ struct CollectionsHubView: View {
                 } else if hasMore {
                     Color.clear
                         .frame(height: 1)
-                        .onAppear {
-                            Task { await loadMore() }
+                        .task(id: nextPage) {
+                            await loadMore()
                         }
                 }
             }
+            .padding(.horizontal, 16)
         }
     }
 
@@ -802,9 +800,15 @@ struct CollectionsHubView: View {
     }
 
     private func reloadCatalogOnly() async {
-        guard !isLoading else { return }
+        catalogGeneration += 1
+        let gen = catalogGeneration
         isLoading = true
-        defer { isLoading = false }
+        isLoadingMore = false
+        defer {
+            if catalogGeneration == gen {
+                isLoading = false
+            }
+        }
         let initialPrevious = sortMode == .random ? -1 : 0
         do {
             let page = try await environment.api.collectionsAll(
@@ -813,12 +817,14 @@ struct CollectionsHubView: View {
                 whereFilter: 1,
                 sort: sortMode.rawValue
             )
+            guard catalogGeneration == gen else { return }
             allCollections = Self.unique(page.content)
             totalCount = page.totalCount
             previousPage = 0
             nextPage = 1
             hasMore = page.content.count >= 25
         } catch {
+            guard catalogGeneration == gen else { return }
             if !(error is CancellationError) {
                 errorMessage = descriptiveMessage(for: error)
             }
@@ -827,8 +833,13 @@ struct CollectionsHubView: View {
 
     private func loadMore() async {
         guard hasMore, !isLoading, !isLoadingMore else { return }
+        let gen = catalogGeneration
         isLoadingMore = true
-        defer { isLoadingMore = false }
+        defer {
+            if catalogGeneration == gen {
+                isLoadingMore = false
+            }
+        }
         let pageNumber = nextPage
         let prev = previousPage
         do {
@@ -838,6 +849,7 @@ struct CollectionsHubView: View {
                 whereFilter: 1,
                 sort: sortMode.rawValue
             )
+            guard catalogGeneration == gen else { return }
             let existing = Set(allCollections.map(\.id))
             let fresh = page.content.filter { !existing.contains($0.id) }
             allCollections.append(contentsOf: fresh)
@@ -845,6 +857,7 @@ struct CollectionsHubView: View {
             nextPage = pageNumber + 1
             hasMore = page.content.count >= 25 && !fresh.isEmpty
         } catch {
+            guard catalogGeneration == gen else { return }
             hasMore = false
         }
     }
