@@ -292,6 +292,29 @@ struct Page<Response: Decodable & Sendable>: Decodable, Sendable {
         case totalPageCount = "total_page_count"
         case currentPage = "current_page"
     }
+
+    init(
+        code: Int = 0,
+        content: [Response],
+        totalCount: Int = 0,
+        totalPageCount: Int = 0,
+        currentPage: Int = 0
+    ) {
+        self.code = code
+        self.content = content
+        self.totalCount = totalCount
+        self.totalPageCount = totalPageCount
+        self.currentPage = currentPage
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = c.decodeLossyInt(forKey: .code)
+        content = (try? c.decodeIfPresent([Response].self, forKey: .content)) ?? []
+        totalCount = c.decodeLossyInt(forKey: .totalCount)
+        totalPageCount = c.decodeLossyInt(forKey: .totalPageCount)
+        currentPage = c.decodeLossyInt(forKey: .currentPage)
+    }
 }
 
 struct SearchResponse: Codable, Sendable {

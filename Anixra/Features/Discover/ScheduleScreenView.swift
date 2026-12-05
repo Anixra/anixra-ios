@@ -5,7 +5,7 @@ import SwiftUI
 /// schedule disclaimer, displays episode progress per release, and supports
 /// day filtering and instant search.
 struct ScheduleScreenView: View {
-    struct DaySpec: Identifiable, Hashable {
+    struct DaySpec: Identifiable, Hashable, Sendable {
         let weekday: Int // Calendar weekday: 2 = Mon ... 7 = Sat, 1 = Sun
         let shortTitle: String
         let fullTitle: String
@@ -13,7 +13,7 @@ struct ScheduleScreenView: View {
         var id: Int { weekday }
     }
 
-    static let orderedWeekdays: [DaySpec] = [
+    nonisolated static let orderedWeekdays: [DaySpec] = [
         DaySpec(weekday: 2, shortTitle: "Пн", fullTitle: "Понедельник"),
         DaySpec(weekday: 3, shortTitle: "Вт", fullTitle: "Вторник"),
         DaySpec(weekday: 4, shortTitle: "Ср", fullTitle: "Среда"),
@@ -24,7 +24,7 @@ struct ScheduleScreenView: View {
     ]
 
     /// Rotates the week so today comes first, matching `ScheduleUiController`.
-    static func daysStartingToday(todayWeekday: Int = Calendar.current.component(.weekday, from: Date())) -> [DaySpec] {
+    nonisolated static func daysStartingToday(todayWeekday: Int = Calendar.current.component(.weekday, from: Date())) -> [DaySpec] {
         guard let startIdx = orderedWeekdays.firstIndex(where: { $0.weekday == todayWeekday }) else {
             return orderedWeekdays
         }

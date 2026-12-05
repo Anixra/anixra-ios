@@ -3,6 +3,7 @@ import Testing
 @testable import Anixra
 
 @Suite("Stage 7 Module 2 — Discover, Schedule, Collections Hub & Lists Reorder")
+@MainActor
 struct Stage7Module2DiscoverBookmarksTests {
     @Test("LibraryListSection pins Favorites first by default and persists native drag-reorder")
     @MainActor

@@ -435,16 +435,16 @@ struct ReleaseReportSheet: View {
 
 
 struct CollectionsHubView: View {
-    enum SortMode: Int, CaseIterable, Identifiable {
+    enum SortMode: Int, CaseIterable, Identifiable, Sendable {
         case popularSeason = 3
         case popularYear = 2
         case popularAll = 1
         case recent = 5
         case random = 6
 
-        var id: Int { rawValue }
+        nonisolated var id: Int { rawValue }
 
-        var title: String {
+        nonisolated var title: String {
             switch self {
             case .popularSeason: "Популярные за сезон"
             case .popularYear: "Популярные за год"
