@@ -148,51 +148,82 @@ struct BookmarksView: View {
     @State private var model: BookmarksViewModel?
     @State private var authMode: AuthMode?
     @State private var showsCreateCollection = false
+    @State private var isReorderingLists = false
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                if let model {
-                    Picker("Режим", selection: Binding(
-                        get: { model.mode },
-                        set: { model.mode = $0 }
-                    )) {
-                        ForEach(BookmarksViewModel.Mode.allCases) { mode in
-                            Text(mode.title).tag(mode)
+        Group {
+            if let model, model.mode == .lists, isReorderingLists {
+                reorderListsView(model)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 20) {
+                        if let model {
+                            modePicker(model)
+                            content(model)
+
+                            if let message = model.errorMessage {
+                                Text(message)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 16)
+                            }
+                        } else {
+                            ContentUnavailableView(
+                                "Загрузка…",
+                                systemImage: "bookmark",
+                                description: Text("Подготавливаем ваши списки")
+                            )
+                            .frame(maxWidth: .infinity, minHeight: 260)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
-
-                    content(model)
-
-                    if let message = model.errorMessage {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16)
-                    }
-                } else {
-                    ContentUnavailableView(
-                        "Загрузка…",
-                        systemImage: "bookmark",
-                        description: Text("Подготавливаем ваши списки")
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 260)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
                 }
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                .refreshable { await model?.synchronize(environment) }
             }
-            .padding(.top, 4)
-            .padding(.bottom, 24)
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle("Списки")
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
+            if let model {
+                if model.mode == .lists {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            withAnimation(.snappy) {
+                                isReorderingLists.toggle()
+                            }
+                        } label: {
+                            if isReorderingLists {
+                                Text("Готово")
+                                    .fontWeight(.semibold)
+                            } else {
+                                Image(systemName: "arrow.up.arrow.down")
+                            }
+                        }
+                        .accessibilityLabel(isReorderingLists ? "Завершить сортировку списков" : "Порядок списков")
+                    }
+                } else if model.mode == .collections, environment.session.isSignedIn {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            showsCreateCollection = true
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("Создать коллекцию")
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.profile(nil)) {
                     ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
                 }
                 .accessibilityLabel("Профиль")
+            }
+        }
+        .onChange(of: model?.mode) { _, newMode in
+            if newMode != .lists && isReorderingLists {
+                isReorderingLists = false
             }
         }
         .sheet(item: $authMode) { mode in
@@ -206,7 +237,6 @@ struct BookmarksView: View {
             }
             .environment(environment)
         }
-        .refreshable { await model?.synchronize(environment) }
         .onChange(of: environment.session.isSignedIn) { _, _ in
             Task { await model?.synchronize(environment) }
         }
@@ -215,6 +245,85 @@ struct BookmarksView: View {
             model = BookmarksViewModel()
             await model?.synchronize(environment)
         }
+    }
+
+    private func modePicker(_ model: BookmarksViewModel) -> some View {
+        Picker("Режим", selection: Binding(
+            get: { model.mode },
+            set: { model.mode = $0 }
+        )) {
+            ForEach(BookmarksViewModel.Mode.allCases) { mode in
+                Text(mode.title).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 16)
+    }
+
+    private func reorderListsView(_ model: BookmarksViewModel) -> some View {
+        VStack(spacing: 8) {
+            modePicker(model)
+                .padding(.top, 4)
+
+            List {
+                Section {
+                    ForEach(environment.library.listSections) { section in
+                        reorderRow(for: section, model: model)
+                    }
+                    .onMove { indices, newOffset in
+                        environment.library.moveListSections(fromOffsets: indices, toOffset: newOffset)
+                    }
+                } header: {
+                    Text("Перетащите строки, чтобы изменить порядок списков")
+                } footer: {
+                    if environment.library.listSections != LibraryListSection.defaultOrder {
+                        Button("Восстановить порядок по умолчанию") {
+                            withAnimation(.snappy) {
+                                environment.library.resetListSectionsOrder()
+                            }
+                        }
+                        .font(.footnote)
+                        .padding(.top, 6)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .environment(\.editMode, .constant(.active))
+        }
+    }
+
+    private func reorderRow(for section: LibraryListSection, model: BookmarksViewModel) -> some View {
+        let count: Int = {
+            if let status = section.bookmarkStatus {
+                return environment.library.bookmarks.filter { $0.status == status }.count
+            }
+            return model.favoritesTotal
+        }()
+        let symbol = section.bookmarkStatus?.symbolName ?? "heart.fill"
+        let tint: Color = section.bookmarkStatus?.tintColor ?? .pink
+
+        return HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(tint.opacity(0.18))
+                .frame(width: 30, height: 30)
+                .overlay {
+                    Image(systemName: symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+
+            Text(section.title)
+                .font(.body.weight(.semibold))
+
+            Spacer()
+
+            if count > 0 {
+                Text("\(count)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     @ViewBuilder
@@ -231,20 +340,22 @@ struct BookmarksView: View {
 
     private func listsContent(_ model: BookmarksViewModel) -> some View {
         VStack(alignment: .leading, spacing: 22) {
-            ForEach(BookmarkStatus.allCases) { (status: BookmarkStatus) in
-                BookmarkCarouselSection(
-                    status: status,
-                    records: environment.library.bookmarks.filter { $0.status == status },
-                    onMove: { release, target in
-                        Task { try? await environment.setBookmark(release, status: target) }
-                    },
-                    onRemove: { release in
-                        Task { try? await environment.setBookmark(release, status: nil) }
-                    }
-                )
+            ForEach(environment.library.listSections) { section in
+                if let status = section.bookmarkStatus {
+                    BookmarkCarouselSection(
+                        status: status,
+                        records: environment.library.bookmarks.filter { $0.status == status },
+                        onMove: { release, target in
+                            Task { try? await environment.setBookmark(release, status: target) }
+                        },
+                        onRemove: { release in
+                            Task { try? await environment.setBookmark(release, status: nil) }
+                        }
+                    )
+                } else {
+                    favoritesSection(model)
+                }
             }
-
-            favoritesSection(model)
         }
     }
 
@@ -272,16 +383,14 @@ struct BookmarksView: View {
                 Spacer(minLength: 8)
 
                 if environment.session.isSignedIn && !model.favoriteReleases.isEmpty {
-                    NavigationLink {
-                        FavoriteReleasesDetailView()
-                    } label: {
+                    NavigationLink(value: AppRoute.favoriteReleases) {
                         HStack(spacing: 3) {
                             Text("Все")
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
                         }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.indigo)
+                        .foregroundStyle(Color.accentColor)
                     }
                 }
             }
@@ -386,26 +495,21 @@ struct BookmarksView: View {
             .padding(.horizontal, 16)
         } else {
             VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Spacer()
-                    Button {
-                        showsCreateCollection = true
-                    } label: {
-                        Label("Создать коллекцию", systemImage: "plus")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                }
-                .padding(.horizontal, 16)
-
                 if model.savedCollections.isEmpty && model.myCollections.isEmpty {
-                    ContentUnavailableView(
-                        "Коллекций пока нет",
-                        systemImage: "square.stack.3d.up",
-                        description: Text("Создайте свою или сохраняйте подборки из раздела «Обзор»")
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 220)
+                    ContentUnavailableView {
+                        Label("Коллекций пока нет", systemImage: "square.stack.3d.up")
+                    } description: {
+                        Text("Создайте свою первую подборку по кнопке «+» сверху или сохраняйте интересные коллекции из раздела «Обзор».")
+                    } actions: {
+                        Button {
+                            showsCreateCollection = true
+                        } label: {
+                            Label("Создать коллекцию", systemImage: "plus")
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 240)
+                    .padding(.horizontal, 16)
                 } else {
                     if !model.myCollections.isEmpty {
                         collectionGroup(title: "Мои коллекции", items: model.myCollections, isPagedSaved: false, model: model)
@@ -569,16 +673,14 @@ private struct BookmarkCarouselSection: View {
                 Spacer(minLength: 8)
 
                 if !records.isEmpty {
-                    NavigationLink {
-                        BookmarkListDetailView(status: status)
-                    } label: {
+                    NavigationLink(value: AppRoute.bookmarkList(status)) {
                         HStack(spacing: 3) {
                             Text("Все")
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
                         }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.indigo)
+                        .foregroundStyle(Color.accentColor)
                     }
                 }
             }

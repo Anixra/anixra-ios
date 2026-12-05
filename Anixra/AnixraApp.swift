@@ -62,6 +62,12 @@ enum AppRoute: Hashable, Sendable {
     case downloads(Int?)
     case channel(Int)
     case article(Int)
+    case schedule
+    case collectionsHub
+    case bookmarkList(BookmarkStatus)
+    case favoriteReleases
+    case discoverWatching
+    case discoverRecommendations
 }
 
 extension View {
@@ -103,6 +109,18 @@ extension View {
                     ChannelDetailView(channelID: id)
                 case .article(let id):
                     ArticleDetailView(articleID: id)
+                case .schedule:
+                    ScheduleScreenView()
+                case .collectionsHub:
+                    CollectionsHubView()
+                case .bookmarkList(let status):
+                    BookmarkListDetailView(status: status)
+                case .favoriteReleases:
+                    FavoriteReleasesDetailView()
+                case .discoverWatching:
+                    DiscoverPagedFeedView(kind: .watching)
+                case .discoverRecommendations:
+                    DiscoverPagedFeedView(kind: .recommendations)
                 }
             }
             .toolbarVisibility(.hidden, for: .tabBar)

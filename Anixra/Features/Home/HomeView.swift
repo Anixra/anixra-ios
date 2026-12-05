@@ -619,7 +619,11 @@ struct HomeView: View {
                 HStack(spacing: 8) {
                     ForEach(HomeSection.allCases) { section in
                         Button {
-                            select(section)
+                            if section == .schedule {
+                                environment.router.push(.schedule, on: .home)
+                            } else {
+                                select(section)
+                            }
                         } label: {
                             Text(section == .custom ? environment.home.resolvedCustomTitle : section.title)
                                 .anixraFilterChip(isSelected: model?.section == section)

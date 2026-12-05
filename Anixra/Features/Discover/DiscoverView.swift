@@ -23,8 +23,6 @@ final class DiscoverViewModel {
 
     init(api: AnixartAPIClient) { self.api = api }
 
-    /// `/schedule` for the quick action: one read, cached on the model, so
-    /// reopening the sheet does not refetch.
     func loadSchedule() async {
         if schedule != nil { return }
         actionError = nil
@@ -85,8 +83,8 @@ final class DiscoverViewModel {
 }
 
 /// The official "Обзор" tab. Everything comes from one guest-safe request,
-/// `discover/hub`: watching now, recommendations, editorial banners, weekly
-/// collections, discussed titles and recent comments.
+/// `discover/hub`: editorial banners, 4 primary square tiles, watching now,
+/// recommendations, weekly collections, discussed titles and recent comments.
 struct DiscoverView: View {
     private enum Sheet: Identifiable {
         case auth(AuthMode)
@@ -103,13 +101,10 @@ struct DiscoverView: View {
     @State private var showFilters = false
     @State private var sheet: Sheet?
     @State private var banner: DiscoverInteresting?
-    @State private var showSchedule = false
-    @State private var showCollections = false
-    @State private var randomReleaseID: Int?
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
+            LazyVStack(alignment: .leading, spacing: 24) {
                 if let hub = model?.hub {
                     content(hub)
                 } else if let phase = model?.phase, case .failed(let message) = phase {
@@ -130,16 +125,12 @@ struct DiscoverView: View {
             await model?.load()
         }
         .onChange(of: environment.session.isSignedIn) { _, _ in
-            // Recommendations arrive only with a token, so a fresh sign-in
-            // must refill the hub instead of leaving the prompt behind.
             Task { await model?.load(refresh: true) }
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle("Обзор")
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
-            // Trailing only: a leading item is swallowed by the "…" overflow
-            // once the inline-large title takes that slot on iOS 26.
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showFilters = true
@@ -176,35 +167,6 @@ struct DiscoverView: View {
         .sheet(item: $banner) { item in
             BannerSheet(item: item)
         }
-        .sheet(isPresented: $showSchedule) {
-            NavigationStack {
-                Group {
-                    if let schedule = model?.schedule {
-                        ScheduleView(schedule: schedule)
-                    } else if let error = model?.actionError {
-                        ErrorRetryView(message: error) { Task { await model?.loadSchedule() } }
-                    } else {
-                        ProgressView("Загрузка расписания")
-                            .frame(maxWidth: .infinity, minHeight: 240)
-                    }
-                }
-                .navigationTitle("Расписание")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Закрыть") { showSchedule = false }
-                    }
-                }
-            }
-            .task { await model?.loadSchedule() }
-        }
-        .sheet(isPresented: $showCollections) {
-            CollectionsHubSheet(fallbackCollections: model?.hub?.collections ?? [])
-                .environment(environment)
-        }
-        .navigationDestination(item: $randomReleaseID) { releaseID in
-            ReleaseDetailView(releaseID: releaseID, allowsRandomRoll: true)
-        }
     }
 
     @ViewBuilder
@@ -212,9 +174,9 @@ struct DiscoverView: View {
         if !hub.interesting.isEmpty {
             interestingRail(hub.interesting)
         }
-        quickActions(hub)
+        quickActionsGrid
         if !hub.watching.isEmpty {
-            releaseRailHeader(title: "Смотрят сейчас", destination: DiscoverPagedFeedView(kind: .watching))
+            routeRailHeader(title: "Смотрят сейчас", route: .discoverWatching)
             releaseRailContent(hub.watching)
         }
         if let topRated = model?.topRated, !topRated.isEmpty {
@@ -222,7 +184,7 @@ struct DiscoverView: View {
         }
         if environment.session.isSignedIn {
             if !hub.recommendations.isEmpty {
-                releaseRailHeader(title: "Рекомендации", destination: DiscoverPagedFeedView(kind: .recommendations))
+                routeRailHeader(title: "Рекомендации", route: .discoverRecommendations)
                 releaseRailContent(hub.recommendations)
             }
         } else {
@@ -239,77 +201,49 @@ struct DiscoverView: View {
         }
     }
 
-    /// The five quick actions from the DSC layout. Every one is wired to a
-    /// verified contract: popular = filter sort 3, schedule = `/schedule`,
-    /// collections = the hub collections by id, filter = the shared sheet,
-    /// random = `/release/random`. No dead buttons.
-    private func quickActions(_ hub: DiscoverHub) -> some View {
+    /// Four prominent square icon blocks with captions underneath, matching the
+    /// official Android Discover screen: Популярное, Расписание, Коллекции, Рандом.
+    private var quickActionsGrid: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Button {
-                        var top = FilterRequest()
-                        top.sort = 1
-                        Task { await environment.openCatalogFilter(top) }
-                    } label: {
-                        Label("Топ рейтинга", systemImage: "star.fill")
-                            .anixraFilterChip()
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        var fresh = FilterRequest()
-                        fresh.sort = 0
-                        Task { await environment.openCatalogFilter(fresh) }
-                    } label: {
-                        Label("Новые серии", systemImage: "sparkles")
-                            .anixraFilterChip()
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        var popular = FilterRequest()
-                        popular.sort = 3
-                        Task { await environment.openCatalogFilter(popular) }
-                    } label: { {
-                        Label("Популярное", systemImage: "flame")
-                            .anixraFilterChip()
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        showSchedule = true
-                    } label: {
-                        Label("Расписание", systemImage: "calendar")
-                            .anixraFilterChip()
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        showCollections = true
-                    } label: {
-                        Label("Коллекции", systemImage: "square.stack")
-                            .anixraFilterChip()
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        showFilters = true
-                    } label: {
-                        Label("Фильтр", systemImage: "line.3.horizontal.decrease.circle")
-                            .anixraFilterChip()
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        Task {
-                            if let release = await model?.fetchRandom() {
-                                randomReleaseID = release.id
-                            }
-                        }
-                    } label: {
-                        Label(model?.isLoadingRandom == true ? "Загрузка…" : "Случайный", systemImage: "shuffle")
-                            .anixraFilterChip()
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(model?.isLoadingRandom == true)
+            HStack(alignment: .top, spacing: 12) {
+                Button {
+                    var popular = FilterRequest()
+                    popular.sort = 3
+                    Task { await environment.openCatalogFilter(popular) }
+                } label: {
+                    discoverSquareTile(title: "Популярное", systemImage: "flame.fill", tint: .orange)
                 }
+                .buttonStyle(.plain)
+
+                NavigationLink(value: AppRoute.schedule) {
+                    discoverSquareTile(title: "Расписание", systemImage: "calendar", tint: Color.accentColor)
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink(value: AppRoute.collectionsHub) {
+                    discoverSquareTile(title: "Коллекции", systemImage: "square.stack.3d.up.fill", tint: .pink)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    Task {
+                        if let release = await model?.fetchRandom() {
+                            environment.router.push(.randomRelease(release.id), on: .discover)
+                        }
+                    }
+                } label: {
+                    discoverSquareTile(
+                        title: model?.isLoadingRandom == true ? "Ищем…" : "Рандом",
+                        systemImage: "dice.fill",
+                        tint: .mint,
+                        isLoading: model?.isLoadingRandom == true
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(model?.isLoadingRandom == true)
             }
-            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .padding(.horizontal, 16)
+
             if let error = model?.actionError {
                 Text(error)
                     .font(.footnote)
@@ -317,6 +251,35 @@ struct DiscoverView: View {
                     .padding(.horizontal, 16)
             }
         }
+    }
+
+    private func discoverSquareTile(
+        title: String,
+        systemImage: String,
+        tint: Color,
+        isLoading: Bool = false
+    ) -> some View {
+        VStack(spacing: 8) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    if isLoading {
+                        ProgressView()
+                    } else {
+                        Image(systemName: systemImage)
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(tint)
+                    }
+                }
+                .anixraCardSurface(cornerRadius: 18)
+
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func releaseRail(title: String, releases: [AnimeRelease]) -> some View {
@@ -371,7 +334,7 @@ struct DiscoverView: View {
 
     private func collectionsRail(_ collections: [DiscoverCollection]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Коллекции недели")
+            routeRailHeader(title: "Коллекции недели", route: .collectionsHub)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(collections) { collection in
@@ -454,14 +417,12 @@ struct DiscoverView: View {
         }
     }
 
-    private func releaseRailHeader<Destination: View>(title: String, destination: Destination) -> some View {
+    private func routeRailHeader(title: String, route: AppRoute) -> some View {
         HStack {
             Text(title)
                 .font(.title3.weight(.bold))
             Spacer()
-            NavigationLink {
-                destination
-            } label: {
+            NavigationLink(value: route) {
                 HStack(spacing: 4) {
                     Text("Все")
                     Image(systemName: "chevron.right")
@@ -487,8 +448,8 @@ struct DiscoverView: View {
     }
 }
 
-private struct DiscoverPagedFeedView: View {
-    enum Kind {
+struct DiscoverPagedFeedView: View {
+    enum Kind: Hashable, Sendable {
         case watching
         case recommendations
 
@@ -534,7 +495,6 @@ private struct DiscoverPagedFeedView: View {
         }
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .refreshable { await load(refresh: true) }
         .task {
             if releases.isEmpty {
@@ -588,100 +548,106 @@ private struct DiscoverPagedFeedView: View {
     }
 }
 
-// MARK: - Pieces
+// MARK: - Peeking Interesting Carousel with Per-Card Progress Bar
 
 private struct InterestingCarouselView: View {
     let items: [DiscoverInteresting]
     let onTapBanner: (DiscoverInteresting) -> Void
 
-    private static let slideDuration: TimeInterval = 4.5
-    @State private var currentIndex = 0
-    @State private var slideProgress: CGFloat = 0
+    private static let slideDuration: TimeInterval = 5.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var activeID: Int?
+    @State private var activeProgress: Double = 0
+
+    private var resolvedActiveID: Int? {
+        activeID ?? items.first?.id
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            TabView(selection: $currentIndex) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 12) {
+                ForEach(items) { item in
+                    let isActive = item.id == resolvedActiveID
+                    let cardProgress = (items.count > 1 && isActive) ? activeProgress : 0
+
                     Group {
                         if let releaseID = item.releaseID {
                             NavigationLink(value: AppRoute.release(releaseID)) {
-                                InterestingCard(item: item, isActive: currentIndex == index)
+                                InterestingCard(item: item, isActive: isActive, progress: cardProgress)
                             }
                             .buttonStyle(.plain)
                         } else {
                             Button {
                                 onTapBanner(item)
                             } label: {
-                                InterestingCard(item: item, isActive: currentIndex == index)
+                                InterestingCard(item: item, isActive: isActive, progress: cardProgress)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .tag(index)
+                    .containerRelativeFrame(.horizontal) { width, _ in
+                        items.count > 1 ? max(240, width - 52) : max(240, width - 32)
+                    }
+                    .id(item.id)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .aspectRatio(16.0 / 9.2, contentMode: .fit)
-            .overlay(alignment: .bottom) {
-                if items.count > 1 {
-                    HStack(spacing: 4) {
-                        ForEach(items.indices, id: \.self) { index in
-                            GeometryReader { geo in
-                                Capsule()
-                                    .fill(.white.opacity(0.28))
-                                    .overlay(alignment: .leading) {
-                                        Capsule()
-                                            .fill(.white.opacity(0.92))
-                                            .frame(width: barWidth(for: index, totalWidth: geo.size.width))
-                                    }
-                            }
-                            .frame(height: 3)
+            .scrollTargetLayout()
+        }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $activeID)
+        .onAppear {
+            if activeID == nil {
+                activeID = items.first?.id
+            }
+        }
+        .task(id: resolvedActiveID) {
+            activeProgress = 0
+            guard items.count > 1, let currentID = resolvedActiveID else { return }
+            let startedAt = Date()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(35))
+                guard !Task.isCancelled else { return }
+                let elapsed = Date().timeIntervalSince(startedAt)
+                let fraction = min(1.0, max(0.0, elapsed / Self.slideDuration))
+                activeProgress = fraction
+                if fraction >= 1.0 {
+                    guard let idx = items.firstIndex(where: { $0.id == currentID }) else { return }
+                    let nextID = items[(idx + 1) % items.count].id
+                    activeProgress = 0
+                    if reduceMotion {
+                        activeID = nextID
+                    } else {
+                        withAnimation(.snappy(duration: 0.44)) {
+                            activeID = nextID
                         }
                     }
-                    .padding(.horizontal, 28)
-                    .padding(.bottom, 10)
-                    .allowsHitTesting(false)
+                    return
                 }
             }
         }
-        .task(id: currentIndex) {
-            guard items.count > 1 else { return }
-            slideProgress = 0
-            withAnimation(.linear(duration: Self.slideDuration)) {
-                slideProgress = 1
-            }
-            try? await Task.sleep(for: .seconds(Self.slideDuration))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.45)) {
-                currentIndex = (currentIndex + 1) % items.count
-            }
-        }
-    }
-
-    private func barWidth(for index: Int, totalWidth: CGFloat) -> CGFloat {
-        if index < currentIndex { return totalWidth }
-        if index > currentIndex { return 0 }
-        return max(0, min(totalWidth, totalWidth * slideProgress))
     }
 }
 
 private struct InterestingCard: View {
     let item: DiscoverInteresting
     var isActive: Bool = false
+    var progress: Double = 0
 
     var body: some View {
         Color.clear
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .aspectRatio(16.0 / 9.2, contentMode: .fit)
             .overlay {
                 PosterImage(url: item.imageURL)
-                    .scaleEffect(isActive ? 1.04 : 1.0)
-                    .animation(.easeInOut(duration: 4.5), value: isActive)
             }
             .overlay {
                 LinearGradient(
-                    colors: [.clear, .black.opacity(0.76)],
-                    startPoint: .center,
+                    stops: [
+                        .init(color: .clear, location: 0.28),
+                        .init(color: .black.opacity(0.45), location: 0.68),
+                        .init(color: .black.opacity(0.84), location: 1.0),
+                    ],
+                    startPoint: .top,
                     endPoint: .bottom
                 )
                 .allowsHitTesting(false)
@@ -692,17 +658,36 @@ private struct InterestingCard: View {
                         .font(.headline)
                         .foregroundStyle(.white)
                         .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                     if !item.details.isEmpty {
                         Text(item.details)
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.82))
+                            .foregroundStyle(.white.opacity(0.84))
                             .lineLimit(2)
+                            .multilineTextAlignment(.leading)
                     }
                 }
                 .padding(.horizontal, 14)
-                .padding(.bottom, 20)
+                .padding(.bottom, 16)
+            }
+            .overlay(alignment: .bottom) {
+                // Individual bottom progress bar embedded right at the base of each card
+                Canvas { context, size in
+                    let bgRect = CGRect(origin: .zero, size: size)
+                    context.fill(Path(bgRect), with: .color(.white.opacity(0.22)))
+                    if progress > 0 {
+                        let fillRect = CGRect(x: 0, y: 0, width: size.width * CGFloat(progress), height: size.height)
+                        context.fill(Path(fillRect), with: .color(.white.opacity(0.95)))
+                    }
+                }
+                .frame(height: 3.5)
+                .allowsHitTesting(false)
             }
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(.white.opacity(isActive ? 0.14 : 0.06), lineWidth: 0.75)
+            }
     }
 }
 
@@ -746,9 +731,6 @@ private struct CommentCard: View {
     }
 }
 
-/// An editorial banner that carries no release id: it has no screen of its own
-/// in the app, so the card opens the text it was published with instead of
-/// doing nothing when tapped.
 private struct BannerSheet: View {
     let item: DiscoverInteresting
     @Environment(\.dismiss) private var dismiss

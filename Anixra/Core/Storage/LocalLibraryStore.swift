@@ -19,6 +19,49 @@ enum BookmarkStatus: Int, CaseIterable, Identifiable, Codable, Sendable, Hashabl
     }
 }
 
+enum LibraryListSection: String, CaseIterable, Identifiable, Codable, Sendable, Hashable {
+    case favorites
+    case watching
+    case planned
+    case completed
+    case postponed
+    case dropped
+
+    static let defaultOrder: [LibraryListSection] = [
+        .favorites, .watching, .planned, .completed, .postponed, .dropped,
+    ]
+
+    var id: String { rawValue }
+
+    var bookmarkStatus: BookmarkStatus? {
+        switch self {
+        case .favorites: nil
+        case .watching: .watching
+        case .planned: .planned
+        case .completed: .completed
+        case .postponed: .postponed
+        case .dropped: .dropped
+        }
+    }
+
+    var title: String {
+        if let bookmarkStatus { return bookmarkStatus.title }
+        return "Избранное"
+    }
+
+    static func normalized(_ raw: [LibraryListSection]) -> [LibraryListSection] {
+        var seen = Set<LibraryListSection>()
+        var result: [LibraryListSection] = []
+        for item in raw where seen.insert(item).inserted {
+            result.append(item)
+        }
+        for fallback in defaultOrder where seen.insert(fallback).inserted {
+            result.append(fallback)
+        }
+        return result
+    }
+}
+
 struct BookmarkRecord: Codable, Sendable, Identifiable, Equatable {
     var id: Int { release.id }
     var release: AnimeRelease
@@ -68,6 +111,7 @@ final class LocalLibraryStore {
     private(set) var bookmarks: [BookmarkRecord] = []
     private(set) var history: [WatchRecord] = []
     private(set) var hiddenContinueReleaseIDs: Set<Int> = []
+    private(set) var listSections: [LibraryListSection] = LibraryListSection.defaultOrder
     private var positions: [String: Double] = [:]
 
     private let defaults: UserDefaults
@@ -75,6 +119,7 @@ final class LocalLibraryStore {
     private let historyKey = "local.history.v1"
     private let positionsKey = "local.positions.v1"
     private let hiddenContinueKey = "local.continue.hidden.v1"
+    private let listSectionsKey = "local.listSections.v1"
     @ObservationIgnored private var historyPersistTask: Task<Void, Never>?
     @ObservationIgnored private var lastHistoryPersistAt: Date = .distantPast
 
@@ -86,10 +131,34 @@ final class LocalLibraryStore {
         if let data = defaults.data(forKey: historyKey) {
             history = (try? JSONDecoder().decode([WatchRecord].self, from: data)) ?? []
         }
+        if let rawStrings = defaults.stringArray(forKey: listSectionsKey) {
+            let parsed = rawStrings.compactMap(LibraryListSection.init(rawValue:))
+            listSections = LibraryListSection.normalized(parsed)
+        } else {
+            listSections = LibraryListSection.defaultOrder
+        }
         positions = (defaults.dictionary(forKey: positionsKey) as? [String: Double]) ?? [:]
         hiddenContinueReleaseIDs = Set(defaults.array(forKey: hiddenContinueKey) as? [Int] ?? [])
         migrateCanonicalHistory()
         sort()
+    }
+
+    func moveListSections(fromOffsets: IndexSet, toOffset: Int) {
+        var updated = listSections
+        let moving = fromOffsets.map { updated[$0] }
+        for index in fromOffsets.sorted(by: >) {
+            updated.remove(at: index)
+        }
+        let adjustedDestination = toOffset - fromOffsets.filter { $0 < toOffset }.count
+        let bounded = min(max(0, adjustedDestination), updated.count)
+        updated.insert(contentsOf: moving, at: bounded)
+        listSections = LibraryListSection.normalized(updated)
+        defaults.set(listSections.map(\.rawValue), forKey: listSectionsKey)
+    }
+
+    func resetListSectionsOrder() {
+        listSections = LibraryListSection.defaultOrder
+        defaults.removeObject(forKey: listSectionsKey)
     }
 
     /// v1 history/positions were keyed by source: the same episode watched

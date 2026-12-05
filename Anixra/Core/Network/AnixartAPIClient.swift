@@ -175,6 +175,22 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "collection/hub"))
     }
 
+    func collectionsAll(
+        page: Int = 0,
+        previousPage: Int = 0,
+        whereFilter: Int = 1,
+        sort: Int = 3
+    ) async throws -> Page<ProfileCollection> {
+        try await send(Endpoint(
+            path: "collection/all/\(page)",
+            query: [
+                "previous_page": String(previousPage),
+                "where": String(whereFilter),
+                "sort": String(sort),
+            ]
+        ))
+    }
+
     func releaseCollections(releaseId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ProfileCollection> {
         try await send(Endpoint(path: "collection/all/release/\(releaseId)/\(page)", query: ["sort": String(sort)]))
     }
