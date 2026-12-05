@@ -1369,14 +1369,14 @@ struct ReleaseDetailView: View {
 
     // MARK: - Clean "Подробности" Card (Screenshot 2)
 
+    private struct DetailEntry {
+        let label: String
+        let value: String
+        let onTap: (() -> Void)?
+    }
+
     @ViewBuilder
     private func detailsCard(_ release: AnimeRelease) -> some View {
-        struct DetailEntry {
-            let label: String
-            let value: String
-            let onTap: (() -> Void)?
-        }
-
         let episodesValue: String? = {
             if let released = release.episodesReleased {
                 let countStr = release.episodesTotal.map { $0 > 0 ? "\(released) из \($0) эп." : "\(released) из ? эп." } ?? "\(released) эп."
