@@ -263,9 +263,11 @@ final class PlayerViewModel {
                         try await apply(config, resumeAt: nil, shouldPlay: true)
 
                         if dubberIdx > 0, let failedDub = firstFailedDubberName {
-                            showNotice("Озвучка «\(failedDub)» недоступна — переключено на «\(dubber.name)»")
+                            notice = "Озвучка «\(failedDub)» недоступна — переключено на «\(dubber.name)»"
+                            scheduleNoticeDismiss()
                         } else if sourceIdx > 0, let failedSrc = firstFailedSourceName {
-                            showNotice("Плеер \(failedSrc) недоступен — переключено на \(source.name)")
+                            notice = "Плеер \(failedSrc) недоступен — переключено на \(source.name)"
+                            scheduleNoticeDismiss()
                         }
                         return
                     } catch is CancellationError {
