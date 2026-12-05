@@ -669,7 +669,7 @@ actor AnixartAPIClient {
         try await send(Endpoint(
             method: .post,
             path: "collection/comment/add/\(collectionId)",
-            body: try encodeBody(request)
+            body: .json(request)
         ))
     }
 
