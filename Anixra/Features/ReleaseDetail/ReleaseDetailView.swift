@@ -472,9 +472,16 @@ struct ReleaseDetailView: View {
         preferredEpisode: Int? = nil,
         forceAllowThirdParty: Bool = false
     ) {
-        if !forceAllowThirdParty && (release.isPlayDisabled || release.isViewBlocked) {
-            showsStreamingPlatforms = true
+        switch release.watchAccess {
+        case .announcement:
             return
+        case .blocked, .disabled, .officialPlatformsOnly:
+            if !forceAllowThirdParty {
+                showsStreamingPlatforms = true
+                return
+            }
+        case .available:
+            break
         }
         environment.playback.present(release: release, preferredEpisode: preferredEpisode)
     }
@@ -736,11 +743,29 @@ struct ReleaseDetailView: View {
     private func watchContainer(_ release: AnimeRelease) -> some View {
         let record = environment.library.history.first { $0.release.id == release.id }
         let fraction = record?.progressFraction ?? 0
-        let blocked = release.isPlayDisabled || release.isViewBlocked
+        let access = release.watchAccess
         let updateLine = release.episodeLastUpdate?.summaryLine
 
         return VStack(spacing: 0) {
-            if blocked {
+            switch access {
+            case .announcement:
+                HStack(spacing: 10) {
+                    Image(systemName: "clock.badge.exclamationmark")
+                        .font(.headline)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Анонс")
+                            .font(.headline)
+                        Text("Релиз ещё не вышел")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(Color(uiColor: .secondarySystemGroupedBackground))
+
+            case .blocked, .disabled, .officialPlatformsOnly:
                 Button {
                     showsStreamingPlatforms = true
                 } label: {
@@ -750,7 +775,9 @@ struct ReleaseDetailView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Где посмотреть")
                                 .font(.headline)
-                            Text("Официальные сервисы и другие источники")
+                            Text(access == .officialPlatformsOnly
+                                 ? "Доступно только на официальных платформах"
+                                 : "Официальные сервисы и другие источники")
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.84))
                                 .lineLimit(1)
@@ -766,7 +793,8 @@ struct ReleaseDetailView: View {
                     .background(Color.accentColor)
                 }
                 .buttonStyle(.plain)
-            } else {
+
+            case .available:
                 HStack(spacing: 0) {
                     Button {
                         openPlayback(release, preferredEpisode: record?.episode.position)
@@ -820,7 +848,7 @@ struct ReleaseDetailView: View {
                 .background(Color.accentColor)
             }
 
-            if let updateLine, !blocked {
+            if let updateLine, access == .available {
                 Button {
                     showsEpisodes = true
                 } label: {
@@ -845,7 +873,7 @@ struct ReleaseDetailView: View {
                     .background(Color(uiColor: .secondarySystemGroupedBackground))
                 }
                 .buttonStyle(.plain)
-            } else if blocked, let note = release.restrictionNote, !note.isEmpty {
+            } else if access != .available, let note = release.restrictionNote, !note.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle")
                         .font(.caption)

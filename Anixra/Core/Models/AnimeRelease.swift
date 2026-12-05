@@ -195,6 +195,31 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         (genres ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
+    /// Mirrors Android's `ReleaseWatchAccess` 5-state watch routing table.
+    enum WatchAccess: Sendable, Equatable {
+        case announcement
+        case blocked
+        case disabled
+        case officialPlatformsOnly
+        case available
+    }
+
+    var watchAccess: WatchAccess {
+        if status?.id == 3 || statusId == 3 {
+            return .announcement
+        }
+        if isViewBlocked {
+            return .blocked
+        }
+        if isPlayDisabled {
+            return .disabled
+        }
+        if isThirdPartyPlatformsDisabled {
+            return .officialPlatformsOnly
+        }
+        return .available
+    }
+
     var ageRatingLabel: String? {
         switch ageRating {
         case 1: "0+"
