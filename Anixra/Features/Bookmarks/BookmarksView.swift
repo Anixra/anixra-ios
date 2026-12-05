@@ -240,10 +240,26 @@ struct BookmarksView: View {
         .onChange(of: environment.session.isSignedIn) { _, _ in
             Task { await model?.synchronize(environment) }
         }
+        .onChange(of: environment.router.pendingBookmarksMode) { _, raw in
+            guard let raw, let requested = BookmarksViewModel.Mode(rawValue: raw) else { return }
+            model?.mode = requested
+            environment.router.pendingBookmarksMode = nil
+        }
         .task {
-            guard model == nil else { return }
-            model = BookmarksViewModel()
-            await model?.synchronize(environment)
+            if model == nil {
+                let created = BookmarksViewModel()
+                if let raw = environment.router.pendingBookmarksMode,
+                   let requested = BookmarksViewModel.Mode(rawValue: raw) {
+                    created.mode = requested
+                    environment.router.pendingBookmarksMode = nil
+                }
+                model = created
+                await created.synchronize(environment)
+            } else if let raw = environment.router.pendingBookmarksMode,
+                      let requested = BookmarksViewModel.Mode(rawValue: raw) {
+                model?.mode = requested
+                environment.router.pendingBookmarksMode = nil
+            }
         }
     }
 

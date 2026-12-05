@@ -45,4 +45,32 @@ struct Stage7Module2DiscoverBookmarksTests {
         #expect(CollectionsHubView.SortMode.recent.rawValue == 5)
         #expect(CollectionsHubView.SortMode.random.rawValue == 6)
     }
+
+    @Test("DiscoverInteresting decodes image_animation MP4 URL")
+    func interestingDecodesAnimationURL() throws {
+        let raw = Data("""
+        {
+          "id": 8013053,
+          "title": "Баннер",
+          "description": "Описание",
+          "image": "https://s3.anixmirai.com/banner/test.webp",
+          "image_animation": "https://s3.anixmirai.com/banner/test.mp4",
+          "action": "20927",
+          "type": 1,
+          "is_hidden": false
+        }
+        """.utf8)
+        let decoded = try JSONDecoder().decode(DiscoverInteresting.self, from: raw)
+        #expect(decoded.animationURL?.absoluteString == "https://s3.anixmirai.com/banner/test.mp4")
+        #expect(decoded.releaseID == 20927)
+    }
+
+    @Test("HomeView continue card avoids duplicating 'Серия N · N серия'")
+    func homeContinueEpisodeLabelDeduplication() {
+        #expect(HomeView.formattedEpisodeLabel(position: 1, name: "1 серия") == "Серия 1")
+        #expect(HomeView.formattedEpisodeLabel(position: 1, name: "Серия 1") == "Серия 1")
+        #expect(HomeView.formattedEpisodeLabel(position: 12, name: "12") == "Серия 12")
+        #expect(HomeView.formattedEpisodeLabel(position: 3, name: "") == "Серия 3")
+        #expect(HomeView.formattedEpisodeLabel(position: 4, name: "Начало пути") == "Серия 4 · Начало пути")
+    }
 }

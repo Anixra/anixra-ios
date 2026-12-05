@@ -483,30 +483,76 @@ struct HomeView: View {
     }
 
     /// Continue rail: one canonical entry per release, newest first,
-    /// capped at 12; the full history stays available in Bookmarks.
+    /// capped at 5 cards on Home with a trailing card to open the full History tab.
     private var resumeEntries: [WatchRecord] {
-        Array(environment.library.resumeEntries.prefix(12))
+        Array(environment.library.resumeEntries.prefix(5))
+    }
+
+    /// Formats the episode label without duplicating `"Серия N · N серия"` when
+    /// the API's episode name is already just the episode number.
+    nonisolated static func formattedEpisodeLabel(position: Int, name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return "Серия \(position)"
+        }
+        let lower = trimmed.lowercased()
+        let posString = "\(position)"
+        if lower == posString
+            || lower == "\(posString) серия"
+            || lower == "серия \(posString)"
+            || lower == "\(posString) эпизод"
+            || lower == "эпизод \(posString)"
+            || lower == "episode \(posString)"
+            || lower == "ep \(posString)"
+            || lower == "ep. \(posString)" {
+            return "Серия \(position)"
+        }
+        if lower.hasPrefix("серия \(posString)") || lower.hasPrefix("\(posString) серия") {
+            return trimmed
+        }
+        return "Серия \(position) · \(trimmed)"
     }
 
     private func continueRail(_ entries: [WatchRecord]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Продолжить просмотр")
-                .font(.headline)
-                .padding(.horizontal)
+            HStack {
+                Text("Продолжить просмотр")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    environment.router.pendingBookmarksMode = "history"
+                    environment.router.tab = .bookmarks
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("История")
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 16)
+
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
                     ForEach(entries) { record in
                         continueCard(record)
                     }
                     Button {
+                        environment.router.pendingBookmarksMode = "history"
                         environment.router.tab = .bookmarks
                     } label: {
                         VStack(spacing: 6) {
                             Image(systemName: "clock.arrow.circlepath")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
                             Text("Вся история")
                                 .font(.caption.weight(.semibold))
+                                .foregroundStyle(.primary)
                         }
-                        .frame(minWidth: 92, minHeight: 76)
+                        .frame(width: 112, height: 88)
                         .anixraCardSurface(cornerRadius: 14)
                     }
                     .buttonStyle(.plain)
@@ -519,12 +565,13 @@ struct HomeView: View {
     }
 
     private func continueCard(_ record: WatchRecord) -> some View {
-        let episodeLabel = record.episode.name.isEmpty
-            ? "Серия \(record.episode.position)"
-            : "Серия \(record.episode.position) · \(record.episode.name)"
-        let timeLabel = record.duration > 0
-            ? "\(episodeLabel) · \(AnixraFormatters.clock(record.position)) / \(AnixraFormatters.clock(record.duration))"
-            : episodeLabel
+        let episodeLabel = Self.formattedEpisodeLabel(
+            position: record.episode.position,
+            name: record.episode.name
+        )
+        let timeLabel: String? = record.duration > 0
+            ? "\(AnixraFormatters.clock(record.position)) / \(AnixraFormatters.clock(record.duration))"
+            : nil
         return Button {
             // Direct resume: the main area opens Player 2.0 on the saved
             // episode; the player itself restores the canonical position.
@@ -532,16 +579,23 @@ struct HomeView: View {
         } label: {
             HStack(spacing: 10) {
                 PosterImage(url: record.release.imageURL)
-                    .frame(width: 46, height: 68)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .frame(width: 48, height: 68)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(record.release.title)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
-                    Text(timeLabel)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(episodeLabel)
+                            .lineLimit(1)
+                        if let timeLabel {
+                            Text("· \(timeLabel)")
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     if let fraction = record.progressFraction, fraction > 0 {
                         ProgressView(value: fraction)
                             .tint(Color.accentColor)
@@ -553,7 +607,7 @@ struct HomeView: View {
                     .foregroundStyle(Color.accentColor)
             }
             .padding(10)
-            .frame(minHeight: 76)
+            .frame(height: 88)
             .anixraCardSurface(cornerRadius: 14)
         }
         .buttonStyle(.plain)

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -204,8 +205,9 @@ struct DiscoverView: View {
     /// Four prominent square icon blocks with captions underneath, matching the
     /// official Android Discover screen: Популярное, Расписание, Коллекции, Рандом.
     private var quickActionsGrid: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
+        return VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: columns, alignment: .center, spacing: 12) {
                 Button {
                     var popular = FilterRequest()
                     popular.sort = 3
@@ -554,7 +556,7 @@ private struct InterestingCarouselView: View {
     let items: [DiscoverInteresting]
     let onTapBanner: (DiscoverInteresting) -> Void
 
-    private static let slideDuration: TimeInterval = 5.0
+    private static let slideDuration: TimeInterval = 8.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var activeID: Int?
     @State private var activeProgress: Double = 0
@@ -633,12 +635,19 @@ private struct InterestingCard: View {
     let item: DiscoverInteresting
     var isActive: Bool = false
     var progress: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Color.clear
             .aspectRatio(16.0 / 9.2, contentMode: .fit)
             .overlay {
                 PosterImage(url: item.imageURL)
+            }
+            .overlay {
+                if isActive, !reduceMotion, let videoURL = item.animationURL {
+                    LoopingBannerVideoView(url: videoURL)
+                        .allowsHitTesting(false)
+                }
             }
             .overlay {
                 LinearGradient(
@@ -762,5 +771,106 @@ private struct BannerSheet: View {
                 }
             }
         }
+    }
+}
+
+/// Lightweight muted looping MP4 player for Discover "Интересное" animated banners
+/// (`image_animation` from `GET discover/hub`), mirroring Android's `LoopVideoView`.
+/// Only mounted on the currently active centered card and fades in once the first
+/// frame is ready so the static poster underneath never flashes black.
+private struct LoopingBannerVideoView: UIViewRepresentable {
+    let url: URL
+
+    final class PlayerContainerView: UIView {
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
+
+        var playerLayer: AVPlayerLayer {
+            layer as! AVPlayerLayer
+        }
+
+        private var queuePlayer: AVQueuePlayer?
+        private var looper: AVPlayerLooper?
+        private var readyObservation: NSKeyValueObservation?
+        private(set) var currentURL: URL?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            backgroundColor = .clear
+            isUserInteractionEnabled = false
+            alpha = 0
+            playerLayer.videoGravity = .resizeAspectFill
+            playerLayer.backgroundColor = UIColor.clear.cgColor
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        func configure(url: URL) {
+            guard currentURL != url else {
+                queuePlayer?.play()
+                return
+            }
+            teardown()
+            currentURL = url
+            alpha = 0
+
+            let item = AVPlayerItem(url: url)
+            item.preferredForwardBufferDuration = 2.0
+            let player = AVQueuePlayer()
+            player.isMuted = true
+            player.volume = 0
+            player.allowsExternalPlayback = false
+            player.preventsDisplaySleepDuringVideoPlayback = false
+            player.automaticallyWaitsToMinimizeStalling = true
+
+            let looper = AVPlayerLooper(player: player, templateItem: item)
+            self.queuePlayer = player
+            self.looper = looper
+            playerLayer.player = player
+
+            readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+                guard layer.isReadyForDisplay else { return }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    UIView.animate(withDuration: 0.25) {
+                        self.alpha = 1
+                    }
+                }
+            }
+
+            player.play()
+        }
+
+        func teardown() {
+            readyObservation?.invalidate()
+            readyObservation = nil
+            queuePlayer?.pause()
+            looper?.disableLooping()
+            looper = nil
+            queuePlayer?.removeAllItems()
+            queuePlayer = nil
+            playerLayer.player = nil
+            currentURL = nil
+        }
+
+        deinit {
+            readyObservation?.invalidate()
+        }
+    }
+
+    func makeUIView(context: Context) -> PlayerContainerView {
+        let view = PlayerContainerView()
+        view.configure(url: url)
+        return view
+    }
+
+    func updateUIView(_ uiView: PlayerContainerView, context: Context) {
+        uiView.configure(url: url)
+    }
+
+    static func dismantleUIView(_ uiView: PlayerContainerView, coordinator: ()) {
+        uiView.teardown()
     }
 }

@@ -58,6 +58,7 @@ final class AppRouter {
     var paths: [AppTab: [AppRoute]] = [:]
     var searchScope: SearchScope = .all
     var pendingExternalURL: URL?
+    var pendingBookmarksMode: String?
 
     var requestedSearchScope: SearchScope? {
         get { searchScope }

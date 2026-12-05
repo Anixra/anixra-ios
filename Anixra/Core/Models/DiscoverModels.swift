@@ -44,16 +44,22 @@ struct DiscoverInteresting: Codable, Sendable, Identifiable, Hashable {
     var title: String
     var details: String
     var image: String
+    var imageAnimation: String? = nil
     var action: String
     var type: Int
     var isHidden: Bool
 
     var imageURL: URL? { URL(string: image) }
+    var animationURL: URL? {
+        guard let imageAnimation, !imageAnimation.isEmpty else { return nil }
+        return URL(string: imageAnimation)
+    }
     var releaseID: Int? { type == 1 ? Int(action) : nil }
 
     enum CodingKeys: String, CodingKey {
         case id, title, image, action, type
         case details = "description"
+        case imageAnimation = "image_animation"
         case isHidden = "is_hidden"
     }
 
@@ -63,6 +69,7 @@ struct DiscoverInteresting: Codable, Sendable, Identifiable, Hashable {
         title = c.decodeLossyString(forKey: .title)
         details = c.decodeLossyString(forKey: .details)
         image = c.decodeLossyString(forKey: .image)
+        imageAnimation = try? c.decodeIfPresent(String.self, forKey: .imageAnimation)
         action = c.decodeLossyString(forKey: .action)
         type = c.decodeLossyInt(forKey: .type)
         isHidden = c.decodeDefault(Bool.self, forKey: .isHidden, default: false)

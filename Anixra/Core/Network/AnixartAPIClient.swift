@@ -641,6 +641,49 @@ actor AnixartAPIClient {
     }
 
     @discardableResult
+    func addFavoriteCollection(collectionId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "collectionFavorite/add/\(collectionId)"))
+    }
+
+    @discardableResult
+    func deleteFavoriteCollection(collectionId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "collectionFavorite/delete/\(collectionId)"))
+    }
+
+    func collectionComments(collectionId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ReleaseComment> {
+        try await send(Endpoint(
+            path: "collection/comment/all/\(collectionId)/\(page)",
+            query: ["sort": "\(sort)"]
+        ))
+    }
+
+    func collectionCommentReplies(commentId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ReleaseComment> {
+        try await send(Endpoint(
+            method: .post,
+            path: "collection/comment/replies/\(commentId)/\(page)",
+            query: ["sort": "\(sort)"]
+        ))
+    }
+
+    func addCollectionComment(collectionId: Int, request: CommentAddRequest) async throws -> CommentAddResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "collection/comment/add/\(collectionId)",
+            body: try encodeBody(request)
+        ))
+    }
+
+    @discardableResult
+    func deleteCollectionComment(commentId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "collection/comment/delete/\(commentId)"))
+    }
+
+    @discardableResult
+    func voteCollectionComment(commentId: Int, vote: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "collection/comment/vote/\(commentId)/\(vote)"))
+    }
+
+    @discardableResult
     func addBookmark(releaseId: Int, status: Int) async throws -> APIResult {
         try await send(Endpoint(path: "profile/list/add/\(status)/\(releaseId)"))
     }
