@@ -433,8 +433,7 @@ struct HomeView: View {
             FiltersView(model: environment.search) { filter in
                 showFilters = false
                 Task {
-                    environment.router.tab = .search
-                    await environment.search.applyAndSearch(filter)
+                    await environment.openCatalogFilter(filter)
                 }
             }
         }
@@ -575,33 +574,45 @@ struct HomeView: View {
     private var sectionPicker: some View {
         HStack(spacing: 8) {
             Menu {
-                Button("Настроить Мою вкладку") { showCustomFilters = true }
-                Button("Переименовать Мою вкладку") {
-                    draftCustomTitle = environment.home.customTabTitle ?? ""
-                    showRenameCustomTab = true
-                }
-                if let current = model?.section {
-                    Button {
-                        environment.home.setDefaultSection(current)
-                    } label: {
-                        Label(
-                            environment.home.defaultSection == current ? "Стартовая вкладка ✓" : "Сделать стартовой",
-                            systemImage: "pin"
-                        )
+                Menu("Настроить мою вкладку", systemImage: "slider.horizontal.3") {
+                    Button("Фильтры вкладки…", systemImage: "line.3.horizontal.decrease.circle") {
+                        showCustomFilters = true
+                    }
+                    Button("Переименовать…", systemImage: "pencil") {
+                        draftCustomTitle = environment.home.customTabTitle ?? ""
+                        showRenameCustomTab = true
+                    }
+                    if environment.home.customFilter != nil || environment.home.customTabTitle != nil {
+                        Divider()
+                        Button("Очистить настройки вкладки", systemImage: "arrow.counterclockwise", role: .destructive) {
+                            environment.home.setCustomFilter(nil)
+                            environment.home.setCustomTabTitle(nil)
+                            model?.setCustomFilter(nil)
+                        }
                     }
                 }
-                Divider()
-                Button("Сбросить Мою вкладку", role: .destructive) {
-                    environment.home.setCustomFilter(nil)
-                    environment.home.setCustomTabTitle(nil)
-                    model?.setCustomFilter(nil)
+                Menu("Вкладка по умолчанию", systemImage: "pin") {
+                    Picker(
+                        "Вкладка по умолчанию",
+                        selection: Binding(
+                            get: { environment.home.defaultSection },
+                            set: { newSection in
+                                environment.home.setDefaultSection(newSection)
+                                select(newSection)
+                            }
+                        )
+                    ) {
+                        ForEach(HomeSection.allCases) { section in
+                            Text(section == .custom ? environment.home.resolvedCustomTitle : section.title)
+                                .tag(section)
+                        }
+                    }
                 }
-                .disabled(environment.home.customFilter == nil && environment.home.customTabTitle == nil)
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .frame(minWidth: 44, minHeight: 44)
             }
-            .accessibilityLabel("Настройка Моей вкладки")
+            .accessibilityLabel("Настройка вкладок Главной")
             .padding(.leading, 16)
 
             ScrollView(.horizontal, showsIndicators: false) {

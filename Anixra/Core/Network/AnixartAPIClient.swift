@@ -355,12 +355,25 @@ actor AnixartAPIClient {
         try await send(Endpoint(method: .post, path: "search/collections/\(page)", body: .json(SearchRequest(query: query))))
     }
 
-    func searchArticles(query: String, page: Int = 0) async throws -> Page<CommunityArticle> {
+    func searchFeed(query: String, searchBy: Int = 0, page: Int = 0) async throws -> FeedSearchResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "search/feed/\(page)",
+            body: .json(SearchRequest(query: query, searchBy: searchBy))
+        ))
+    }
+
+    func searchChannelArticles(channelId: Int, query: String, page: Int = 0) async throws -> Page<CommunityArticle> {
         try await send(Endpoint(
             method: .post,
             path: "search/articles/\(page)",
-            body: .json(ArticlesSearchRequest(channelId: 0, query: query))
+            body: .json(ArticlesSearchRequest(channelId: channelId, query: query))
         ))
+    }
+
+    func searchArticles(query: String, page: Int = 0) async throws -> Page<CommunityArticle> {
+        let feed = try await searchFeed(query: query, searchBy: query.hasPrefix("#") ? 1 : 0, page: page)
+        return feed.articles ?? Page(content: [], totalCount: 0, totalPageCount: 0, currentPage: page)
     }
 
     func searchChannels(query: String, page: Int = 0) async throws -> Page<FeedChannel> {
@@ -368,6 +381,22 @@ actor AnixartAPIClient {
             method: .post,
             path: "search/channels/\(page)",
             body: .json(ChannelsSearchRequest(query: query))
+        ))
+    }
+
+    func searchProfileCollections(profileId: Int, query: String, page: Int = 0) async throws -> Page<ProfileCollection> {
+        try await send(Endpoint(
+            method: .post,
+            path: "search/profileCollections/\(profileId)/\(page)",
+            body: .json(SearchRequest(query: query))
+        ))
+    }
+
+    func searchProfileFriends(profileId: Int, query: String, page: Int = 0) async throws -> Page<ProfileFriend> {
+        try await send(Endpoint(
+            method: .post,
+            path: "search/profile/friends/\(profileId)/\(page)",
+            body: .json(SearchRequest(query: query))
         ))
     }
 

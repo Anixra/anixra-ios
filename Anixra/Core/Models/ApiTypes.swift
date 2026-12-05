@@ -116,7 +116,7 @@ struct SearchRequest: Codable, Sendable {
     var query: String
     var searchBy: Int = 0
 
-    enum CodingKeys: String, CodingKey { case query, searchBy = "search_by" }
+    enum CodingKeys: String, CodingKey { case query, searchBy }
 }
 
 extension FilterRequest {

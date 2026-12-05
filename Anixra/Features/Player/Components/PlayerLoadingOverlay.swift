@@ -1,10 +1,10 @@
 import SwiftUI
+import UIKit
 
 /// Loading is a message, not an endless spinner: every network step has a
 /// deadline and every failure offers retry, another source and close.
 struct PlayerLoadingOverlay: View {
     let model: PlayerViewModel
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Group {
@@ -60,7 +60,7 @@ struct PlayerLoadingOverlay: View {
 
                 if let url = model.webFallback?.url {
                     Button("В браузере") {
-                        openURL(url)
+                        UIApplication.shared.open(url)
                     }
                     .buttonStyle(.bordered)
                     .tint(.white)

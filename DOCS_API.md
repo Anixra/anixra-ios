@@ -64,12 +64,21 @@
 `POST /search/releases/{page}` с `API-Version: v2`:
 
 ```json
-{"query":"Frieren","search_by":0}
+{"query":"Frieren","searchBy":0}
 ```
 
-Ответ 11 BETA 3: `{code, related, releases: [Release]}` — не `content`. Live HTTP 200, `code=0`.
+Ответ 11 BETA 3: `{code, related, releases: [Release]}` — не `content`. Live HTTP 200, `code=0` (проверено повторно 05.12.2026: Jackson/AnixDart используют camelCase `searchBy`).
 
-Совместная серверная фильтрация text+filter не подтверждена: `/search/releases` получает только query/search_by. В Anixra применение фильтра явно очищает текст и открывает `/filter/0`. Размер страницы текстового поиска не подтверждён, поэтому конец определяется пустой страницей или отсутствием новых id; клиент не предполагает фиксированные 20 результатов.
+Дополнительные эндпоинты поиска (проверены live гостем 05.12.2026 на `api-s.anixsekai.com`, HTTP 200, `code=0`):
+
+- `POST /search/collections/{page}` — тело `{"query": "...", "searchBy": 0}` → `Page<ProfileCollection>` (`code, content, total_count, total_page_count, current_page`).
+- `POST /search/profiles/{page}` — тело `{"query": "...", "searchBy": 0}` → `Page<ProfileSnippet>`.
+- `POST /search/channels/{page}` — тело `ChannelsSearchRequest {query, permission?, is_blog?, is_subscribed?}` → `Page<FeedChannel>`.
+- `POST /search/feed/{page}` — глобальный поиск по ленте, каналам, блогам и `#хэштегам` (`FeedSearchPresenter`), тело `{"query": "...", "searchBy": 0|1}` → `FeedSearchResponse {code, tags: Page<String>?, channels: Page<FeedChannel>?, blogs: Page<FeedChannel>?, articles: Page<CommunityArticle>?}`. Работает в гостевом режиме (`code=0`).
+- `POST /search/articles/{page}` — поиск записей **строго внутри конкретного канала** (`ArticlesSearchRequest {channel_id, query}`); при `channel_id=0` возвращает пустой массив, поэтому для глобального поиска постов используется `/search/feed/{page}`, а `/search/articles/{page}` — на странице канала.
+- `POST /search/profileCollections/{p_id}/{page}` и `POST /search/profile/friends/{p_id}/{page}` — контекстный поиск по коллекциям и друзьям профиля.
+
+Совместная серверная фильтрация text+filter не подтверждена: `/search/releases` получает только `query`/`searchBy`. В Anixra применение фильтра явно очищает текст, сбрасывает область поиска на релизы и открывает `/filter/0`. Размер страницы текстового поиска не подтверждён, поэтому конец определяется пустой страницей или отсутствием новых id; клиент не предполагает фиксированные 20 результатов.
 
 ### Прочее
 

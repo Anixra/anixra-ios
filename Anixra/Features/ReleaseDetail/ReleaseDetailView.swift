@@ -646,9 +646,7 @@ struct ReleaseDetailView: View {
     private func openSearchFilter(_ configure: (inout FilterRequest) -> Void) {
         var filter = FilterRequest()
         configure(&filter)
-        environment.search.query = ""
-        environment.search.filter = filter
-        environment.router.tab = .search
+        Task { await environment.openCatalogFilter(filter) }
     }
 
     @ViewBuilder

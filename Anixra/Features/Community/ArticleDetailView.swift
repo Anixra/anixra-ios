@@ -207,17 +207,6 @@ struct ArticleDetailView: View {
                 }
             }
         }
-        .environment(\.openURL, OpenURLAction { url in
-            if url.scheme == "anixra", url.host == "hashtag",
-               let tag = url.pathComponents.dropFirst().first?.removingPercentEncoding,
-               !tag.isEmpty {
-                environment.search.query = "#\(tag)"
-                environment.router.requestedSearchScope = .articles
-                environment.router.tab = .search
-                return .handled
-            }
-            return .systemAction
-        })
     }
 
     private func articleHeader(_ article: CommunityArticle) -> some View {

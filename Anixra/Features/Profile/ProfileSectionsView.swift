@@ -109,18 +109,56 @@ struct ProfileFriendsView: View {
     let profileID: Int
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ProfileFriendsViewModel?
+    @State private var searchQuery = ""
+    @State private var searchedFriends: [ProfileFriend] = []
+    @State private var isSearchingFriends = false
+
+    private var trimmedSearch: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                content
+                if trimmedSearch.isEmpty {
+                    content
+                } else if isSearchingFriends {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 220)
+                } else if searchedFriends.isEmpty {
+                    ContentUnavailableView(
+                        "Ничего не найдено",
+                        systemImage: "magnifyingglass",
+                        description: Text("Среди друзей нет «\(trimmedSearch)»")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 220)
+                } else {
+                    ForEach(searchedFriends) { friend in
+                        friendRow(friend)
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
         .navigationTitle("Друзья")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .searchable(text: $searchQuery, prompt: "Поиск среди друзей")
+        .task(id: trimmedSearch) {
+            let query = trimmedSearch
+            guard !query.isEmpty else {
+                searchedFriends = []
+                isSearchingFriends = false
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            isSearchingFriends = true
+            defer { isSearchingFriends = false }
+            if let page = try? await environment.api.searchProfileFriends(profileId: profileID, query: query, page: 0),
+               !Task.isCancelled {
+                searchedFriends = ProfileFriendsViewModel.unique(page.content)
+            }
+        }
         .task {
             if model == nil {
                 model = ProfileFriendsViewModel(api: environment.api, profileID: profileID)
@@ -128,6 +166,38 @@ struct ProfileFriendsView: View {
             }
         }
         .refreshable { await model?.load(refresh: true) }
+    }
+
+    private func friendRow(_ friend: ProfileFriend) -> some View {
+        NavigationLink(value: AppRoute.profile(friend.id)) {
+            HStack(spacing: 12) {
+                ProfileAvatar(url: friend.avatarURL, size: 48)
+                    .overlay(alignment: .bottomTrailing) {
+                        if friend.isOnline {
+                            Circle().fill(.green).frame(width: 11, height: 11)
+                                .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Text(friend.login).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        if friend.isVerified {
+                            Image(systemName: "checkmark.seal.fill").foregroundStyle(.blue).font(.caption)
+                        }
+                    }
+                    Text("Друзей: \(friend.friendCount)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let badgeName = friend.badgeName, !badgeName.isEmpty {
+                        Text(badgeName).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary).font(.caption)
+            }
+            .padding(12)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -147,35 +217,7 @@ struct ProfileFriendsView: View {
                 }
             } else {
                 ForEach(model.friends) { friend in
-                    NavigationLink(value: AppRoute.profile(friend.id)) {
-                        HStack(spacing: 12) {
-                            ProfileAvatar(url: friend.avatarURL, size: 48)
-                                .overlay(alignment: .bottomTrailing) {
-                                    if friend.isOnline {
-                                        Circle().fill(.green).frame(width: 11, height: 11)
-                                            .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2))
-                                    }
-                                }
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 5) {
-                                    Text(friend.login).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    if friend.isVerified {
-                                        Image(systemName: "checkmark.seal.fill").foregroundStyle(.blue).font(.caption)
-                                    }
-                                }
-                                Text("Друзей: \(friend.friendCount)")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                if let badgeName = friend.badgeName, !badgeName.isEmpty {
-                                    Text(badgeName).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").foregroundStyle(.tertiary).font(.caption)
-                        }
-                        .padding(12)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
+                    friendRow(friend)
                 }
                 footer(model)
             }

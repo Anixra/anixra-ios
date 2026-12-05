@@ -41,9 +41,9 @@ struct Stage4DiscoverCommunitySearchTests {
         #expect(channelJSON?["is_subscribed"] as? Bool == false)
     }
 
-    @Test("SearchScope covers all five Anixart search scopes")
+    @Test("SearchScope covers universal and all five Anixart search scopes")
     func searchScopes() {
-        #expect(SearchScope.allCases.map(\.title) == ["Релизы", "Люди", "Списки", "Посты", "Каналы"])
+        #expect(SearchScope.allCases.map(\.title) == ["Везде", "Релизы", "Коллекции", "Каналы", "Лента", "Люди"])
     }
 
     @Test("ArticleMediaItem uses width/height aspectRatio clamped for SwiftUI")

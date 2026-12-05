@@ -161,8 +161,7 @@ struct DiscoverView: View {
             FiltersView(model: environment.search) { filter in
                 showFilters = false
                 Task {
-                    environment.router.tab = .search
-                    await environment.search.applyAndSearch(filter)
+                    await environment.openCatalogFilter(filter)
                 }
             }
         }
@@ -251,10 +250,7 @@ struct DiscoverView: View {
                     Button {
                         var top = FilterRequest()
                         top.sort = 1
-                        Task {
-                            environment.router.tab = .search
-                            await environment.search.applyAndSearch(top)
-                        }
+                        Task { await environment.openCatalogFilter(top) }
                     } label: {
                         Label("Топ рейтинга", systemImage: "star.fill")
                             .anixraFilterChip()
@@ -263,10 +259,7 @@ struct DiscoverView: View {
                     Button {
                         var fresh = FilterRequest()
                         fresh.sort = 0
-                        Task {
-                            environment.router.tab = .search
-                            await environment.search.applyAndSearch(fresh)
-                        }
+                        Task { await environment.openCatalogFilter(fresh) }
                     } label: {
                         Label("Новые серии", systemImage: "sparkles")
                             .anixraFilterChip()
@@ -275,11 +268,8 @@ struct DiscoverView: View {
                     Button {
                         var popular = FilterRequest()
                         popular.sort = 3
-                        Task {
-                            environment.router.tab = .search
-                            await environment.search.applyAndSearch(popular)
-                        }
-                    } label: {
+                        Task { await environment.openCatalogFilter(popular) }
+                    } label: { {
                         Label("Популярное", systemImage: "flame")
                             .anixraFilterChip()
                     }

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UIKit
 
 @Observable
@@ -171,5 +172,50 @@ final class AppEnvironment {
         guard session.isSignedIn else { return }
         try? await api.addHistory(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
         try? await api.watchEpisode(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
+    }
+
+    // MARK: - Search & URL Routing
+
+    func openCatalogFilter(_ filter: FilterRequest) async {
+        router.popToRoot(for: .search)
+        router.searchScope = .releases
+        router.tab = .search
+        await search.applyAndSearch(filter)
+    }
+
+    func openSearch(query: String = "", scope: SearchScope = .all) {
+        router.popToRoot(for: .search)
+        router.searchScope = scope
+        search.query = query
+        router.tab = .search
+    }
+
+    @discardableResult
+    func handleURL(_ url: URL) -> OpenURLAction.Result {
+        switch AnixartLinkRouter.resolve(url) {
+        case .route(let route):
+            router.push(route)
+            return .handled
+        case .tab(let targetTab):
+            router.tab = targetTab
+            return .handled
+        case .hashtag(let tag):
+            openSearch(query: "#\(tag)", scope: .articles)
+            return .handled
+        case .catalogFilter:
+            router.popToRoot(for: .search)
+            router.searchScope = .releases
+            router.tab = .search
+            return .handled
+        case .external(let externalURL):
+            router.pendingExternalURL = externalURL
+            return .handled
+        case .ignore:
+            return .discarded
+        }
+    }
+
+    func openExternalDirectly(_ url: URL) {
+        UIApplication.shared.open(url)
     }
 }

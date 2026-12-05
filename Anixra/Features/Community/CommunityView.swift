@@ -171,6 +171,14 @@ struct CommunityView: View {
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    environment.openSearch(scope: .articles)
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .accessibilityLabel("Поиск по ленте")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.profile(nil)) {
                     ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
                 }
@@ -190,17 +198,6 @@ struct CommunityView: View {
         .sheet(item: $opened) { article in
             ArticleSheet(article: article)
         }
-        .environment(\.openURL, OpenURLAction { url in
-            if url.scheme == "anixra", url.host == "hashtag",
-               let tag = url.pathComponents.dropFirst().first?.removingPercentEncoding,
-               !tag.isEmpty {
-                environment.search.query = "#\(tag)"
-                environment.router.requestedSearchScope = .articles
-                environment.router.tab = .search
-                return .handled
-            }
-            return .systemAction
-        })
     }
 
     @ViewBuilder

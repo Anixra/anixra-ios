@@ -421,48 +421,75 @@ struct SearchTabView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var showFilters = false
     @State private var visibleRelease: Int?
-    @State private var scope: SearchScope = .releases
+
+    // Scoped results state
     @State private var scopedProfiles: [ProfileSnippet] = []
     @State private var scopedCollections: [ProfileCollection] = []
     @State private var scopedArticles: [CommunityArticle] = []
     @State private var scopedChannels: [FeedChannel] = []
+    @State private var scopedTags: [String] = []
+    @State private var scopedNextPage = 1
+    @State private var scopedHasMore = false
+    @State private var scopedLoadingMore = false
     @State private var scopedLoading = false
     @State private var scopedError: String?
 
+    // Universal ("Везде") results state
+    @State private var universalReleases: [AnimeRelease] = []
+    @State private var universalCollections: [ProfileCollection] = []
+    @State private var universalChannels: [FeedChannel] = []
+    @State private var universalArticles: [CommunityArticle] = []
+    @State private var universalProfiles: [ProfileSnippet] = []
+    @State private var universalTags: [String] = []
+    @State private var universalLoading = false
+    @State private var universalError: String?
+    @State private var loadedUniversalQuery: String?
+
     var body: some View {
         @Bindable var search = environment.search
-        NavigationStack {
+        @Bindable var router = environment.router
+        let pathBinding = router.pathBinding(for: .search)
+
+        NavigationStack(path: pathBinding) {
             ScrollView {
-                LazyVStack(spacing: 18) {
-                    if scope == .releases {
-                        results(search)
-                    } else {
-                        scopedResults(query: search.trimmedQuery)
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    scopePicker(router: router)
+
+                    if search.activeFilterCount > 0,
+                       search.trimmedQuery.isEmpty,
+                       router.searchScope == .all || router.searchScope == .releases {
+                        activeFilterBanner(search: search)
                     }
+
+                    mainContent(search: search, scope: router.searchScope)
                 }
                 .padding(.top, 4)
                 .padding(.bottom, 32)
             }
+            .toolbarVisibility(.visible, for: .tabBar)
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollDismissesKeyboard(.interactively)
-            // The release at the top of the screen is remembered per key, so a
-            // release push and back keeps the user where they were.
             .scrollPosition(id: $visibleRelease)
             .onChange(of: visibleRelease) { _, id in
-                search.setAnchor(id)
+                if router.searchScope == .releases || (router.searchScope == .all && search.trimmedQuery.isEmpty) {
+                    search.setAnchor(id)
+                }
             }
-            // Every committed snapshot carries its own remembered anchor, so a
-            // cached query comes back exactly where the user left it.
             .onChange(of: search.snapshotKey) { _, _ in
-                visibleRelease = search.anchor
+                if router.searchScope == .releases || (router.searchScope == .all && search.trimmedQuery.isEmpty) {
+                    visibleRelease = search.anchor
+                }
             }
-            .refreshable { await search.refresh() }
+            .refreshable {
+                await refreshCurrentScope(search: search, scope: router.searchScope)
+            }
             .navigationTitle("Поиск")
             .toolbarTitleDisplayMode(.inlineLarge)
             .searchable(
                 text: $search.query,
-                prompt: "Аниме, жанр, студия"
+                prompt: Text(router.searchScope.prompt)
             )
-            .searchScopes($scope) {
+            .searchScopes($router.searchScope) {
                 ForEach(SearchScope.allCases) { item in
                     Text(item.title).tag(item)
                 }
@@ -487,212 +514,655 @@ struct SearchTabView: View {
             }
             .appRouteDestinations()
         }
+        .animation(.smooth(duration: 0.28), value: pathBinding.wrappedValue.isEmpty)
         .sheet(isPresented: $showFilters) {
             FiltersView(model: environment.search) { filter in
                 showFilters = false
-                // Collapse the system search field as well: the results that
-                // appear are the filtered catalog, not a new query.
                 dismissSearch()
-                Task { await environment.search.applyAndSearch(filter) }
+                Task { await environment.openCatalogFilter(filter) }
             }
         }
         .task {
-            if let requested = environment.router.requestedSearchScope {
-                scope = requested
-                environment.router.requestedSearchScope = nil
-            }
-            // CI aid: open the filters sheet straight away for a screenshot.
             if ProcessInfo.processInfo.environment["ANIXRA_OPEN_FILTERS"] == "1" {
                 try? await Task.sleep(for: .milliseconds(600))
                 showFilters = true
             }
         }
-        .onChange(of: environment.router.requestedSearchScope) { _, requested in
-            guard let requested else { return }
-            scope = requested
-            environment.router.requestedSearchScope = nil
-        }
-        // The debounce belongs to typing only. `.task(id:)` also runs when the
-        // tab is entered again or the results come back into view, but then the
-        // key is the already-loaded one: `beginLoad` returns without a request
-        // and the grid never blinks. `.task(id:)` re-arms its sleep instead of
-        // cancelling and refetching, because the task is cancelled on every
-        // keystroke and re-run by SwiftUI.
-        .task(id: search.requestKey) {
-            guard scope == .releases else { return }
-            if let anchor = search.anchor, search.snapshotKey == search.requestKey {
-                visibleRelease = anchor
+        .task(id: "\(router.searchScope.rawValue):\(search.requestKey.filterFingerprint):\(search.trimmedQuery)") {
+            let scope = router.searchScope
+            let query = search.trimmedQuery
+
+            if query.isEmpty {
+                if scope == .all || scope == .releases {
+                    if let anchor = search.anchor, search.snapshotKey == search.requestKey {
+                        visibleRelease = anchor
+                    }
+                    if search.snapshotKey == search.requestKey,
+                       search.phase != .idle, search.phase != .loading { return }
+                    search.beginLoad()
+                }
+                return
             }
-            if search.snapshotKey == search.requestKey,
-               search.phase != .idle, search.phase != .loading { return }
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            search.beginLoad()
-        }
-        .task(id: "\(scope.rawValue):\(search.trimmedQuery)") {
-            guard scope != .releases else { return }
-            await performScopedSearch(query: search.trimmedQuery, scope: scope)
+
+            switch scope {
+            case .releases:
+                if let anchor = search.anchor, search.snapshotKey == search.requestKey {
+                    visibleRelease = anchor
+                }
+                if search.snapshotKey == search.requestKey,
+                   search.phase != .idle, search.phase != .loading { return }
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                search.beginLoad()
+            case .all:
+                await performUniversalSearch(query: query, force: false)
+            case .collections, .channels, .articles, .profiles:
+                await performScopedSearch(query: query, scope: scope, debounce: true)
+            }
         }
     }
 
-    private func performScopedSearch(query: String, scope: SearchScope) async {
+    // MARK: - Scope Bar & Filter Banner
+
+    private func scopePicker(router: AppRouter) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(SearchScope.allCases) { item in
+                        Button {
+                            router.searchScope = item
+                        } label: {
+                            Text(item.title)
+                                .anixraFilterChip(isSelected: router.searchScope == item)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(router.searchScope == item ? .isSelected : [])
+                    }
+                }
+            }
+        }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
+    }
+
+    private func activeFilterBanner(search: SearchViewModel) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                .foregroundStyle(Color.accentColor)
+            Text("Фильтры активны (\(search.activeFilterCount))")
+                .font(.subheadline.weight(.medium))
+            Spacer(minLength: 0)
+            Button("Изменить") {
+                showFilters = true
+            }
+            .font(.subheadline.weight(.semibold))
+            Button("Сбросить", role: .destructive) {
+                Task { await search.applyAndSearch(FilterRequest()) }
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .anixraCardSurface(cornerRadius: 14)
+        .padding(.horizontal, 16)
+    }
+
+    @ViewBuilder
+    private func mainContent(search: SearchViewModel, scope: SearchScope) -> some View {
+        let query = search.trimmedQuery
+        if query.isEmpty {
+            if scope == .all || scope == .releases {
+                results(search)
+            } else {
+                ContentUnavailableView {
+                    Label("Поиск: \(scope.title)", systemImage: "magnifyingglass")
+                } description: {
+                    Text(scope.prompt)
+                } actions: {
+                    Button("Показать весь каталог") {
+                        environment.router.searchScope = .all
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, minHeight: 260)
+                .padding(.horizontal, 16)
+            }
+        } else {
+            switch scope {
+            case .releases:
+                results(search)
+            case .all:
+                universalResultsView(query: query)
+            case .collections, .channels, .articles, .profiles:
+                scopedResults(query: query, scope: scope)
+            }
+        }
+    }
+
+    private func refreshCurrentScope(search: SearchViewModel, scope: SearchScope) async {
+        let query = search.trimmedQuery
+        if query.isEmpty {
+            if scope == .all || scope == .releases {
+                await search.refresh()
+            }
+            return
+        }
+        switch scope {
+        case .releases:
+            await search.refresh()
+        case .all:
+            await performUniversalSearch(query: query, force: true)
+        case .collections, .channels, .articles, .profiles:
+            await performScopedSearch(query: query, scope: scope, debounce: false)
+        }
+    }
+
+    // MARK: - Universal Search ("Везде")
+
+    private func performUniversalSearch(query: String, force: Bool) async {
+        guard !query.isEmpty else { return }
+        if !force, loadedUniversalQuery == query, !universalLoading { return }
+        if !force {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+        }
+        universalLoading = true
+        universalError = nil
+        defer { universalLoading = false }
+
+        let api = environment.api
+        let feedSearchBy = query.hasPrefix("#") ? 1 : 0
+
+        async let releasesRes = Self.safeCall { try await api.search(query, page: 0) }
+        async let collectionsRes = Self.safeCall { try await api.searchCollections(query: query, page: 0) }
+        async let channelsRes = Self.safeCall { try await api.searchChannels(query: query, page: 0) }
+        async let feedRes = Self.safeCall { try await api.searchFeed(query: query, searchBy: feedSearchBy, page: 0) }
+        async let profilesRes = Self.safeCall { try await api.searchProfiles(query: query, page: 0) }
+
+        let (rOut, colOut, chOut, feedOut, profOut) = await (releasesRes, collectionsRes, channelsRes, feedRes, profilesRes)
+        guard !Task.isCancelled, environment.search.trimmedQuery == query else { return }
+
+        var succeededCount = 0
+        var firstError: Error?
+
+        if case .success(let r) = rOut {
+            universalReleases = HomeViewModel.unique(r.releases)
+            succeededCount += 1
+        } else if case .failure(let e) = rOut {
+            universalReleases = []
+            firstError = firstError ?? e
+        }
+
+        if case .success(let c) = colOut {
+            universalCollections = c.content
+            succeededCount += 1
+        } else if case .failure(let e) = colOut {
+            universalCollections = []
+            firstError = firstError ?? e
+        }
+
+        var mergedChannels: [FeedChannel] = []
+        if case .success(let ch) = chOut {
+            mergedChannels.append(contentsOf: ch.content)
+            succeededCount += 1
+        } else if case .failure(let e) = chOut {
+            firstError = firstError ?? e
+        }
+
+        if case .success(let f) = feedOut {
+            mergedChannels.append(contentsOf: f.channels?.content ?? [])
+            mergedChannels.append(contentsOf: f.blogs?.content ?? [])
+            universalArticles = CommunityViewModel.unique((f.articles?.content ?? []).filter { !$0.isDeleted })
+            universalTags = f.tags?.content ?? []
+            succeededCount += 1
+        } else if case .failure(let e) = feedOut {
+            universalArticles = []
+            universalTags = []
+            firstError = firstError ?? e
+        }
+        universalChannels = Self.uniqueChannels(mergedChannels)
+
+        if case .success(let p) = profOut {
+            universalProfiles = p.content
+            succeededCount += 1
+        } else if case .failure(let e) = profOut {
+            universalProfiles = []
+            firstError = firstError ?? e
+        }
+
+        if succeededCount == 0, let firstError, !(firstError is CancellationError) {
+            universalError = descriptiveMessage(for: firstError)
+        } else {
+            loadedUniversalQuery = query
+        }
+    }
+
+    @ViewBuilder
+    private func universalResultsView(query: String) -> some View {
+        let isEmptyAll = universalReleases.isEmpty
+            && universalCollections.isEmpty
+            && universalChannels.isEmpty
+            && universalArticles.isEmpty
+            && universalProfiles.isEmpty
+            && universalTags.isEmpty
+
+        if universalLoading && isEmptyAll {
+            ProgressView("Ищем по всем разделам…")
+                .frame(maxWidth: .infinity, minHeight: 240)
+        } else if let universalError, isEmptyAll {
+            ErrorRetryView(message: universalError) {
+                Task { await performUniversalSearch(query: query, force: true) }
+            }
+            .padding(.horizontal, 16)
+        } else if isEmptyAll {
+            scopedEmptyView
+        } else {
+            if !universalTags.isEmpty {
+                tagsSection(universalTags)
+            }
+            if !universalReleases.isEmpty {
+                universalSectionHeader(title: "Релизы", scope: .releases)
+                ReleaseGrid(releases: Array(universalReleases.prefix(6)))
+            }
+            if !universalCollections.isEmpty {
+                universalSectionHeader(title: "Коллекции", scope: .collections)
+                VStack(spacing: 10) {
+                    ForEach(universalCollections.prefix(4)) { collection in
+                        collectionRow(collection)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            if !universalChannels.isEmpty {
+                universalSectionHeader(title: "Каналы и блоги", scope: .channels)
+                VStack(spacing: 10) {
+                    ForEach(universalChannels.prefix(4)) { channel in
+                        channelRow(channel)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            if !universalArticles.isEmpty {
+                universalSectionHeader(title: "Записи в ленте", scope: .articles)
+                VStack(spacing: 12) {
+                    ForEach(universalArticles.prefix(4)) { article in
+                        NavigationLink(value: AppRoute.article(article.id)) {
+                            CommunityArticleRowCard(article: article)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            if !universalProfiles.isEmpty {
+                universalSectionHeader(title: "Пользователи", scope: .profiles)
+                VStack(spacing: 10) {
+                    ForEach(universalProfiles.prefix(5)) { profile in
+                        profileRow(profile)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private func universalSectionHeader(title: String, scope: SearchScope) -> some View {
+        HStack {
+            Text(title)
+                .font(.title3.weight(.bold))
+            Spacer()
+            Button {
+                environment.router.searchScope = scope
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Все")
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
+    // MARK: - Scoped Search
+
+    private func performScopedSearch(query: String, scope: SearchScope, debounce: Bool) async {
         scopedError = nil
+        scopedNextPage = 1
+        scopedHasMore = false
         guard !query.isEmpty else {
             scopedProfiles = []
             scopedCollections = []
             scopedArticles = []
             scopedChannels = []
+            scopedTags = []
             scopedLoading = false
             return
         }
-        try? await Task.sleep(for: .milliseconds(350))
-        guard !Task.isCancelled else { return }
+        if debounce {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+        }
         scopedLoading = true
         defer { scopedLoading = false }
         do {
             switch scope {
-            case .releases:
+            case .all, .releases:
                 break
             case .profiles:
-                scopedProfiles = try await environment.api.searchProfiles(query: query, page: 0).content
+                let page = try await environment.api.searchProfiles(query: query, page: 0)
+                guard !Task.isCancelled else { return }
+                scopedProfiles = page.content
+                scopedHasMore = !page.content.isEmpty
             case .collections:
-                scopedCollections = try await environment.api.searchCollections(query: query, page: 0).content
+                let page = try await environment.api.searchCollections(query: query, page: 0)
+                guard !Task.isCancelled else { return }
+                scopedCollections = page.content
+                scopedHasMore = !page.content.isEmpty
             case .articles:
-                scopedArticles = try await environment.api.searchArticles(query: query, page: 0).content
+                let feed = try await environment.api.searchFeed(
+                    query: query,
+                    searchBy: query.hasPrefix("#") ? 1 : 0,
+                    page: 0
+                )
+                guard !Task.isCancelled else { return }
+                scopedTags = feed.tags?.content ?? []
+                scopedChannels = Self.uniqueChannels((feed.channels?.content ?? []) + (feed.blogs?.content ?? []))
+                let items = CommunityViewModel.unique((feed.articles?.content ?? []).filter { !$0.isDeleted })
+                scopedArticles = items
+                scopedHasMore = !(feed.articles?.content.isEmpty ?? true)
             case .channels:
-                scopedChannels = try await environment.api.searchChannels(query: query, page: 0).content
+                let page = try await environment.api.searchChannels(query: query, page: 0)
+                guard !Task.isCancelled else { return }
+                scopedChannels = Self.uniqueChannels(page.content)
+                scopedHasMore = !page.content.isEmpty
             }
         } catch {
-            if !(error is CancellationError) {
+            if !(error is CancellationError) && !Task.isCancelled {
                 scopedError = descriptiveMessage(for: error)
             }
         }
     }
 
+    private func loadMoreScoped(query: String, scope: SearchScope) async {
+        guard !scopedLoading, !scopedLoadingMore, scopedHasMore, !query.isEmpty else { return }
+        scopedLoadingMore = true
+        defer { scopedLoadingMore = false }
+        let pageNumber = scopedNextPage
+        do {
+            switch scope {
+            case .all, .releases:
+                break
+            case .profiles:
+                let page = try await environment.api.searchProfiles(query: query, page: pageNumber)
+                let existing = Set(scopedProfiles.map(\.id))
+                let fresh = page.content.filter { !existing.contains($0.id) }
+                scopedProfiles.append(contentsOf: fresh)
+                scopedNextPage = pageNumber + 1
+                scopedHasMore = !fresh.isEmpty
+            case .collections:
+                let page = try await environment.api.searchCollections(query: query, page: pageNumber)
+                let existing = Set(scopedCollections.map(\.id))
+                let fresh = page.content.filter { !existing.contains($0.id) }
+                scopedCollections.append(contentsOf: fresh)
+                scopedNextPage = pageNumber + 1
+                scopedHasMore = !fresh.isEmpty
+            case .articles:
+                let feed = try await environment.api.searchFeed(
+                    query: query,
+                    searchBy: query.hasPrefix("#") ? 1 : 0,
+                    page: pageNumber
+                )
+                let incoming = (feed.articles?.content ?? []).filter { !$0.isDeleted }
+                let before = scopedArticles.count
+                scopedArticles = CommunityViewModel.unique(scopedArticles + incoming)
+                scopedNextPage = pageNumber + 1
+                scopedHasMore = !incoming.isEmpty && scopedArticles.count > before
+            case .channels:
+                let page = try await environment.api.searchChannels(query: query, page: pageNumber)
+                let before = scopedChannels.count
+                scopedChannels = Self.uniqueChannels(scopedChannels + page.content)
+                scopedNextPage = pageNumber + 1
+                scopedHasMore = !page.content.isEmpty && scopedChannels.count > before
+            }
+        } catch {
+            scopedHasMore = false
+        }
+    }
+
     @ViewBuilder
-    private func scopedResults(query: String) -> some View {
-        if query.isEmpty {
-            ContentUnavailableView(
-                "Введите запрос",
-                systemImage: "magnifyingglass",
-                description: Text("Поиск по разделу «\(scope.title)»")
-            )
-            .frame(maxWidth: .infinity, minHeight: 260)
-            .padding(.horizontal, 16)
-        } else if scopedLoading {
+    private func scopedResults(query: String, scope: SearchScope) -> some View {
+        if scopedLoading {
             ProgressView().frame(maxWidth: .infinity, minHeight: 240)
         } else if let scopedError {
             ErrorRetryView(message: scopedError) {
-                Task { await performScopedSearch(query: query, scope: scope) }
+                Task { await performScopedSearch(query: query, scope: scope, debounce: false) }
             }
             .padding(.horizontal, 16)
         } else {
             switch scope {
-            case .releases:
+            case .all, .releases:
                 EmptyView()
             case .profiles:
                 if scopedProfiles.isEmpty {
                     scopedEmptyView
                 } else {
-                    ForEach(scopedProfiles) { profile in
-                        NavigationLink(value: AppRoute.profile(profile.id)) {
-                            HStack(spacing: 12) {
-                                ProfileAvatar(url: profile.avatarURL, size: 44)
-                                Text(profile.login)
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption)
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding(12)
-                            .anixraCardSurface(cornerRadius: 16)
+                    VStack(spacing: 10) {
+                        ForEach(scopedProfiles) { profile in
+                            profileRow(profile)
                         }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 16)
                     }
+                    .padding(.horizontal, 16)
+                    scopedPaginationFooter(query: query, scope: scope)
                 }
             case .collections:
                 if scopedCollections.isEmpty {
                     scopedEmptyView
                 } else {
-                    ForEach(scopedCollections) { collection in
-                        NavigationLink(value: AppRoute.collection(collection.id)) {
-                            HStack(spacing: 12) {
-                                PosterImage(url: collection.imageURL)
-                                    .frame(width: 48, height: 68)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(collection.title)
-                                        .font(.subheadline.weight(.semibold))
-                                        .lineLimit(2)
-                                    Text("\(collection.releaseCount) тайтлов · ★ \(collection.favoritesCount)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-                            .padding(12)
-                            .anixraCardSurface(cornerRadius: 16)
+                    VStack(spacing: 10) {
+                        ForEach(scopedCollections) { collection in
+                            collectionRow(collection)
                         }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 16)
                     }
+                    .padding(.horizontal, 16)
+                    scopedPaginationFooter(query: query, scope: scope)
                 }
             case .articles:
-                if scopedArticles.isEmpty {
+                if scopedTags.isEmpty && scopedChannels.isEmpty && scopedArticles.isEmpty {
                     scopedEmptyView
                 } else {
-                    ForEach(scopedArticles) { article in
-                        NavigationLink(value: AppRoute.article(article.id)) {
-                            CommunityArticleRowCard(article: article)
+                    if !scopedTags.isEmpty {
+                        tagsSection(scopedTags)
+                    }
+                    if !scopedChannels.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Каналы и блоги")
+                                .font(.headline)
+                                .padding(.horizontal, 16)
+                            VStack(spacing: 10) {
+                                ForEach(scopedChannels.prefix(4)) { channel in
+                                    channelRow(channel)
+                                }
+                            }
+                            .padding(.horizontal, 16)
                         }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 16)
+                    }
+                    if !scopedArticles.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if !scopedChannels.isEmpty || !scopedTags.isEmpty {
+                                Text("Записи")
+                                    .font(.headline)
+                                    .padding(.horizontal, 16)
+                            }
+                            VStack(spacing: 12) {
+                                ForEach(scopedArticles) { article in
+                                    NavigationLink(value: AppRoute.article(article.id)) {
+                                        CommunityArticleRowCard(article: article)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
+                        scopedPaginationFooter(query: query, scope: scope)
                     }
                 }
             case .channels:
                 if scopedChannels.isEmpty {
                     scopedEmptyView
                 } else {
-                    ForEach(scopedChannels) { channel in
-                        NavigationLink(value: AppRoute.channel(channel.id)) {
-                            HStack(spacing: 12) {
-                                ProfileAvatar(url: channel.avatarURL, size: 46)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 4) {
-                                        Text(channel.title)
-                                            .font(.subheadline.weight(.semibold))
-                                            .lineLimit(1)
-                                        if channel.isVerified {
-                                            Image(systemName: "checkmark.seal.fill")
-                                                .font(.caption)
-                                                .foregroundStyle(.indigo)
-                                        }
-                                    }
-                                    Text("\(channel.subscriberCount.formatted()) подписчиков · \(channel.articleCount) записей")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-                            .padding(12)
-                            .anixraCardSurface(cornerRadius: 16)
+                    VStack(spacing: 10) {
+                        ForEach(scopedChannels) { channel in
+                            channelRow(channel)
                         }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 16)
                     }
+                    .padding(.horizontal, 16)
+                    scopedPaginationFooter(query: query, scope: scope)
                 }
             }
         }
     }
 
+    @ViewBuilder
+    private func scopedPaginationFooter(query: String, scope: SearchScope) -> some View {
+        if scopedLoadingMore {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        } else if scopedHasMore {
+            Color.clear
+                .frame(height: 1)
+                .onAppear {
+                    Task { await loadMoreScoped(query: query, scope: scope) }
+                }
+        }
+    }
+
+    private func tagsSection(_ tags: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Хэштеги")
+                .font(.headline)
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(tags, id: \.self) { rawTag in
+                        let clean = rawTag.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+                        Button {
+                            environment.openSearch(query: "#\(clean)", scope: .articles)
+                        } label: {
+                            Text("#\(clean)")
+                                .anixraTagChip()
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+    }
+
+    private func profileRow(_ profile: ProfileSnippet) -> some View {
+        NavigationLink(value: AppRoute.profile(profile.id)) {
+            HStack(spacing: 12) {
+                ProfileAvatar(url: profile.avatarURL, size: 44)
+                Text(profile.login)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(12)
+            .anixraCardSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func collectionRow(_ collection: ProfileCollection) -> some View {
+        NavigationLink(value: AppRoute.collection(collection.id)) {
+            HStack(spacing: 12) {
+                PosterImage(url: collection.imageURL)
+                    .frame(width: 48, height: 68)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(collection.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                    Text("\(collection.releaseCount) тайтлов · ★ \(collection.favoritesCount)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(12)
+            .anixraCardSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func channelRow(_ channel: FeedChannel) -> some View {
+        NavigationLink(value: AppRoute.channel(channel.id)) {
+            HStack(spacing: 12) {
+                ProfileAvatar(url: channel.avatarURL, size: 46)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 4) {
+                        Text(channel.title)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        if channel.isVerified {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.caption)
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    Text("\(channel.subscriberCount.formatted()) подписчиков · \(channel.articleCount) записей")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(12)
+            .anixraCardSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private static func uniqueChannels(_ channels: [FeedChannel]) -> [FeedChannel] {
+        var seen = Set<Int>()
+        return channels.filter { seen.insert($0.id).inserted }
+    }
+
+    nonisolated private static func safeCall<T: Sendable>(
+        _ operation: @Sendable () async throws -> T
+    ) async -> Result<T, Error> {
+        do {
+            return .success(try await operation())
+        } catch {
+            return .failure(error)
+        }
+    }
+
     private var scopedEmptyView: some View {
-        ContentUnavailableView(
-            "Ничего не найдено",
-            systemImage: "magnifyingglass",
-            description: Text("Попробуйте изменить запрос")
-        )
+        ContentUnavailableView {
+            Label("Ничего не найдено", systemImage: "magnifyingglass")
+        } description: {
+            Text("Попробуйте изменить запрос или переключить раздел поиска")
+        } actions: {
+            if environment.router.searchScope != .all {
+                Button("Искать везде") {
+                    environment.router.searchScope = .all
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
         .frame(maxWidth: .infinity, minHeight: 240)
         .padding(.horizontal, 16)
     }

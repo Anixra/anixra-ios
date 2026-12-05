@@ -26,6 +26,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>anixra</string>
+				<string>anixart</string>
 			</array>
 		</dict>
 	</array>

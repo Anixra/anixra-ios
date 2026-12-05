@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// Every push in the app goes through one typed route, so a release, a profile
 /// and Settings can share a stack. Value links (`NavigationLink(value:)`) carry
 /// `AppRoute` instead of a bare release id for that reason.
-enum AppRoute: Hashable {
+enum AppRoute: Hashable, Sendable {
     case release(Int)
     case randomRelease(Int)
     /// `nil` means the signed-in user's own profile; a guest with no id gets
@@ -136,26 +136,28 @@ struct RootTabView: View {
         TabView(selection: $router.tab) {
             Tab("Главная", systemImage: "house", value: AppTab.home) {
                 AppNavigation(
+                    tab: .home,
                     initialRelease: initialReleaseID,
                     automation: true
                 ) { HomeView() }
             }
             Tab("Обзор", systemImage: "safari", value: AppTab.discover) {
-                AppNavigation { DiscoverView() }
+                AppNavigation(tab: .discover) { DiscoverView() }
             }
             Tab("Списки", systemImage: "bookmark", value: AppTab.bookmarks) {
-                AppNavigation { BookmarksView() }
+                AppNavigation(tab: .bookmarks) { BookmarksView() }
             }
             // The official app calls this tab "Лента". The internal case stays
             // `community` so existing deep links and the screenshot hooks that
             // pass `ANIXRA_INITIAL_TAB=community` keep working.
             Tab("Лента", systemImage: "rectangle.stack", value: AppTab.community) {
-                AppNavigation { CommunityView() }
+                AppNavigation(tab: .community) { CommunityView() }
             }
             Tab("Поиск", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
                 SearchTabView()
             }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         // The player lives at the root, not inside a detail screen: it survives
         // a dismissed detail stack and Picture in Picture can restore it.
         .fullScreenCover(item: $playback.presentedRequest) { request in
@@ -167,11 +169,33 @@ struct RootTabView: View {
         // The player still forces its own dark scheme inside the cover.
         .preferredColorScheme(environment.appearance.theme.colorScheme)
         .tint(environment.appearance.accentColor)
+        .environment(\.openURL, OpenURLAction { url in
+            environment.handleURL(url)
+        })
         .onOpenURL { url in
-            guard url.scheme == "anixra", url.host == "tab",
-                  let name = url.pathComponents.dropFirst().first,
-                  let tab = AppTab(rawValue: name) else { return }
-            environment.router.tab = tab
+            _ = environment.handleURL(url)
+        }
+        .alert(
+            "Переход по внешней ссылке",
+            isPresented: Binding(
+                get: { router.pendingExternalURL != nil },
+                set: { if !$0 { router.pendingExternalURL = nil } }
+            )
+        ) {
+            Button("Открыть в браузере") {
+                if let url = router.pendingExternalURL {
+                    router.pendingExternalURL = nil
+                    environment.openExternalDirectly(url)
+                }
+            }
+            Button("Отмена", role: .cancel) {
+                router.pendingExternalURL = nil
+            }
+        } message: {
+            if let url = router.pendingExternalURL {
+                let host = url.host ?? url.absoluteString
+                Text("Вы переходите на сторонний ресурс «\(host)». Приложение не несёт ответственности за содержимое внешних сайтов.\n\n\(url.absoluteString)")
+            }
         }
         .task {
             // Starting on a non-first tab made TabView render an empty page on
@@ -186,32 +210,34 @@ struct RootTabView: View {
 }
 
 struct AppNavigation<Content: View>: View {
+    let tab: AppTab
     var initialRelease: Int? = nil
     /// Only the Home stack reacts to the screenshot-only route variables, so
     /// the other tabs never push a screen the user cannot see.
     var automation = false
     @ViewBuilder var content: Content
-    @State private var path: [AppRoute] = []
+    @Environment(AppEnvironment.self) private var appEnvironment
 
     var body: some View {
-        // A bound path keeps regular pushes working exactly as before and lets
-        // the CI screenshot job pre-push a screen (see RootTabView).
-        NavigationStack(path: $path) {
+        let pathBinding = appEnvironment.router.pathBinding(for: tab)
+        NavigationStack(path: pathBinding) {
             content
+                .toolbarVisibility(.visible, for: .tabBar)
                 .appRouteDestinations()
         }
+        .animation(.smooth(duration: 0.28), value: pathBinding.wrappedValue.isEmpty)
         .task {
-            guard automation, path.isEmpty else { return }
+            guard automation, pathBinding.wrappedValue.isEmpty else { return }
             var routes: [AppRoute] = []
             if let initialRelease { routes.append(.release(initialRelease)) }
-            let environment = ProcessInfo.processInfo.environment
-            if let raw = environment["ANIXRA_PROFILE_ID"], let id = Int(raw) {
+            let env = ProcessInfo.processInfo.environment
+            if let raw = env["ANIXRA_PROFILE_ID"], let id = Int(raw) {
                 routes.append(.profile(id))
             }
-            if environment["ANIXRA_OPEN_PROFILE"] == "1" {
+            if env["ANIXRA_OPEN_PROFILE"] == "1" {
                 routes.append(.profile(nil))
             }
-            if environment["ANIXRA_OPEN_SETTINGS"] == "1" {
+            if env["ANIXRA_OPEN_SETTINGS"] == "1" {
                 if !routes.contains(where: { if case .profile = $0 { return true } else { return false } }) {
                     routes.append(.profile(nil))
                 }
@@ -219,7 +245,7 @@ struct AppNavigation<Content: View>: View {
             }
             guard !routes.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(400))
-            path = routes
+            pathBinding.wrappedValue = routes
         }
     }
 }

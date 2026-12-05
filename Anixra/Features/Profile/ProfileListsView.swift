@@ -282,18 +282,59 @@ struct ProfileCollectionsView: View {
     let profileID: Int
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ProfileCollectionsViewModel?
+    @State private var searchQuery = ""
+    @State private var searchedCollections: [ProfileCollection] = []
+    @State private var isSearchingCollections = false
+
+    private var trimmedSearch: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                content
+                if trimmedSearch.isEmpty {
+                    content
+                } else if isSearchingCollections {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 220)
+                } else if searchedCollections.isEmpty {
+                    ContentUnavailableView(
+                        "Ничего не найдено",
+                        systemImage: "magnifyingglass",
+                        description: Text("У пользователя нет коллекций по запросу «\(trimmedSearch)»")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 220)
+                } else {
+                    ForEach(searchedCollections) { collection in
+                        NavigationLink(value: AppRoute.collection(collection.id)) {
+                            CollectionCard(title: collection.title, image: collection.imageURL, releaseCount: collection.releaseCount)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
         .navigationTitle("Коллекции")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .searchable(text: $searchQuery, prompt: "Поиск коллекций профиля")
+        .task(id: trimmedSearch) {
+            let query = trimmedSearch
+            guard !query.isEmpty else {
+                searchedCollections = []
+                isSearchingCollections = false
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            isSearchingCollections = true
+            defer { isSearchingCollections = false }
+            if let page = try? await environment.api.searchProfileCollections(profileId: profileID, query: query, page: 0),
+               !Task.isCancelled {
+                searchedCollections = ProfileCollectionsViewModel.unique(page.content)
+            }
+        }
         .task {
             if model == nil {
                 model = ProfileCollectionsViewModel(api: environment.api, profileID: profileID)

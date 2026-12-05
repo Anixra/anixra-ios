@@ -90,30 +90,57 @@ struct ChannelDetailView: View {
     let channelID: Int
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ChannelDetailViewModel?
+    @State private var searchQuery = ""
+    @State private var searchedArticles: [CommunityArticle] = []
+    @State private var isSearchingChannel = false
+
+    private var trimmedSearch: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
                 if let channel = model?.channel, let model {
-                    channelHeader(channel, model: model)
-                    if model.articles.isEmpty {
-                        ContentUnavailableView("Записей нет", systemImage: "doc.richtext")
+                    if trimmedSearch.isEmpty {
+                        channelHeader(channel, model: model)
+                        if model.articles.isEmpty {
+                            ContentUnavailableView("Записей нет", systemImage: "doc.richtext")
+                                .frame(maxWidth: .infinity, minHeight: 220)
+                        } else {
+                            ForEach(model.articles) { article in
+                                NavigationLink(value: AppRoute.article(article.id)) {
+                                    CommunityArticleRowCard(article: article)
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.horizontal, 16)
+                                .onAppear {
+                                    if article.id == model.articles.last?.id {
+                                        Task { await model.loadMore() }
+                                    }
+                                }
+                            }
+                            if model.isLoadingMore {
+                                ProgressView().frame(maxWidth: .infinity)
+                            }
+                        }
+                    } else if isSearchingChannel {
+                        ProgressView("Поиск по каналу…")
                             .frame(maxWidth: .infinity, minHeight: 220)
+                    } else if searchedArticles.isEmpty {
+                        ContentUnavailableView(
+                            "Ничего не найдено",
+                            systemImage: "magnifyingglass",
+                            description: Text("В канале нет записей по запросу «\(trimmedSearch)»")
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 220)
                     } else {
-                        ForEach(model.articles) { article in
+                        ForEach(searchedArticles) { article in
                             NavigationLink(value: AppRoute.article(article.id)) {
                                 CommunityArticleRowCard(article: article)
                             }
                             .buttonStyle(.plain)
                             .padding(.horizontal, 16)
-                            .onAppear {
-                                if article.id == model.articles.last?.id {
-                                    Task { await model.loadMore() }
-                                }
-                            }
-                        }
-                        if model.isLoadingMore {
-                            ProgressView().frame(maxWidth: .infinity)
                         }
                     }
                 } else if case .failed(let message) = model?.phase {
@@ -128,7 +155,23 @@ struct ChannelDetailView: View {
         }
         .navigationTitle(model?.channel?.title ?? "Канал")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .searchable(text: $searchQuery, prompt: "Поиск записей в канале")
+        .task(id: trimmedSearch) {
+            let query = trimmedSearch
+            guard !query.isEmpty else {
+                searchedArticles = []
+                isSearchingChannel = false
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            isSearchingChannel = true
+            defer { isSearchingChannel = false }
+            if let page = try? await environment.api.searchChannelArticles(channelId: channelID, query: query, page: 0),
+               !Task.isCancelled {
+                searchedArticles = CommunityViewModel.unique(page.content.filter { !$0.isDeleted })
+            }
+        }
         .refreshable { await model?.load(refresh: true) }
         .task {
             if model == nil {
