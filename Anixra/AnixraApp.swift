@@ -162,7 +162,7 @@ struct RootTabView: View {
             Tab("Обзор", systemImage: "safari", value: AppTab.discover) {
                 AppNavigation(tab: .discover) { DiscoverView() }
             }
-            Tab("Списки", systemImage: "bookmark", value: AppTab.bookmarks) {
+            Tab("Моё", systemImage: "bookmark", value: AppTab.bookmarks) {
                 AppNavigation(tab: .bookmarks) { BookmarksView() }
             }
             // The official app calls this tab "Лента". The internal case stays

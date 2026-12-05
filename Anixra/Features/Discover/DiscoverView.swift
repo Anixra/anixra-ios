@@ -99,7 +99,6 @@ struct DiscoverView: View {
 
     @Environment(AppEnvironment.self) private var environment
     @State private var model: DiscoverViewModel?
-    @State private var showFilters = false
     @State private var sheet: Sheet?
     @State private var banner: DiscoverInteresting?
 
@@ -133,28 +132,10 @@ struct DiscoverView: View {
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showFilters = true
-                } label: {
-                    Image(systemName: environment.search.activeFilterCount > 0
-                          ? "line.3.horizontal.decrease.circle.fill"
-                          : "line.3.horizontal.decrease.circle")
-                }
-                .accessibilityLabel("Фильтры")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.profile(nil)) {
                     ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
                 }
                 .accessibilityLabel("Профиль")
-            }
-        }
-        .sheet(isPresented: $showFilters) {
-            FiltersView(model: environment.search) { filter in
-                showFilters = false
-                Task {
-                    await environment.openCatalogFilter(filter)
-                }
             }
         }
         .sheet(item: $sheet) { item in

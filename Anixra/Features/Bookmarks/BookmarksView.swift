@@ -183,7 +183,7 @@ struct BookmarksView: View {
                 .refreshable { await model?.synchronize(environment) }
             }
         }
-        .navigationTitle("Списки")
+        .navigationTitle("Моё")
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             if let model {

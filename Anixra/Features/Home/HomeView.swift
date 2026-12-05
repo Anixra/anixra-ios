@@ -351,7 +351,6 @@ struct HomeView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: HomeViewModel?
     @State private var visibleRelease: Int?
-    @State private var showFilters = false
     @State private var showCustomFilters = false
     @State private var showRenameCustomTab = false
     @State private var draftCustomTitle = ""
@@ -400,41 +399,19 @@ struct HomeView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
-            // Keep Notifications + Filters grouped in the first trailing item
-            // and Profile in the second so iOS 26 `.inlineLarge` keeps all
-            // three actions visible without overflowing the bell.
             ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 14) {
-                    NavigationLink(value: AppRoute.notifications) {
-                        Image(systemName: environment.notifications.unread > 0 ? "bell.badge.fill" : "bell")
-                    }
-                    .accessibilityLabel(environment.notifications.unread > 0
-                        ? "Уведомления, непрочитанных: \(environment.notifications.unread)"
-                        : "Уведомления")
-
-                    Button {
-                        showFilters = true
-                    } label: {
-                        Image(systemName: environment.search.activeFilterCount > 0
-                              ? "line.3.horizontal.decrease.circle.fill"
-                              : "line.3.horizontal.decrease.circle")
-                    }
-                    .accessibilityLabel("Фильтры")
+                NavigationLink(value: AppRoute.notifications) {
+                    Image(systemName: environment.notifications.unread > 0 ? "bell.badge.fill" : "bell")
                 }
+                .accessibilityLabel(environment.notifications.unread > 0
+                    ? "Уведомления, непрочитанных: \(environment.notifications.unread)"
+                    : "Уведомления")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.profile(nil)) {
                     ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
                 }
                 .accessibilityLabel("Профиль")
-            }
-        }
-        .sheet(isPresented: $showFilters) {
-            FiltersView(model: environment.search) { filter in
-                showFilters = false
-                Task {
-                    await environment.openCatalogFilter(filter)
-                }
             }
         }
         .sheet(isPresented: $showCustomFilters) {
