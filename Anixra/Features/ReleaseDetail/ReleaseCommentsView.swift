@@ -282,6 +282,7 @@ struct ReleaseCommentsView: View {
     @State private var editingComment: ReleaseComment?
     @State private var reportingComment: ReleaseComment?
     @State private var deletingComment: ReleaseComment?
+    @State private var showsRules = false
 
     var body: some View {
         ScrollView {
@@ -357,12 +358,15 @@ struct ReleaseCommentsView: View {
                 await model?.reportComment(target, reason: reason, message: message) ?? false
             }
         }
+        .sheet(isPresented: $showsRules) {
+            CommunityRulesSheet()
+        }
     }
 
     @ViewBuilder
     private var composerBar: some View {
         if environment.session.isSignedIn, let model {
-            VStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
                 if let editingComment {
                     composerBanner(
                         title: "Редактирование комментария",
@@ -382,23 +386,12 @@ struct ReleaseCommentsView: View {
                 }
 
                 HStack(alignment: .bottom, spacing: 8) {
-                    Button {
-                        draftSpoiler.toggle()
-                    } label: {
-                        Image(systemName: draftSpoiler ? "eye.slash.fill" : "eye.slash")
-                            .font(.body)
-                            .foregroundStyle(draftSpoiler ? .indigo : .secondary)
-                            .frame(width: 36, height: 36)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(draftSpoiler ? "Спойлер включён" : "Пометить как спойлер")
-
-                    TextField("Написать комментарий…", text: $draftMessage, axis: .vertical)
+                    TextField("Ваш комментарий…", text: $draftMessage, axis: .vertical)
                         .lineLimit(1...4)
                         .textFieldStyle(.plain)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(.vertical, 9)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                     Button {
                         Task { await sendDraft(model: model) }
@@ -409,12 +402,49 @@ struct ReleaseCommentsView: View {
                         } else {
                             Image(systemName: "arrow.up.circle.fill")
                                 .font(.title2)
-                                .foregroundStyle(draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.indigo)
+                                .foregroundStyle(draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary.opacity(0.45) : Color.accentColor)
                                 .frame(width: 36, height: 36)
                         }
                     }
                     .disabled(draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.isSubmitting)
                     .accessibilityLabel("Отправить комментарий")
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        withAnimation(.snappy) { draftSpoiler.toggle() }
+                    } label: {
+                        Label("Спойлер", systemImage: draftSpoiler ? "eye.slash.fill" : "eye.slash")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(draftSpoiler ? .orange : .secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                draftSpoiler ? Color.orange.opacity(0.18) : Color(uiColor: .secondarySystemFill),
+                                in: Capsule()
+                            )
+                            .overlay {
+                                if draftSpoiler {
+                                    Capsule().stroke(Color.orange.opacity(0.45), lineWidth: 1)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(draftSpoiler ? "Спойлер включён" : "Пометить как спойлер")
+
+                    Button {
+                        showsRules = true
+                    } label: {
+                        Label("Правила", systemImage: "doc.text")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color(uiColor: .secondarySystemFill), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
                 }
             }
             .padding(.horizontal, 12)
@@ -523,9 +553,14 @@ struct ReleaseCommentRow: View {
     var onEdit: ((ReleaseComment) -> Void)? = nil
     var onDelete: ((ReleaseComment) -> Void)? = nil
     var onReport: ((ReleaseComment) -> Void)? = nil
+    var onVote: ((ReleaseComment, Int) -> Void)? = nil
 
     @State private var spoilerRevealed = false
     @State private var repliesExpanded = false
+
+    private var displayScore: Int {
+        comment.likesCount != 0 ? comment.likesCount : comment.voteCount
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -578,48 +613,114 @@ struct ReleaseCommentRow: View {
             if comment.isDeleted {
                 Text("Комментарий удалён").font(.subheadline).foregroundStyle(.secondary).italic()
             } else if comment.isSpoiler && !spoilerRevealed {
-                Button { spoilerRevealed = true } label: {
-                    Label("Спойлер — нажмите, чтобы прочитать", systemImage: "eye.slash")
-                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    withAnimation(.snappy) { spoilerRevealed = true }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "eye.slash.fill")
+                            .foregroundStyle(.orange)
+                        Text("Спойлер · нажмите, чтобы прочитать")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.orange.opacity(0.28), lineWidth: 0.75)
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Спойлер скрыт")
             } else {
-                Text(comment.message).font(.subheadline).multilineTextAlignment(.leading).textSelection(.enabled)
+                if comment.isSpoiler {
+                    Label("Спойлер", systemImage: "eye.slash")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+                Text(comment.message)
+                    .font(.subheadline)
+                    .multilineTextAlignment(.leading)
+                    .textSelection(.enabled)
             }
-            HStack(spacing: 14) {
-                if let episode = comment.postedAtEpisode, episode > 0 {
-                    Label("серия \(episode)", systemImage: "play.rectangle").font(.caption).foregroundStyle(.secondary)
-                }
-                if !comment.isDeleted, let model {
-                    Button {
-                        Task { await model.voteComment(comment, targetVote: 2) }
-                    } label: {
-                        Label("\(comment.likesCount)", systemImage: comment.vote == 2 ? "hand.thumbsup.fill" : "hand.thumbsup")
-                            .font(.caption)
-                            .foregroundStyle(comment.vote == 2 ? .indigo : .secondary)
+            HStack(spacing: 12) {
+                if !comment.isDeleted, let onReply {
+                    Button("Ответить") {
+                        onReply(comment)
                     }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
                     .buttonStyle(.plain)
+                }
 
-                    Button {
-                        Task { await model.voteComment(comment, targetVote: 1) }
-                    } label: {
-                        Image(systemName: comment.vote == 1 ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-                            .font(.caption)
-                            .foregroundStyle(comment.vote == 1 ? .red : .secondary)
-                    }
-                    .buttonStyle(.plain)
-                } else if comment.likesCount != 0 || comment.voteCount != 0 {
-                    Label("\(comment.likesCount)", systemImage: "hand.thumbsup").font(.caption).foregroundStyle(.secondary)
+                if let episode = comment.postedAtEpisode, episode > 0 {
+                    Label("серия \(episode)", systemImage: "play.rectangle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                if comment.isEdited { Text("изменён").font(.caption).foregroundStyle(.tertiary) }
-                Spacer(minLength: 0)
+
+                if comment.isEdited {
+                    Text("изменён")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+
                 if comment.replyCount > 0, let model {
-                    Button(repliesExpanded ? "Скрыть ответы" : "Ответы: \(comment.replyCount)") {
+                    Button(repliesExpanded ? "Скрыть" : "Ответы (\(comment.replyCount))") {
                         repliesExpanded.toggle()
                         if repliesExpanded { Task { await model.loadReplies(for: comment) } }
                     }
                     .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain)
+                }
+
+                Spacer(minLength: 0)
+
+                if !comment.isDeleted && (model != nil || onVote != nil) {
+                    HStack(spacing: 10) {
+                        Button {
+                            if let onVote {
+                                onVote(comment, 1)
+                            } else if let model {
+                                Task { await model.voteComment(comment, targetVote: 1) }
+                            }
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(comment.vote == 1 ? .red : .secondary)
+                                .frame(minWidth: 24, minHeight: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Не нравится")
+
+                        Text("\(displayScore)")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(displayScore > 0 ? .green : (displayScore < 0 ? .red : .secondary))
+
+                        Button {
+                            if let onVote {
+                                onVote(comment, 2)
+                            } else if let model {
+                                Task { await model.voteComment(comment, targetVote: 2) }
+                            }
+                        } label: {
+                            Image(systemName: "chevron.up")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(comment.vote == 2 ? .green : .secondary)
+                                .frame(minWidth: 24, minHeight: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Нравится")
+                    }
+                } else if displayScore != 0 {
+                    Text("\(displayScore)")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(displayScore > 0 ? .green : .red)
                 }
             }
             if repliesExpanded, let model {
@@ -705,5 +806,68 @@ private struct CommentReportSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// Concise community rules sheet opened from the `[Правила]` button in comment composers,
+/// mirroring Android's `btnRules` action.
+struct CommunityRulesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    private let rules: [(title: String, body: String, icon: String)] = [
+        ("Уважение к участникам", "Запрещены оскорбления, травля, угрозы, дискриминация и провокации конфликтов.", "person.2.fill"),
+        ("Прячьте спойлеры", "Любые важные повороты сюжета, концовки и события манги отмечайте кнопкой «Спойлер».", "eye.slash.fill"),
+        ("Без спама и рекламы", "Не публикуйте флуд, стороннюю рекламу, реферальные ссылки и мошеннические сайты.", "nosign"),
+        ("Без 18+ и шок-контента", "Запрещены материалы откровенного характера, насилие и контент, нарушающий закон.", "exclamationmark.shield.fill"),
+        ("По теме обсуждения", "Старайтесь писать комментарии, относящиеся к релизу, коллекции или записи.", "text.bubble.fill"),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(rules, id: \.title) { rule in
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: rule.icon)
+                                .font(.headline)
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 26)
+                                .padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(rule.title)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(rule.body)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                } header: {
+                    Text("Основные правила общения")
+                }
+
+                if let url = URL(string: "https://anixart-app.com/rules/") {
+                    Section {
+                        Button {
+                            openURL(url)
+                        } label: {
+                            Label("Полный текст правил на сайте", systemImage: "safari")
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Правила сообщества")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Понятно") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

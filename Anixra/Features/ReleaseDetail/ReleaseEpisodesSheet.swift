@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// All episodes of the release in one place: the sheet behind the split
-/// "Смотреть" button. It mirrors the player's own auto-selection (dubber, then
-/// source, then the episode list), so the number the sheet shows is the number
-/// the player opens.
+/// "Смотреть" button (and external sources picker). Exposes every available
+/// dubber (AniLiberty, AnimeVost, Dream Cast, Субтитры, etc.) and source
+/// (Liberty, Kodik, Sibnet, VK, etc.) so the user can pick any combination
+/// before playback starts.
 @Observable
 @MainActor
 final class ReleaseEpisodesViewModel {
@@ -16,14 +17,18 @@ final class ReleaseEpisodesViewModel {
 
     private let releaseID: Int
     private let resolver: any PlaybackResolving
-    private let preferredDubberID: Int?
-    private let preferredSourceID: Int?
+    private var preferredDubberID: Int?
+    private var preferredSourceID: Int?
 
     private(set) var phase: Phase = .loading
+    private(set) var dubbers: [Dubber] = []
+    private(set) var sources: [VideoSource] = []
     private(set) var episodes: [Episode] = []
     private(set) var dubber: Dubber?
     private(set) var source: VideoSource?
     private(set) var isLoading = false
+    private(set) var isSwitching = false
+    private var generation = 0
 
     init(
         releaseID: Int,
@@ -39,47 +44,96 @@ final class ReleaseEpisodesViewModel {
 
     func load() async {
         guard !isLoading else { return }
+        generation += 1
+        let gen = generation
         isLoading = true
         if phase != .loaded { phase = .loading }
-        defer { isLoading = false }
+        defer { if generation == gen { isLoading = false } }
         do {
-            let dubbers = try await resolver.dubbers(releaseId: releaseID)
-            guard let dubber = PlaybackSelectionPolicy.dubber(
-                in: dubbers,
+            let loadedDubbers = try await resolver.dubbers(releaseId: releaseID)
+            guard generation == gen else { return }
+            self.dubbers = loadedDubbers
+            guard let pickedDubber = PlaybackSelectionPolicy.dubber(
+                in: loadedDubbers,
                 preferredID: preferredDubberID
             ) else {
                 throw PlayerLoadError.noDubbers
             }
             try Task.checkCancellation()
-            let sources = try await resolver.sources(releaseId: releaseID, typeId: dubber.id)
-            guard let source = PlaybackSelectionPolicy.source(
-                in: sources,
-                preferredID: preferredSourceID
-            ) else {
-                throw PlayerLoadError.noSources
-            }
-            try Task.checkCancellation()
-            let list = try await resolver.episodes(
-                releaseId: releaseID,
-                typeId: dubber.id,
-                sourceId: source.id
-            )
-            try Task.checkCancellation()
-            self.dubber = dubber
-            self.source = source
-            episodes = list.sorted { $0.position < $1.position }
-            phase = episodes.isEmpty ? .empty : .loaded
+            try await loadSourcesAndEpisodes(for: pickedDubber, generation: gen)
         } catch is CancellationError {
         } catch {
+            guard generation == gen else { return }
             phase = .failed(error.localizedDescription)
         }
     }
+
+    func selectDubber(_ picked: Dubber) async {
+        guard picked.id != dubber?.id else { return }
+        generation += 1
+        let gen = generation
+        preferredDubberID = picked.id
+        isSwitching = true
+        defer { if generation == gen { isSwitching = false } }
+        do {
+            try await loadSourcesAndEpisodes(for: picked, generation: gen)
+        } catch is CancellationError {
+        } catch {
+            guard generation == gen else { return }
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    func selectSource(_ picked: VideoSource) async {
+        guard let currentDubber = dubber, picked.id != source?.id else { return }
+        generation += 1
+        let gen = generation
+        preferredSourceID = picked.id
+        isSwitching = true
+        defer { if generation == gen { isSwitching = false } }
+        do {
+            let list = try await resolver.episodes(
+                releaseId: releaseID,
+                typeId: currentDubber.id,
+                sourceId: picked.id
+            )
+            guard generation == gen else { return }
+            self.source = picked
+            self.episodes = list.sorted { $0.position < $1.position }
+            self.phase = episodes.isEmpty ? .empty : .loaded
+        } catch is CancellationError {
+        } catch {
+            guard generation == gen else { return }
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    private func loadSourcesAndEpisodes(for pickedDubber: Dubber, generation gen: Int) async throws {
+        let loadedSources = try await resolver.sources(releaseId: releaseID, typeId: pickedDubber.id)
+        guard self.generation == gen else { return }
+        self.dubber = pickedDubber
+        self.sources = loadedSources
+        guard let pickedSource = PlaybackSelectionPolicy.source(
+            in: loadedSources,
+            preferredID: preferredSourceID
+        ) else {
+            throw PlayerLoadError.noSources
+        }
+        try Task.checkCancellation()
+        let list = try await resolver.episodes(
+            releaseId: releaseID,
+            typeId: pickedDubber.id,
+            sourceId: pickedSource.id
+        )
+        guard self.generation == gen else { return }
+        self.source = pickedSource
+        self.episodes = list.sorted { $0.position < $1.position }
+        self.phase = episodes.isEmpty ? .empty : .loaded
+    }
 }
 
-/// The episode list as rectangular cards. The Anixart contract has no
-/// per-episode still (`Episode` carries no image), so the cards use the
-/// release's own screenshots, cycled by episode number, instead of inventing a
-/// frame that the server never sent.
+/// The episode list as rectangular cards with interactive dubber & source pickers
+/// (e.g. AniLiberty / Liberty / Kodik / Sibnet) right at the top.
 struct ReleaseEpisodesSheet: View {
     let release: AnimeRelease
     let onSelect: (Int) -> Void
@@ -93,7 +147,7 @@ struct ReleaseEpisodesSheet: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Серии")
+                .navigationTitle("Серии и озвучка")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -132,18 +186,25 @@ struct ReleaseEpisodesSheet: View {
     private var content: some View {
         switch model?.phase ?? .loading {
         case .loading:
-            ProgressView("Загружаем серии…")
+            ProgressView("Загружаем озвучки и серии…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message):
             ErrorRetryView(message: message) {
                 Task { await model?.load() }
             }
         case .empty:
-            ContentUnavailableView(
-                "Серий нет",
-                systemImage: "rectangle.stack",
-                description: Text("Источник пока не отдал ни одной серии")
-            )
+            VStack(spacing: 16) {
+                if let model, !model.dubbers.isEmpty {
+                    selectorsBar(model)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                }
+                ContentUnavailableView(
+                    "Серий нет",
+                    systemImage: "rectangle.stack",
+                    description: Text("Выбранный источник пока не отдал ни одной серии. Попробуйте другую озвучку или плеер.")
+                )
+            }
         case .loaded:
             grid
         }
@@ -152,10 +213,19 @@ struct ReleaseEpisodesSheet: View {
     private var grid: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if let model {
+                    selectorsBar(model)
+                }
                 if let caption {
-                    Text(caption)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Text(caption)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if model?.isSwitching == true {
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
+                    }
                 }
                 LazyVGrid(columns: columns, spacing: 14) {
                     ForEach(model?.episodes ?? []) { episode in
@@ -164,6 +234,82 @@ struct ReleaseEpisodesSheet: View {
                 }
             }
             .padding(16)
+        }
+    }
+
+    @ViewBuilder
+    private func selectorsBar(_ model: ReleaseEpisodesViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !model.dubbers.isEmpty {
+                Menu {
+                    ForEach(model.dubbers) { item in
+                        Button {
+                            environment.playback.preferences.setPreferredDubber(item.id)
+                            Task { await model.selectDubber(item) }
+                        } label: {
+                            let label = item.episodesCount > 0
+                                ? "\(item.name) (\(item.episodesCount) эп.)"
+                                : item.name
+                            if item.id == model.dubber?.id {
+                                Label(label, systemImage: "checkmark")
+                            } else {
+                                Text(label)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "waveform")
+                            .foregroundStyle(Color.accentColor)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Озвучка (\(model.dubbers.count))")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text(model.dubber?.name ?? "Выбрать озвучку")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .anixraCardSurface(cornerRadius: 12)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if model.sources.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(model.sources) { item in
+                            let selected = item.id == model.source?.id
+                            Button {
+                                environment.playback.preferences.setPreferredSource(item.id)
+                                Task { await model.selectSource(item) }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "play.tv")
+                                        .font(.caption2)
+                                    Text(item.name)
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .foregroundStyle(selected ? .white : .primary)
+                                .background(
+                                    selected ? Color.accentColor : Color(uiColor: .secondarySystemFill),
+                                    in: Capsule()
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -185,6 +331,12 @@ struct ReleaseEpisodesSheet: View {
         let watched = record?.isCompleted ?? false
 
         return Button {
+            if let dubberID = model?.dubber?.id {
+                environment.playback.preferences.setPreferredDubber(dubberID)
+            }
+            if let sourceID = model?.source?.id {
+                environment.playback.preferences.setPreferredSource(sourceID)
+            }
             onSelect(episode.position)
         } label: {
             VStack(alignment: .leading, spacing: 7) {
@@ -212,7 +364,7 @@ struct ReleaseEpisodesSheet: View {
                     if watched {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white, Color.indigo)
+                            .foregroundStyle(.white, Color.accentColor)
                             .padding(7)
                             .accessibilityHidden(true)
                     }
@@ -236,7 +388,7 @@ struct ReleaseEpisodesSheet: View {
 
                 if fraction > 0 {
                     ProgressView(value: fraction)
-                        .tint(.indigo)
+                        .tint(Color.accentColor)
                         .accessibilityHidden(true)
                 }
             }
@@ -246,9 +398,6 @@ struct ReleaseEpisodesSheet: View {
         .accessibilityLabel(accessibilityLabel(for: episode, watched: watched, fraction: fraction))
     }
 
-    /// One episode's download action. The label follows the real state of the
-    /// index, so "Скачать" never appears for an episode that is already on disk
-    /// and "Удалить" never for one that is not.
     @ViewBuilder
     private func downloadAction(_ episode: Episode) -> some View {
         if let model, let dubber = model.dubber, let source = model.source {
@@ -310,8 +459,7 @@ struct ReleaseEpisodesSheet: View {
     }
 
     private func episodeTitle(_ episode: Episode) -> String {
-        let trimmed = episode.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Серия \(episode.position)" : trimmed
+        HomeView.formattedEpisodeLabel(position: episode.position, name: episode.name)
     }
 
     private func accessibilityLabel(for episode: Episode, watched: Bool, fraction: Double) -> String {
@@ -327,9 +475,6 @@ struct ReleaseEpisodesSheet: View {
         return parts.joined(separator: ", ")
     }
 
-    /// `screenshot_images` is the only real still the API sends for a release.
-    /// Cycling them keeps neighbouring cards from repeating the same frame;
-    /// the poster is the fallback when a release has no screenshots at all.
     private func thumbnailURL(for episode: Episode) -> URL? {
         let stills = release.screenshotImages.compactMap { URL(string: $0) }
         guard !stills.isEmpty else { return release.imageURL }

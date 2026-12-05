@@ -356,3 +356,19 @@ AnixDart бросает `FormatException` на неизвестный тип б�
 
 Клиент: `Anixra/Core/Offline/*` — `OfflineDownloadResolver` (target + выбор лучшего HLS-варианта), `AssetDownloadTransport` (`AVAssetDownloadURLSession`, системная загрузка презентации), `OfflineDownloadManager` (очередь, индекс `Application Support/AnixraDownloads/index.json`, прогресс, отмена, удаление), `OfflineAwarePlaybackResolver` (скачанная серия играет локальный файл, остальные — из сети; без сети списки озвучек/источников/серий собираются из индекса). Экран — «Загрузки» (`AppRoute.downloads(Int?)`), вход из Settings и с карточки релиза.
 
+## 21. Этап 7 (Модуль 3) — Уточнённые контракты релиза, избранного и внешних платформ
+
+Живые гостевые пробы 05–06.12.2026 + APK 11 BETA 3:
+
+- `GET /release/{id}`:
+  - `age_rating`: `1` = `0+`, `2` = `6+`, `3` = `12+`, `4` = `16+`, `5` = `18+`.
+  - `my_vote` (основной ключ в `Release.java`) / `your_vote` (legacy fallback).
+  - `episode_last_update`: смешанный snake/camel JSON — `last_episode_update_date`, `last_episode_update_name`, `last_episode_source_update_id`, `last_episode_source_update_name`, `last_episode_type_update_id`, **`lastEpisodeTypeUpdateName`** (camelCase, проверено live на `release/20817`).
+  - `related.id` (> 1) — ID франшизы для `GET /related/{relatedId}/0` (`API-Version: v2`, проверено live на `related/846/0` → 7 частей).
+  - `related_count`, `collection_count`, `is_third_party_platforms_disabled`, `can_torlook_search`, `restriction_note`.
+- `GET /favorite/add/{releaseId}` и `GET /favorite/delete/{releaseId}` — добавление/удаление релиза в избранное (`FavoriteApi.java`).
+- `GET /release/streaming/platform/{releaseId}` — список официальных стриминговых площадок (`Page<ReleaseStreamingPlatform>`, проверено live `HTTP 200, code=0`); дополняется `streaming_platforms` из `GET /video/release/{releaseId}`.
+- `GET /collectionFavorite/add/{id}` / `delete/{id}` и `GET /collection/comment/all/{id}/{page}?sort={1|2|3}` (`HTTP 200, code=0` live), `POST /collection/comment/add/{id}`, `GET /collection/comment/vote/{commentId}/{vote}`, `GET /collection/comment/delete/{commentId}`.
+- `GET /discover/hub` → `interesting[].image_animation`: прямая ссылка на зацикленный `.mp4`-баннер (проверено live на 16 баннерах).
+
+

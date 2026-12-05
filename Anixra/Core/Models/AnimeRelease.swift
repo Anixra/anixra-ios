@@ -56,6 +56,77 @@ struct RelatedInfo: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+struct EpisodeUpdate: Codable, Sendable, Hashable {
+    var date: Int = 0
+    var episodeName: String = ""
+    var sourceId: Int = 0
+    var sourceName: String = ""
+    var typeId: Int = 0
+    var typeName: String = ""
+
+    enum CodingKeys: String, CodingKey {
+        case date = "last_episode_update_date"
+        case episodeName = "last_episode_update_name"
+        case sourceId = "last_episode_source_update_id"
+        case sourceName = "last_episode_source_update_name"
+        case typeId = "last_episode_type_update_id"
+        case typeNameCamel = "lastEpisodeTypeUpdateName"
+        case typeNameSnake = "last_episode_type_update_name"
+    }
+
+    init(
+        date: Int = 0,
+        episodeName: String = "",
+        sourceId: Int = 0,
+        sourceName: String = "",
+        typeId: Int = 0,
+        typeName: String = ""
+    ) {
+        self.date = date
+        self.episodeName = episodeName
+        self.sourceId = sourceId
+        self.sourceName = sourceName
+        self.typeId = typeId
+        self.typeName = typeName
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = c.decodeLossyInt(forKey: .date)
+        episodeName = c.decodeLossyString(forKey: .episodeName)
+        sourceId = c.decodeLossyInt(forKey: .sourceId)
+        sourceName = c.decodeLossyString(forKey: .sourceName)
+        typeId = c.decodeLossyInt(forKey: .typeId)
+        let camel = c.decodeLossyString(forKey: .typeNameCamel)
+        typeName = camel.isEmpty ? c.decodeLossyString(forKey: .typeNameSnake) : camel
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(date, forKey: .date)
+        try c.encode(episodeName, forKey: .episodeName)
+        try c.encode(sourceId, forKey: .sourceId)
+        try c.encode(sourceName, forKey: .sourceName)
+        try c.encode(typeId, forKey: .typeId)
+        try c.encode(typeName, forKey: .typeNameCamel)
+    }
+
+    /// Compact summary matching Android's bottom Watch bar: `"10 серия · AniLiberty (Kodik)"`.
+    var summaryLine: String? {
+        let ep = episodeName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dub = typeName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let src = sourceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let right: String
+        if !dub.isEmpty && !src.isEmpty {
+            right = "\(dub) (\(src))"
+        } else {
+            right = dub.isEmpty ? src : dub
+        }
+        let parts = [ep, right].filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
 struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
     var id: Int
     var poster: String?
@@ -110,11 +181,73 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
     var isAdult: Bool
     var isDeleted: Bool
     var profileListStatus: Int?
+    var ageRating: Int = 0
+    var relatedCount: Int = 0
+    var collectionCount: Int = 0
+    var isThirdPartyPlatformsDisabled: Bool = false
+    var canTorlookSearch: Bool = false
+    var restrictionNote: String? = nil
+    var episodeLastUpdate: EpisodeUpdate? = nil
 
     var title: String { titleRu.isEmpty ? titleOriginal : titleRu }
     var imageURL: URL? { URL(string: image) }
     var genreList: [String] {
         (genres ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    var ageRatingLabel: String? {
+        switch ageRating {
+        case 1: "0+"
+        case 2: "6+"
+        case 3: "12+"
+        case 4: "16+"
+        case 5: "18+"
+        default: isAdult ? "18+" : nil
+        }
+    }
+
+    var seasonName: String? {
+        switch season {
+        case 1: "Зима"
+        case 2: "Весна"
+        case 3: "Лето"
+        case 4: "Осень"
+        default: nil
+        }
+    }
+
+    var seasonAndYearLabel: String? {
+        let trimmedYear = year?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        switch (seasonName, trimmedYear.isEmpty ? nil : trimmedYear) {
+        case let (s?, y?): return "\(s) \(y)"
+        case let (s?, nil): return s
+        case let (nil, y?): return y
+        case (nil, nil): return nil
+        }
+    }
+
+    var countryWithFlag: String? {
+        guard let raw = country?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let lower = raw.lowercased()
+        let flag: String
+        if lower.contains("япон") || lower.contains("japan") {
+            flag = "🇯🇵 "
+        } else if lower.contains("кита") || lower.contains("china") {
+            flag = "🇨🇳 "
+        } else if lower.contains("коре") || lower.contains("korea") {
+            flag = "🇰🇷 "
+        } else if lower.contains("сша") || lower.contains("usa") || lower.contains("америк") {
+            flag = "🇺🇸 "
+        } else if lower.contains("росси") || lower.contains("russia") {
+            flag = "🇷🇺 "
+        } else if lower.contains("франц") || lower.contains("france") {
+            flag = "🇫🇷 "
+        } else {
+            flag = ""
+        }
+        return "\(flag)\(raw)"
     }
 
     enum CodingKeys: String, CodingKey {
@@ -132,6 +265,7 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         case vote4Count = "vote_4_count"
         case vote5Count = "vote_5_count"
         case yourVote = "your_vote"
+        case myVote = "my_vote"
         case commentCount = "comment_count"
         case planCount = "plan_count"
         case completedCount = "completed_count"
@@ -152,6 +286,13 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         case isAdult = "is_adult"
         case isDeleted = "is_deleted"
         case profileListStatus = "profile_list_status"
+        case ageRating = "age_rating"
+        case relatedCount = "related_count"
+        case collectionCount = "collection_count"
+        case isThirdPartyPlatformsDisabled = "is_third_party_platforms_disabled"
+        case canTorlookSearch = "can_torlook_search"
+        case restrictionNote = "restriction_note"
+        case episodeLastUpdate = "episode_last_update"
     }
 
     init(id: Int, titleRu: String, titleOriginal: String = "", image: String = "") {
@@ -249,7 +390,10 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         vote3Count = c.decodeLossyInt(forKey: .vote3Count)
         vote4Count = c.decodeLossyInt(forKey: .vote4Count)
         vote5Count = c.decodeLossyInt(forKey: .vote5Count)
-        yourVote = try? c.decodeIfPresent(Int.self, forKey: .yourVote)
+        let myVote = try? c.decodeIfPresent(Int.self, forKey: .myVote)
+        let legacyVote = try? c.decodeIfPresent(Int.self, forKey: .yourVote)
+        let resolvedVote = myVote ?? legacyVote
+        yourVote = (resolvedVote ?? 0) > 0 ? resolvedVote : nil
         commentCount = c.decodeLossyInt(forKey: .commentCount)
         planCount = c.decodeLossyInt(forKey: .planCount)
         completedCount = c.decodeLossyInt(forKey: .completedCount)
@@ -271,6 +415,77 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         isAdult = c.decodeDefault(Bool.self, forKey: .isAdult, default: false)
         isDeleted = c.decodeDefault(Bool.self, forKey: .isDeleted, default: false)
         profileListStatus = try? c.decodeIfPresent(Int.self, forKey: .profileListStatus)
+        ageRating = c.decodeLossyInt(forKey: .ageRating)
+        relatedCount = c.decodeLossyInt(forKey: .relatedCount)
+        collectionCount = c.decodeLossyInt(forKey: .collectionCount)
+        isThirdPartyPlatformsDisabled = c.decodeDefault(Bool.self, forKey: .isThirdPartyPlatformsDisabled, default: false)
+        canTorlookSearch = c.decodeDefault(Bool.self, forKey: .canTorlookSearch, default: false)
+        restrictionNote = try? c.decodeIfPresent(String.self, forKey: .restrictionNote)
+        episodeLastUpdate = try? c.decodeIfPresent(EpisodeUpdate.self, forKey: .episodeLastUpdate)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(poster, forKey: .poster)
+        try c.encode(image, forKey: .image)
+        try c.encode(titleRu, forKey: .titleRu)
+        try c.encode(titleOriginal, forKey: .titleOriginal)
+        try c.encodeIfPresent(titleAlt, forKey: .titleAlt)
+        try c.encodeIfPresent(year, forKey: .year)
+        try c.encodeIfPresent(country, forKey: .country)
+        try c.encodeIfPresent(genres, forKey: .genres)
+        try c.encodeIfPresent(studio, forKey: .studio)
+        try c.encodeIfPresent(source, forKey: .source)
+        try c.encodeIfPresent(author, forKey: .author)
+        try c.encodeIfPresent(director, forKey: .director)
+        try c.encode(description, forKey: .description)
+        try c.encodeIfPresent(note, forKey: .note)
+        try c.encodeIfPresent(category, forKey: .category)
+        try c.encodeIfPresent(status, forKey: .status)
+        try c.encode(statusId, forKey: .statusId)
+        try c.encode(season, forKey: .season)
+        try c.encode(broadcast, forKey: .broadcast)
+        try c.encode(duration, forKey: .duration)
+        try c.encode(rating, forKey: .rating)
+        try c.encode(grade, forKey: .grade)
+        try c.encode(voteCount, forKey: .voteCount)
+        try c.encode(favoritesCount, forKey: .favoritesCount)
+        try c.encode(watchingCount, forKey: .watchingCount)
+        try c.encode(vote1Count, forKey: .vote1Count)
+        try c.encode(vote2Count, forKey: .vote2Count)
+        try c.encode(vote3Count, forKey: .vote3Count)
+        try c.encode(vote4Count, forKey: .vote4Count)
+        try c.encode(vote5Count, forKey: .vote5Count)
+        try c.encodeIfPresent(yourVote, forKey: .myVote)
+        try c.encode(commentCount, forKey: .commentCount)
+        try c.encode(planCount, forKey: .planCount)
+        try c.encode(completedCount, forKey: .completedCount)
+        try c.encode(holdOnCount, forKey: .holdOnCount)
+        try c.encode(droppedCount, forKey: .droppedCount)
+        try c.encodeIfPresent(episodesTotal, forKey: .episodesTotal)
+        try c.encodeIfPresent(episodesReleased, forKey: .episodesReleased)
+        try c.encodeIfPresent(releaseDate, forKey: .releaseDate)
+        try c.encode(screenshots, forKey: .screenshots)
+        try c.encode(screenshotImages, forKey: .screenshotImages)
+        try c.encode(screenshotAnimations, forKey: .screenshotAnimations)
+        try c.encodeIfPresent(related, forKey: .related)
+        try c.encode(relatedReleases, forKey: .relatedReleases)
+        try c.encode(recommendedReleases, forKey: .recommendedReleases)
+        try c.encode(previewComments, forKey: .previewComments)
+        try c.encode(isFavorite, forKey: .isFavorite)
+        try c.encode(isPlayDisabled, forKey: .isPlayDisabled)
+        try c.encode(isViewBlocked, forKey: .isViewBlocked)
+        try c.encode(isAdult, forKey: .isAdult)
+        try c.encode(isDeleted, forKey: .isDeleted)
+        try c.encodeIfPresent(profileListStatus, forKey: .profileListStatus)
+        try c.encode(ageRating, forKey: .ageRating)
+        try c.encode(relatedCount, forKey: .relatedCount)
+        try c.encode(collectionCount, forKey: .collectionCount)
+        try c.encode(isThirdPartyPlatformsDisabled, forKey: .isThirdPartyPlatformsDisabled)
+        try c.encode(canTorlookSearch, forKey: .canTorlookSearch)
+        try c.encodeIfPresent(restrictionNote, forKey: .restrictionNote)
+        try c.encodeIfPresent(episodeLastUpdate, forKey: .episodeLastUpdate)
     }
 }
 

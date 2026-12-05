@@ -272,6 +272,10 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "video/release/\(releaseId)"))
     }
 
+    func releaseStreamingPlatforms(releaseId: Int) async throws -> Page<ReleaseStreamingPlatform> {
+        try await send(Endpoint(path: "release/streaming/platform/\(releaseId)"))
+    }
+
     /// Verified live 03.12.2026: `GET /release/random` returns `code=0`
     /// with a full `release` (id 17231 in the probe).
     func randomRelease() async throws -> AnimeRelease {
@@ -634,6 +638,16 @@ actor AnixartAPIClient {
         if let sort { query["sort"] = "\(sort)" }
         if let filterAnnounce { query["filter_announce"] = "\(filterAnnounce)" }
         return try await send(Endpoint(path: "favorite/all/\(page)", query: query))
+    }
+
+    @discardableResult
+    func addFavoriteRelease(releaseId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "favorite/add/\(releaseId)"))
+    }
+
+    @discardableResult
+    func deleteFavoriteRelease(releaseId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "favorite/delete/\(releaseId)"))
     }
 
     func favoriteCollections(page: Int = 0) async throws -> Page<ProfileCollection> {
