@@ -398,4 +398,28 @@ AnixDart бросает `FormatException` на неизвестный тип б�
   - `GET /article/comment/all/{articleId}/{page}?sort={1|2|3}`, `GET /article/comment/all/{articleId}/popular`, `POST /article/comment/replies/{id}/{page}?sort=2`, `POST /article/comment/add/{articleId}`, `POST /article/comment/edit/{id}`, `GET /article/comment/delete/{id}`, `GET /article/comment/vote/{id}/{vote}`, `POST /article/comment/votes/{id}/{page}?sort={0|1|2}`.
   - `GET /report/{article|channel|comment/article}/reasons` + `POST /report/{article|channel|comment/article}`.
 
+## 23. Этап 7 (Модуль 5) — Профиль 3.0, витрина, значки, друзья и роли
+
+Сверено по APK 11 BETA 3 (`Profile.java`, `ProfileFragment`, `ProfileShowcaseModelGroup`, `ProfileFriendsState`, `ProfilePreferenceApi`, `ProfileFriendApi`, `ProfileVoteApi`, `ProfileReleaseCommentApi`, `ProfileCollectionCommentApi`, `ProfileArticleCommentApi`, `ProfileRoleApi`, `AchievementApi`, `ReportApi`):
+
+- **Профиль и обложка блога:**
+  - `GET /profile/{id}` загружается параллельно с `GET /channel/blog/{id}` (обложка `cover` и флаг блога принадлежат `Channel`, не `Profile`).
+  - Поля Профиля 3.0: `avatar_animation`, `privilege_level`, `rating_score`, `last_activity_time`, `is_stats_hidden`, `is_counts_hidden`, `is_social_hidden`, `is_friend_requests_disallowed`, `is_incognito`, `is_banned`, `is_perm_banned`, `ban_expires`, `ban_reason`, `is_blocked`, `is_me_blocked`, `is_deleted`, `is_deletion_requested`, `deletion_delete_at`, `pinned_section_id` (`0..5`), `theme_enabled`, `theme_gradient_start_color`, `theme_gradient_end_color`, `theme_background_url`, `theme_background_alpha`, `roles[]`, `comments_preview[]` (полиморфные: релиз / коллекция / статья), `votes[]`, `release_videos_preview[]`, `badge` (с fallback на плоские `badge_id`/`badge_name`/`badge_type`/`badge_url`).
+- **Витрина (6 разделов) и темы:**
+  - `pinned_section_id`: `0=Статистика`, `1=Оценки`, `2=Коллекции`, `3=Комментарии`, `4=Видео`, `5=Значки`. Приватность: `is_stats_hidden` скрывает `0, 1`; `is_counts_hidden` скрывает `2, 3, 4`; `5` (Значки) виден всегда.
+  - `POST /profile/preference/section/edit` (`{"id": N}`), `POST /profile/preference/themes/edit` (`{"id": N}`); список `available_themes`, `selected_theme_id`, `pinned_section_id` и `channel_id` возвращаются из `GET /profile/preference/my`.
+- **Значки и промокоды:**
+  - `GET /profile/preference/badge/edit/{id}`, `GET /profile/preference/badge/remove`.
+  - `POST /profile/preference/badge/showcase/pin/{id}` (код `3` — максимум 3 значка на витрине), `POST /profile/preference/badge/showcase/unpin/{id}`, `POST /profile/preference/badge/showcase/reorder` (`{"ids":[...]}`).
+  - `GET /achievement/preview/{code}` (без токена), `GET /achievement/get/{code}?badge_id={id}` (коды `0, 2..6`).
+- **Друзья и заявки:**
+  - Точная формула направления `friend_status` из `ProfileFriendsState`: `2` = друг; `0` = младший ID отправил старшему; `1` = старший ID отправил младшему. Входящая ⇔ `(status == 1 && myId < otherId) || (status == 0 && myId >= otherId)`.
+  - `GET /profile/friend/request/send/{id}` (отправка и принятие входящей; коды `0/2/3` — успех, `4..9` — ошибки), `GET /profile/friend/request/hide/{id}` (отклонить входящую), `GET /profile/friend/request/remove/{id}` (отменить исходящую / удалить из друзей).
+  - `GET /profile/friend/recommendations`, `GET /profile/friend/requests/in/{count}` / `all/{page}`, `GET /profile/friend/requests/out/{count}` / `all/{page}`.
+- **Оценки, комментарии, роли и безопасность:**
+  - `GET /profile/vote/release/voted/{id}/{page}?sort={1..6}`, `GET /profile/vote/release/unvoted/{page}`.
+  - `GET /profile/comment/release/all/{id}/{page}?sort={1|2|3}`, `GET /profile/comment/collection/all/{id}/{page}?sort={1|2|3}`, `GET /profile/comment/article/all/{id}/{page}?sort={1|2|3}`.
+  - `GET /profile/role/all/{roleId}/{page}`, `POST /profile/preference/login/history/delete`, `GET /report/profile/reasons` + `POST /report/profile`.
+
+
 

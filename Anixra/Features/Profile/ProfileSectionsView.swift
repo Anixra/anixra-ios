@@ -112,6 +112,15 @@ struct ProfileFriendsView: View {
     @State private var searchQuery = ""
     @State private var searchedFriends: [ProfileFriend] = []
     @State private var isSearchingFriends = false
+    @State private var recommendations: [ProfileFriend] = []
+    @State private var incomingRequests: [ProfileFriend] = []
+    @State private var outgoingRequests: [ProfileFriend] = []
+    @State private var busyIDs: Set<Int> = []
+    @State private var actionError: String?
+
+    private var isOwnProfile: Bool {
+        environment.session.isSignedIn && environment.session.profile?.id == profileID
+    }
 
     private var trimmedSearch: String {
         searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -119,8 +128,16 @@ struct ProfileFriendsView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: 14) {
                 if trimmedSearch.isEmpty {
+                    if isOwnProfile {
+                        ownFriendSections
+                    }
+                    if isOwnProfile && (!incomingRequests.isEmpty || !outgoingRequests.isEmpty || !recommendations.isEmpty) {
+                        Text("Все друзья")
+                            .font(.headline)
+                            .padding(.top, 4)
+                    }
                     content
                 } else if isSearchingFriends {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 220)
@@ -137,6 +154,7 @@ struct ProfileFriendsView: View {
                     }
                 }
             }
+            .containerRelativeFrame(.horizontal)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
@@ -164,8 +182,208 @@ struct ProfileFriendsView: View {
                 model = ProfileFriendsViewModel(api: environment.api, profileID: profileID)
                 await model?.load()
             }
+            if isOwnProfile {
+                await loadOwnRequestsAndRecommendations()
+            }
         }
-        .refreshable { await model?.load(refresh: true) }
+        .refreshable {
+            await model?.load(refresh: true)
+            if isOwnProfile {
+                await loadOwnRequestsAndRecommendations()
+            }
+        }
+        .alert("Друзья", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
+            Button("OK") { actionError = nil }
+        } message: {
+            Text(actionError ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var ownFriendSections: some View {
+        if !incomingRequests.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Входящие заявки (\(incomingRequests.count))")
+                    .font(.headline)
+                ForEach(incomingRequests) { request in
+                    HStack(spacing: 12) {
+                        NavigationLink(value: AppRoute.profile(request.id)) {
+                            HStack(spacing: 10) {
+                                ProfileAvatar(url: request.avatarURL, size: 42)
+                                Text(request.login)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        Spacer(minLength: 4)
+                        Button {
+                            Task { await acceptRequest(request) }
+                        } label: {
+                            Text("Принять")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(busyIDs.contains(request.id))
+
+                        Button {
+                            Task { await hideRequest(request) }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busyIDs.contains(request.id))
+                    }
+                    .padding(11)
+                    .anixraCardSurface(cornerRadius: 14)
+                }
+            }
+        }
+
+        if !outgoingRequests.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Исходящие заявки (\(outgoingRequests.count))")
+                    .font(.headline)
+                ForEach(outgoingRequests) { request in
+                    HStack(spacing: 12) {
+                        NavigationLink(value: AppRoute.profile(request.id)) {
+                            HStack(spacing: 10) {
+                                ProfileAvatar(url: request.avatarURL, size: 42)
+                                Text(request.login)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        Spacer(minLength: 4)
+                        Button("Отменить", role: .destructive) {
+                            Task { await cancelOutgoing(request) }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(busyIDs.contains(request.id))
+                    }
+                    .padding(11)
+                    .anixraCardSurface(cornerRadius: 14)
+                }
+            }
+        }
+
+        if !recommendations.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Возможные друзья")
+                    .font(.headline)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(recommendations) { person in
+                            VStack(spacing: 8) {
+                                NavigationLink(value: AppRoute.profile(person.id)) {
+                                    VStack(spacing: 6) {
+                                        ProfileAvatar(url: person.avatarURL, size: 54)
+                                        Text(person.login)
+                                            .font(.caption.weight(.semibold))
+                                            .lineLimit(1)
+                                            .frame(width: 96)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    Task { await sendRequest(to: person) }
+                                } label: {
+                                    Text("Добавить")
+                                        .font(.caption2.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+                                .disabled(busyIDs.contains(person.id))
+                            }
+                            .padding(10)
+                            .frame(width: 116)
+                            .anixraCardSurface(cornerRadius: 14)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func loadOwnRequestsAndRecommendations() async {
+        async let recTask = try? environment.api.friendRecommendations()
+        async let inTask = try? environment.api.incomingFriendRequests(page: 0)
+        async let outTask = try? environment.api.outgoingFriendRequests(page: 0)
+        if let page = await recTask { recommendations = page.content }
+        if let page = await inTask { incomingRequests = page.content }
+        if let page = await outTask { outgoingRequests = page.content }
+    }
+
+    private func acceptRequest(_ friend: ProfileFriend) async {
+        guard !busyIDs.contains(friend.id) else { return }
+        busyIDs.insert(friend.id)
+        defer { busyIDs.remove(friend.id) }
+        do {
+            let res = try await environment.api.sendFriendRequestDetailed(profileId: friend.id)
+            if let err = res.errorMessage {
+                actionError = err
+                AnixraHaptics.error()
+            } else {
+                AnixraHaptics.success()
+                incomingRequests.removeAll { $0.id == friend.id }
+                await model?.load(refresh: true)
+            }
+        } catch {
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
+    private func hideRequest(_ friend: ProfileFriend) async {
+        guard !busyIDs.contains(friend.id) else { return }
+        busyIDs.insert(friend.id)
+        defer { busyIDs.remove(friend.id) }
+        do {
+            _ = try await environment.api.hideFriendRequest(profileId: friend.id)
+            AnixraHaptics.voteClear()
+            incomingRequests.removeAll { $0.id == friend.id }
+        } catch {
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
+    private func cancelOutgoing(_ friend: ProfileFriend) async {
+        guard !busyIDs.contains(friend.id) else { return }
+        busyIDs.insert(friend.id)
+        defer { busyIDs.remove(friend.id) }
+        do {
+            _ = try await environment.api.removeFriendRequest(profileId: friend.id)
+            AnixraHaptics.voteClear()
+            outgoingRequests.removeAll { $0.id == friend.id }
+        } catch {
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
+    private func sendRequest(to person: ProfileFriend) async {
+        guard !busyIDs.contains(person.id) else { return }
+        busyIDs.insert(person.id)
+        defer { busyIDs.remove(person.id) }
+        do {
+            let res = try await environment.api.sendFriendRequestDetailed(profileId: person.id)
+            if let err = res.errorMessage {
+                actionError = err
+                AnixraHaptics.error()
+            } else {
+                AnixraHaptics.voteUp()
+                recommendations.removeAll { $0.id == person.id }
+                outgoingRequests.insert(person, at: 0)
+            }
+        } catch {
+            actionError = descriptiveMessage(for: error)
+        }
     }
 
     private func friendRow(_ friend: ProfileFriend) -> some View {
@@ -333,25 +551,97 @@ struct ProfileBadgesView: View {
     let profileID: Int
     @Environment(AppEnvironment.self) private var environment
     @State private var model: ProfileBadgesViewModel?
+    @State private var selectedBadge: ProfileBadge?
+    @State private var showsClaimSheet = false
+    @State private var equippedBadgeID: Int?
+    @State private var statusNotice: String?
+
+    private var isOwnProfile: Bool {
+        environment.session.isSignedIn && environment.session.profile?.id == profileID
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 content
             }
+            .containerRelativeFrame(.horizontal)
             .padding(.vertical, 12)
             .padding(.bottom, 24)
         }
         .navigationTitle("Значки")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbar {
+            if isOwnProfile {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            showsClaimSheet = true
+                        } label: {
+                            Label("Получить по коду", systemImage: "gift")
+                        }
+                        if equippedBadgeID != nil {
+                            Button(role: .destructive) {
+                                Task {
+                                    if let res = try? await environment.api.removeProfileBadge(), res.code == 0 {
+                                        equippedBadgeID = nil
+                                        AnixraHaptics.voteClear()
+                                        statusNotice = "Значок снят с профиля"
+                                    }
+                                }
+                            } label: {
+                                Label("Снять текущий значок", systemImage: "xmark.circle")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .accessibilityLabel("Действия со значками")
+                }
+            }
+        }
+        .sheet(item: $selectedBadge) { badge in
+            ProfileBadgeDetailSheet(
+                badge: badge,
+                isOwnProfile: isOwnProfile,
+                isEquipped: equippedBadgeID == badge.id
+            ) {
+                await model?.load(refresh: true)
+                await loadEquippedBadge()
+            }
+            .environment(environment)
+        }
+        .sheet(isPresented: $showsClaimSheet) {
+            ProfileBadgeClaimSheet {
+                await model?.load(refresh: true)
+            }
+            .environment(environment)
+        }
+        .alert("Значки", isPresented: Binding(get: { statusNotice != nil }, set: { if !$0 { statusNotice = nil } })) {
+            Button("OK") { statusNotice = nil }
+        } message: {
+            Text(statusNotice ?? "")
+        }
         .task {
             if model == nil {
                 model = ProfileBadgesViewModel(api: environment.api, profileID: profileID)
                 await model?.load()
             }
+            if isOwnProfile {
+                await loadEquippedBadge()
+            }
         }
-        .refreshable { await model?.load(refresh: true) }
+        .refreshable {
+            await model?.load(refresh: true)
+            if isOwnProfile { await loadEquippedBadge() }
+        }
+    }
+
+    private func loadEquippedBadge() async {
+        if let detail = try? await environment.api.profileDetail(id: profileID).profile {
+            equippedBadgeID = detail.badge?.id
+        }
     }
 
     @ViewBuilder
@@ -411,19 +701,46 @@ struct ProfileBadgesView: View {
             SectionTitle(title: title)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 14) {
                 ForEach(badges) { badge in
-                    VStack(spacing: 6) {
-                        PosterImage(url: badge.artworkURL)
-                            .frame(width: 72, height: 72)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        Text(badge.name)
-                            .font(.caption2).foregroundStyle(.secondary)
-                            .lineLimit(2).multilineTextAlignment(.center)
-                        if !badge.details.isEmpty {
-                            Text(badge.details)
-                                .font(.caption2).foregroundStyle(.tertiary)
-                                .lineLimit(3).multilineTextAlignment(.center)
+                    Button {
+                        AnixraHaptics.light()
+                        selectedBadge = badge
+                    } label: {
+                        VStack(spacing: 6) {
+                            ZStack(alignment: .topTrailing) {
+                                PosterImage(url: badge.artworkURL)
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                            .stroke(
+                                                equippedBadgeID == badge.id ? Color.accentColor : Color.primary.opacity(0.08),
+                                                lineWidth: equippedBadgeID == badge.id ? 2 : 0.75
+                                            )
+                                    }
+                                if badge.isShowcased {
+                                    Image(systemName: "pin.fill")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(4)
+                                        .background(Color.accentColor, in: Circle())
+                                        .offset(x: 4, y: -4)
+                                }
+                            }
+                            Text(badge.name)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                            if !badge.details.isEmpty {
+                                Text(badge.details)
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(badge.name)
                 }
@@ -451,7 +768,7 @@ struct WatchDynamicsChart: View {
                 x: .value("День", entry.date, unit: .day),
                 y: .value("Серий", entry.count)
             )
-            .foregroundStyle(.indigo)
+            .foregroundStyle(Color.accentColor)
             .accessibilityLabel(Self.label(for: entry))
         }
         .chartYAxis { AxisMarks(position: .leading) }

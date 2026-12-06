@@ -1240,12 +1240,14 @@ struct EntityReportSheet: View {
         case article(Int)
         case channel(Int)
         case articleComment(Int)
+        case profile(Int)
 
         var id: String {
             switch self {
             case .article(let id): "article-\(id)"
             case .channel(let id): "channel-\(id)"
             case .articleComment(let id): "articleComment-\(id)"
+            case .profile(let id): "profile-\(id)"
             }
         }
 
@@ -1254,6 +1256,7 @@ struct EntityReportSheet: View {
             case .article: "Пожаловаться на запись"
             case .channel: "Пожаловаться на канал"
             case .articleComment: "Пожаловаться на комментарий"
+            case .profile: "Пожаловаться на профиль"
             }
         }
     }
@@ -1325,6 +1328,8 @@ struct EntityReportSheet: View {
                 reasons = try await environment.api.channelReportReasons()
             case .articleComment:
                 reasons = try await environment.api.articleCommentReportReasons()
+            case .profile:
+                reasons = try await environment.api.profileReportReasons()
             }
             if let first = reasons.first { selectedReasonID = first.id }
         } catch {
@@ -1349,6 +1354,8 @@ struct EntityReportSheet: View {
                 result = try await environment.api.reportChannel(channelId: id, reasonId: selectedReasonID, message: trimmed)
             case .articleComment(let id):
                 result = try await environment.api.reportArticleComment(commentId: id, reasonId: selectedReasonID, message: trimmed)
+            case .profile(let id):
+                result = try await environment.api.reportProfile(profileId: id, reasonId: selectedReasonID, message: trimmed)
             }
             if result.code == 0 {
                 dismiss()

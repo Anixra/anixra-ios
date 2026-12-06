@@ -30,14 +30,37 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
     var id: Int
     var login: String
     var avatar: String
+    var avatarAnimation: String?
     var status: String
     var ratingScore: Int
+    var privilegeLevel: Int
     var isVerified: Bool
     var isSponsor: Bool
     var isOnline: Bool
+    var lastActivityTime: Int
     var isPrivate: Bool
+    var isStatsHidden: Bool
     var isCountsHidden: Bool
+    var isSocialHidden: Bool
+    var isFriendRequestsDisallowed: Bool
+    var isIncognito: Bool
+    var isBanned: Bool
+    var isPermBanned: Bool
+    var banExpires: Int
+    var banReason: String?
+    var isBlocked: Bool
+    var isMeBlocked: Bool
+    var isDeleted: Bool
+    var isDeletionRequested: Bool
+    var deletionDeleteAt: Int?
     var registerDate: Int
+    var pinnedSectionId: Int
+
+    var themeEnabled: Bool
+    var themeGradientStartColor: String?
+    var themeGradientEndColor: String?
+    var themeBackgroundUrl: String?
+    var themeBackgroundAlpha: Double?
 
     var watchingCount: Int
     var planCount: Int
@@ -57,15 +80,20 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
     var watchDynamics: [WatchDynamicsEntry]
 
     var badge: ProfileBadge?
+    var roles: [ProfileRoleBadge]
     var badgesPreview: [ProfileBadge]
     var friendsPreview: [ProfileFriend]
     var collectionsPreview: [ProfileCollection]
+    var commentsPreview: [ProfilePolymorphicComment]
+    var votesPreview: [AnimeRelease]
+    var videosPreview: [ProfileVideo]
     var history: [AnimeRelease]
     var preferredGenres: [ProfilePreference]
     var preferredAudiences: [ProfilePreference]
     var preferredThemes: [ProfilePreference]
 
     var avatarURL: URL? { URL(string: avatar) }
+    var themeBackgroundURL: URL? { themeBackgroundUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
 
     /// The five Anixart list states, in the order the official profile shows
     /// them: watching, planned, completed, postponed, dropped.
@@ -80,14 +108,40 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, login, avatar, status, badge, history, votes
+        case id, login, avatar, status, badge, history, votes, roles
+        case avatarAnimation = "avatar_animation"
         case ratingScore = "rating_score"
+        case privilegeLevel = "privilege_level"
         case isVerified = "is_verified"
         case isSponsor = "is_sponsor"
         case isOnline = "is_online"
+        case lastActivityTime = "last_activity_time"
         case isPrivate = "is_private"
+        case isStatsHidden = "is_stats_hidden"
         case isCountsHidden = "is_counts_hidden"
+        case isSocialHidden = "is_social_hidden"
+        case isFriendRequestsDisallowed = "is_friend_requests_disallowed"
+        case isIncognito = "is_incognito"
+        case isBanned = "is_banned"
+        case isPermBanned = "is_perm_banned"
+        case banExpires = "ban_expires"
+        case banReason = "ban_reason"
+        case isBlocked = "is_blocked"
+        case isMeBlocked = "is_me_blocked"
+        case isDeleted = "is_deleted"
+        case isDeletionRequested = "is_deletion_requested"
+        case deletionDeleteAt = "deletion_delete_at"
         case registerDate = "register_date"
+        case pinnedSectionId = "pinned_section_id"
+        case themeEnabled = "theme_enabled"
+        case themeGradientStartColor = "theme_gradient_start_color"
+        case themeGradientEndColor = "theme_gradient_end_color"
+        case themeBackgroundUrl = "theme_background_url"
+        case themeBackgroundAlpha = "theme_background_alpha"
+        case badgeId = "badge_id"
+        case badgeName = "badge_name"
+        case badgeType = "badge_type"
+        case badgeUrl = "badge_url"
         case watchingCount = "watching_count"
         case planCount = "plan_count"
         case completedCount = "completed_count"
@@ -107,6 +161,8 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
         case badgesPreview = "badges_preview"
         case friendsPreview = "friends_preview"
         case collectionsPreview = "collections_preview"
+        case commentsPreview = "comments_preview"
+        case videosPreview = "release_videos_preview"
         case preferredGenres = "preferred_genres"
         case preferredAudiences = "preferred_audiences"
         case preferredThemes = "preferred_themes"
@@ -117,14 +173,37 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
         id = c.decodeLossyInt(forKey: .id)
         login = c.decodeLossyString(forKey: .login)
         avatar = c.decodeLossyString(forKey: .avatar)
+        avatarAnimation = try? c.decodeIfPresent(String.self, forKey: .avatarAnimation)
         status = c.decodeLossyString(forKey: .status)
         ratingScore = c.decodeLossyInt(forKey: .ratingScore)
+        privilegeLevel = c.decodeLossyInt(forKey: .privilegeLevel)
         isVerified = c.decodeDefault(Bool.self, forKey: .isVerified, default: false)
         isSponsor = c.decodeDefault(Bool.self, forKey: .isSponsor, default: false)
         isOnline = c.decodeDefault(Bool.self, forKey: .isOnline, default: false)
+        lastActivityTime = c.decodeLossyInt(forKey: .lastActivityTime)
         isPrivate = c.decodeDefault(Bool.self, forKey: .isPrivate, default: false)
+        isStatsHidden = c.decodeDefault(Bool.self, forKey: .isStatsHidden, default: false)
         isCountsHidden = c.decodeDefault(Bool.self, forKey: .isCountsHidden, default: false)
+        isSocialHidden = c.decodeDefault(Bool.self, forKey: .isSocialHidden, default: false)
+        isFriendRequestsDisallowed = c.decodeDefault(Bool.self, forKey: .isFriendRequestsDisallowed, default: false)
+        isIncognito = c.decodeDefault(Bool.self, forKey: .isIncognito, default: false)
+        isBanned = c.decodeDefault(Bool.self, forKey: .isBanned, default: false)
+        isPermBanned = c.decodeDefault(Bool.self, forKey: .isPermBanned, default: false)
+        banExpires = c.decodeLossyInt(forKey: .banExpires)
+        banReason = try? c.decodeIfPresent(String.self, forKey: .banReason)
+        isBlocked = c.decodeDefault(Bool.self, forKey: .isBlocked, default: false)
+        isMeBlocked = c.decodeDefault(Bool.self, forKey: .isMeBlocked, default: false)
+        isDeleted = c.decodeDefault(Bool.self, forKey: .isDeleted, default: false)
+        isDeletionRequested = c.decodeDefault(Bool.self, forKey: .isDeletionRequested, default: false)
+        deletionDeleteAt = try? c.decodeIfPresent(Int.self, forKey: .deletionDeleteAt)
         registerDate = c.decodeLossyInt(forKey: .registerDate)
+        pinnedSectionId = c.decodeLossyInt(forKey: .pinnedSectionId)
+
+        themeEnabled = c.decodeDefault(Bool.self, forKey: .themeEnabled, default: false)
+        themeGradientStartColor = try? c.decodeIfPresent(String.self, forKey: .themeGradientStartColor)
+        themeGradientEndColor = try? c.decodeIfPresent(String.self, forKey: .themeGradientEndColor)
+        themeBackgroundUrl = try? c.decodeIfPresent(String.self, forKey: .themeBackgroundUrl)
+        themeBackgroundAlpha = try? c.decodeIfPresent(Double.self, forKey: .themeBackgroundAlpha)
 
         watchingCount = c.decodeLossyInt(forKey: .watchingCount)
         planCount = c.decodeLossyInt(forKey: .planCount)
@@ -143,10 +222,24 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
         friendStatus = try? c.decodeIfPresent(Int.self, forKey: .friendStatus)
         watchDynamics = c.decodeLossyArray(WatchDynamicsEntry.self, forKey: .watchDynamics)
 
-        badge = try? c.decodeIfPresent(ProfileBadge.self, forKey: .badge)
+        if let decodedBadge = try? c.decodeIfPresent(ProfileBadge.self, forKey: .badge) {
+            badge = decodedBadge
+        } else if let legacyID = try? c.decodeIfPresent(Int.self, forKey: .badgeId), legacyID > 0 {
+            let legacyName = c.decodeLossyString(forKey: .badgeName)
+            let legacyURL = c.decodeLossyString(forKey: .badgeUrl)
+            let legacyType = c.decodeLossyInt(forKey: .badgeType)
+            badge = ProfileBadge(id: legacyID, name: legacyName, type: legacyType, image: legacyURL)
+        } else {
+            badge = nil
+        }
+
+        roles = c.decodeLossyArray(ProfileRoleBadge.self, forKey: .roles)
         badgesPreview = c.decodeLossyArray(ProfileBadge.self, forKey: .badgesPreview)
         friendsPreview = c.decodeLossyArray(ProfileFriend.self, forKey: .friendsPreview)
         collectionsPreview = c.decodeLossyArray(ProfileCollection.self, forKey: .collectionsPreview)
+        commentsPreview = c.decodeLossyArray(ProfilePolymorphicComment.self, forKey: .commentsPreview)
+        votesPreview = c.decodeLossyArray(AnimeRelease.self, forKey: .votes)
+        videosPreview = c.decodeLossyArray(ProfileVideo.self, forKey: .videosPreview)
         history = c.decodeLossyArray(AnimeRelease.self, forKey: .history)
         preferredGenres = c.decodeLossyArray(ProfilePreference.self, forKey: .preferredGenres)
         preferredAudiences = c.decodeLossyArray(ProfilePreference.self, forKey: .preferredAudiences)
@@ -159,6 +252,10 @@ struct ProfileBadge: Codable, Sendable, Identifiable, Hashable {
     var name: String
     var details: String
     var rarity: String?
+    var type: Int = 0
+    var timestamp: Int = 0
+    var isShowcased: Bool = false
+    var award: ProfileBadgeAward?
     var image: String
     var imagePreview: String
     var imageSmall: String
@@ -173,11 +270,38 @@ struct ProfileBadge: Codable, Sendable, Identifiable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, rarity
+        case id, name, rarity, type, timestamp, award
+        case isShowcased = "is_showcased"
         case details = "description"
         case image = "image_url"
         case imagePreview = "image_preview_url"
         case imageSmall = "image_small_url"
+    }
+
+    init(
+        id: Int,
+        name: String,
+        details: String = "",
+        rarity: String? = nil,
+        type: Int = 0,
+        timestamp: Int = 0,
+        isShowcased: Bool = false,
+        award: ProfileBadgeAward? = nil,
+        image: String = "",
+        imagePreview: String = "",
+        imageSmall: String = ""
+    ) {
+        self.id = id
+        self.name = name
+        self.details = details
+        self.rarity = rarity
+        self.type = type
+        self.timestamp = timestamp
+        self.isShowcased = isShowcased
+        self.award = award
+        self.image = image
+        self.imagePreview = imagePreview
+        self.imageSmall = imageSmall
     }
 
     init(from decoder: Decoder) throws {
@@ -186,6 +310,10 @@ struct ProfileBadge: Codable, Sendable, Identifiable, Hashable {
         name = c.decodeLossyString(forKey: .name)
         details = c.decodeLossyString(forKey: .details)
         rarity = try? c.decodeIfPresent(String.self, forKey: .rarity)
+        type = c.decodeLossyInt(forKey: .type)
+        timestamp = c.decodeLossyInt(forKey: .timestamp)
+        isShowcased = c.decodeDefault(Bool.self, forKey: .isShowcased, default: false)
+        award = try? c.decodeIfPresent(ProfileBadgeAward.self, forKey: .award)
         image = c.decodeLossyString(forKey: .image)
         imagePreview = c.decodeLossyString(forKey: .imagePreview)
         imageSmall = c.decodeLossyString(forKey: .imageSmall)

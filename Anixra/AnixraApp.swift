@@ -54,6 +54,10 @@ enum AppRoute: Hashable, Sendable {
     case profileCollections(Int)
     /// Full video list of one profile (DOCS_API §18).
     case profileVideos(Int)
+    /// Rated & unvoted releases of one profile (Profile 3.0).
+    case profileVotes(Int)
+    /// Release, collection & article comments of one profile (Profile 3.0).
+    case profileComments(Int)
     /// The notification inbox (DOCS_API §19). Needs an account; a guest sees
     /// the sign-in card, never an empty list.
     case notifications
@@ -111,6 +115,10 @@ extension View {
                     ProfileCollectionsView(profileID: id)
                 case .profileVideos(let id):
                     ProfileVideosView(profileID: id)
+                case .profileVotes(let id):
+                    ProfileVotesView(profileID: id)
+                case .profileComments(let id):
+                    ProfileCommentsView(profileID: id)
                 case .notifications:
                     NotificationsView()
                 case .downloads(let releaseID):

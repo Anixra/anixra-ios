@@ -945,6 +945,152 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "profile/social/\(id)"))
     }
 
+    // MARK: - Profile 3.0 (Stage 7 Module 5)
+
+    func equipProfileBadge(badgeId: Int) async throws -> ProfileBadgeResponse {
+        try await send(Endpoint(path: "profile/preference/badge/edit/\(badgeId)"))
+    }
+
+    func removeProfileBadge() async throws -> APIResult {
+        try await send(Endpoint(path: "profile/preference/badge/remove"))
+    }
+
+    func pinShowcaseBadge(badgeId: Int) async throws -> ProfileBadgeShowcaseResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "profile/preference/badge/showcase/pin/\(badgeId)",
+            allowedCodes: [0, 2, 3]
+        ))
+    }
+
+    func unpinShowcaseBadge(badgeId: Int) async throws -> ProfileBadgeShowcaseResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "profile/preference/badge/showcase/unpin/\(badgeId)",
+            allowedCodes: [0, 2, 3]
+        ))
+    }
+
+    func reorderShowcaseBadges(ids: [Int]) async throws -> ProfileBadgeShowcaseResponse {
+        struct ReorderRequest: Encodable, Sendable { let ids: [Int] }
+        return try await send(Endpoint(
+            method: .post,
+            path: "profile/preference/badge/showcase/reorder",
+            body: .json(ReorderRequest(ids: ids)),
+            allowedCodes: [0, 2, 3]
+        ))
+    }
+
+    func previewAchievement(code: String) async throws -> AchievementPreviewResponse {
+        let encoded = code.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? code
+        return try await send(Endpoint(path: "achievement/preview/\(encoded)", includesToken: false, allowedCodes: [0, 2, 3, 4, 5]))
+    }
+
+    func claimAchievement(code: String, badgeId: Int? = nil) async throws -> AchievementClaimResponse {
+        let encoded = code.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? code
+        var query: [String: String] = [:]
+        if let badgeId { query["badge_id"] = String(badgeId) }
+        return try await send(Endpoint(
+            path: "achievement/get/\(encoded)",
+            query: query,
+            allowedCodes: [0, 2, 3, 4, 5, 6]
+        ))
+    }
+
+    func selectPinnedSection(id: Int) async throws -> APIResult {
+        struct SectionRequest: Encodable, Sendable { let id: Int }
+        return try await send(Endpoint(
+            method: .post,
+            path: "profile/preference/section/edit",
+            body: .json(SectionRequest(id: id))
+        ))
+    }
+
+    func selectProfileTheme(id: Int) async throws -> APIResult {
+        struct ThemeRequest: Encodable, Sendable { let id: Int }
+        return try await send(Endpoint(
+            method: .post,
+            path: "profile/preference/themes/edit",
+            body: .json(ThemeRequest(id: id)),
+            allowedCodes: [0, 2, 3]
+        ))
+    }
+
+    func sendFriendRequestDetailed(profileId: Int) async throws -> SendFriendRequestResponse {
+        try await send(Endpoint(
+            path: "profile/friend/request/send/\(profileId)",
+            allowedCodes: [0, 2, 3, 4, 5, 6, 7, 8, 9]
+        ))
+    }
+
+    func hideFriendRequest(profileId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "profile/friend/request/hide/\(profileId)"))
+    }
+
+    func friendRecommendations() async throws -> Page<ProfileFriend> {
+        try await send(Endpoint(path: "profile/friend/recommendations"))
+    }
+
+    func incomingFriendRequests(page: Int = 0) async throws -> Page<ProfileFriend> {
+        try await send(Endpoint(path: "profile/friend/requests/in/\(page)"))
+    }
+
+    func outgoingFriendRequests(page: Int = 0) async throws -> Page<ProfileFriend> {
+        try await send(Endpoint(path: "profile/friend/requests/out/\(page)"))
+    }
+
+    func profileVotedReleases(profileId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(
+            path: "profile/vote/release/voted/\(profileId)/\(page)",
+            query: ["sort": String(sort)]
+        ))
+    }
+
+    func profileUnvotedReleases(page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(path: "profile/vote/release/unvoted/\(page)"))
+    }
+
+    func profileReleaseComments(profileId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ProfilePolymorphicComment> {
+        try await send(Endpoint(
+            path: "release/comment/all/profile/\(profileId)/\(page)",
+            query: ["sort": String(sort)]
+        ))
+    }
+
+    func profileCollectionComments(profileId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ProfilePolymorphicComment> {
+        try await send(Endpoint(
+            path: "collection/comment/all/profile/\(profileId)/\(page)",
+            query: ["sort": String(sort)]
+        ))
+    }
+
+    func profileArticleComments(profileId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ProfilePolymorphicComment> {
+        try await send(Endpoint(
+            path: "article/comment/all/profile/\(profileId)/\(page)",
+            query: ["sort": String(sort)]
+        ))
+    }
+
+    func profileRoleMembers(roleId: Int, page: Int = 0) async throws -> Page<ProfileRoleMember> {
+        try await send(Endpoint(path: "role/all/\(page)/\(roleId)"))
+    }
+
+    func clearLoginHistory() async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "profile/preference/login/history/delete"))
+    }
+
+    func profileReportReasons() async throws -> [ReleaseReportReason] {
+        try await send(Endpoint(path: "report/profile/reasons"))
+    }
+
+    func reportProfile(profileId: Int, reasonId: Int, message: String) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "report/profile",
+            body: .json(ReleaseCommentReportRequest(entityId: profileId, message: message, reason: reasonId))
+        ))
+    }
+
     func episodeTypes(releaseId: Int) async throws -> [Dubber] {
         let response: DubberListResponse = try await send(Endpoint(path: "episode/\(releaseId)"))
         return response.types

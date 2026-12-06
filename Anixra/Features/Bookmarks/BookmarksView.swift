@@ -1285,7 +1285,7 @@ struct FavoriteReleasesDetailView: View {
     }
 }
 
-private extension BookmarkStatus {
+extension BookmarkStatus {
     var symbolName: String {
         switch self {
         case .watching: "play.circle.fill"

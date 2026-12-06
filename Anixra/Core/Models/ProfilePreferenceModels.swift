@@ -13,6 +13,10 @@ struct ProfilePreferenceResponse: Decodable, Sendable {
     var isChangeLoginBanned: Bool = false
     var isChangeAvatarBanned: Bool = false
     var emailHint: String?
+    var channelId: Int?
+    var selectedThemeId: Int?
+    var pinnedSectionId: Int = 0
+    var availableThemes: [ProfileAvailableTheme] = []
 
     enum CodingKeys: String, CodingKey {
         case code, avatar, status
@@ -25,6 +29,10 @@ struct ProfilePreferenceResponse: Decodable, Sendable {
         case isChangeLoginBanned = "is_change_login_banned"
         case isChangeAvatarBanned = "is_change_avatar_banned"
         case emailHint = "email_hint"
+        case channelId = "channel_id"
+        case selectedThemeId = "selected_theme_id"
+        case pinnedSectionId = "pinned_section_id"
+        case availableThemes = "available_themes"
     }
 
     init(from decoder: Decoder) throws {
@@ -41,6 +49,10 @@ struct ProfilePreferenceResponse: Decodable, Sendable {
         isChangeLoginBanned = c.decodeDefault(Bool.self, forKey: .isChangeLoginBanned, default: false)
         isChangeAvatarBanned = c.decodeDefault(Bool.self, forKey: .isChangeAvatarBanned, default: false)
         emailHint = try? c.decodeIfPresent(String.self, forKey: .emailHint)
+        channelId = try? c.decodeIfPresent(Int.self, forKey: .channelId)
+        selectedThemeId = try? c.decodeIfPresent(Int.self, forKey: .selectedThemeId)
+        pinnedSectionId = c.decodeLossyInt(forKey: .pinnedSectionId)
+        availableThemes = c.decodeLossyArray(ProfileAvailableTheme.self, forKey: .availableThemes)
     }
 }
 
