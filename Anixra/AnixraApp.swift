@@ -68,6 +68,15 @@ enum AppRoute: Hashable, Sendable {
     case favoriteReleases
     case discoverWatching
     case discoverRecommendations
+
+    /// Most pushed detail screens hide the floating tab bar for full-height
+    /// content. Random release keeps the system Liquid Glass dock visible so
+    /// the "Ещё случайный" accessory integrates natively into the dock and
+    /// moves into the center gap when the dock collapses on scroll.
+    var keepsTabBarVisible: Bool {
+        if case .randomRelease = self { return true }
+        return false
+    }
 }
 
 extension View {
@@ -123,7 +132,7 @@ extension View {
                     DiscoverPagedFeedView(kind: .recommendations)
                 }
             }
-            .toolbarVisibility(.hidden, for: .tabBar)
+            .toolbarVisibility(route.keepsTabBarVisible ? .visible : .hidden, for: .tabBar)
         }
     }
 }
@@ -176,6 +185,12 @@ struct RootTabView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .anixraRandomDockAccessory(
+            isEnabled: router.isShowingRandomRelease,
+            isRolling: router.isRollingRandomRelease
+        ) {
+            router.triggerRandomReleaseRoll()
+        }
         // The player lives at the root, not inside a detail screen: it survives
         // a dismissed detail stack and Picture in Picture can restore it.
         .fullScreenCover(item: $playback.presentedRequest) { request in
@@ -274,5 +289,67 @@ struct AppNavigation<Content: View>: View {
             try? await Task.sleep(for: .milliseconds(400))
             pathBinding.wrappedValue = routes
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func anixraRandomDockAccessory(
+        isEnabled: Bool,
+        isRolling: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        if #available(iOS 26.1, *) {
+            self.tabViewBottomAccessory(isEnabled: isEnabled) {
+                RandomReleaseDockAccessoryView(
+                    isRolling: isRolling,
+                    action: action
+                )
+            }
+        } else {
+            self
+        }
+    }
+}
+
+@available(iOS 26.1, *)
+private struct RandomReleaseDockAccessoryView: View {
+    let isRolling: Bool
+    let action: () -> Void
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if isRolling {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(Color.accentColor)
+                } else {
+                    Image(systemName: "dice.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+
+                Text(isRolling ? "Подбираем…" : "Ещё случайный")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+
+                if placement != .inline {
+                    Spacer(minLength: 4)
+                    Image(systemName: "shuffle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, placement == .inline ? 12 : 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(isRolling)
+        .accessibilityLabel(isRolling ? "Подбираем случайный релиз" : "Ещё случайный релиз")
     }
 }

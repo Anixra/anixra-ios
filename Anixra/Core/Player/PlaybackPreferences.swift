@@ -22,10 +22,14 @@ final class PlaybackPreferences {
     private(set) var wifiOnlyDownloads: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var releaseDubberIDs: [String: Int]
+    @ObservationIgnored private var releaseSourceIDs: [String: Int]
 
     private enum Key {
         static let dubber = "playback.dubber.v1"
         static let source = "playback.source.v1"
+        static let releaseDubbers = "playback.releaseDubber.v1"
+        static let releaseSources = "playback.releaseSource.v1"
         static let quality = "playback.quality.v1"
         static let rate = "playback.rate.v1"
         static let autoPlayNext = "playback.autoNext.v1"
@@ -42,6 +46,8 @@ final class PlaybackPreferences {
         let storedSource = defaults.object(forKey: Key.source) as? Int
         preferredDubberID = storedDubber
         preferredSourceID = storedSource
+        releaseDubberIDs = defaults.dictionary(forKey: Key.releaseDubbers) as? [String: Int] ?? [:]
+        releaseSourceIDs = defaults.dictionary(forKey: Key.releaseSources) as? [String: Int] ?? [:]
         preferredQuality = defaults.string(forKey: Key.quality)
         let storedRate = defaults.object(forKey: Key.rate) as? Double ?? 1
         rate = Self.rates.contains(storedRate) ? storedRate : 1
@@ -63,6 +69,54 @@ final class PlaybackPreferences {
     func setPreferredSource(_ id: Int?) {
         preferredSourceID = id
         defaults.set(id, forKey: Key.source)
+    }
+
+    func preferredDubberID(for releaseID: Int) -> Int? {
+        releaseDubberIDs[String(releaseID)]
+    }
+
+    func preferredSourceID(for releaseID: Int) -> Int? {
+        releaseSourceIDs[String(releaseID)]
+    }
+
+    func setPreferredDubber(_ id: Int?, for releaseID: Int) {
+        setPreferredDubber(id)
+        let key = String(releaseID)
+        if let id {
+            releaseDubberIDs[key] = id
+        } else {
+            releaseDubberIDs.removeValue(forKey: key)
+        }
+        defaults.set(releaseDubberIDs, forKey: Key.releaseDubbers)
+    }
+
+    func setPreferredSource(_ id: Int?, for releaseID: Int) {
+        setPreferredSource(id)
+        let key = String(releaseID)
+        if let id {
+            releaseSourceIDs[key] = id
+        } else {
+            releaseSourceIDs.removeValue(forKey: key)
+        }
+        defaults.set(releaseSourceIDs, forKey: Key.releaseSources)
+    }
+
+    /// Returns the remembered dubber for this release if one exists, falling
+    /// back to the legacy global preference only when the user already has
+    /// watch history for this release. Unwatched titles return `nil` so
+    /// `PlaybackSelectionPolicy` auto-selects by episode count (voiceovers first).
+    func resolvedPreferredDubberID(for releaseID: Int, hasWatched: Bool) -> Int? {
+        if let perRelease = preferredDubberID(for: releaseID) {
+            return perRelease
+        }
+        return hasWatched ? preferredDubberID : nil
+    }
+
+    func resolvedPreferredSourceID(for releaseID: Int, hasWatched: Bool) -> Int? {
+        if let perRelease = preferredSourceID(for: releaseID) {
+            return perRelease
+        }
+        return hasWatched ? preferredSourceID : nil
     }
 
     func setPreferredQuality(_ quality: String?) {

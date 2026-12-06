@@ -189,11 +189,21 @@ final class PlayerViewModel {
             dubbersState = .loading
             let dubberList = try await resolver.dubbers(releaseId: releaseID)
             try Task.checkCancellation()
-            dubbers = dubberList
-            dubbersState = dubberList.isEmpty ? .empty : .loaded
+            let hasWatchedRelease = library.history.contains { $0.release.id == releaseID }
+                || release.lastViewTimestamp > 0
+            let savedDubberID = preferences.resolvedPreferredDubberID(
+                for: releaseID,
+                hasWatched: hasWatchedRelease
+            )
+            let savedSourceID = preferences.resolvedPreferredSourceID(
+                for: releaseID,
+                hasWatched: hasWatchedRelease
+            )
+            dubbers = PlaybackSelectionPolicy.orderedDubbers(dubberList, preferredID: nil)
+            dubbersState = dubbers.isEmpty ? .empty : .loaded
             let candidateDubbers = PlaybackSelectionPolicy.orderedDubbers(
                 dubberList,
-                preferredID: preferences.preferredDubberID
+                preferredID: savedDubberID
             )
             guard let primaryDubber = candidateDubbers.first else {
                 throw PlayerLoadError.noDubbers
@@ -203,8 +213,8 @@ final class PlayerViewModel {
             var firstFailedSourceName: String?
             var firstFailedDubberName: String?
 
-            // Multi-stage fallback: try primary dubber's ordered sources (Kodik first by default),
-            // then up to 2 fallback dubbers if the initial dubber has no playable stream.
+            // Multi-stage fallback: try primary dubber's ordered sources (most episodes first,
+            // Kodik tie-breaker), then up to 2 fallback dubbers if the initial dubber has no playable stream.
             for (dubberIdx, dubber) in candidateDubbers.prefix(3).enumerated() {
                 selectedDubber = dubber
                 phase = .loadingSources
@@ -220,12 +230,13 @@ final class PlayerViewModel {
                     continue
                 }
                 try Task.checkCancellation()
-                sources = sourceList
-                sourcesState = sourceList.isEmpty ? .empty : .loaded
+                let sortedSources = PlaybackSelectionPolicy.orderedSources(sourceList, preferredID: nil)
+                sources = sortedSources
+                sourcesState = sortedSources.isEmpty ? .empty : .loaded
 
                 let candidateSources = PlaybackSelectionPolicy.orderedSources(
                     sourceList,
-                    preferredID: dubberIdx == 0 ? preferences.preferredSourceID : nil
+                    preferredID: dubberIdx == 0 ? savedSourceID : nil
                 )
                 guard !candidateSources.isEmpty else {
                     lastError = PlayerLoadError.noSources
@@ -327,7 +338,7 @@ final class PlayerViewModel {
                 guard self.operationID == id else { return }
                 let orderedSources = PlaybackSelectionPolicy.orderedSources(
                     sourceList,
-                    preferredID: self.preferences.preferredSourceID
+                    preferredID: self.preferences.preferredSourceID(for: self.release.id)
                 )
                 guard !orderedSources.isEmpty else {
                     throw PlayerLoadError.noSources
@@ -364,8 +375,8 @@ final class PlayerViewModel {
                             shouldPlay: shouldPlay
                         )
                         guard self.operationID == id else { return }
-                        self.sources = sourceList
-                        self.sourcesState = sourceList.isEmpty ? .empty : .loaded
+                        self.sources = PlaybackSelectionPolicy.orderedSources(sourceList, preferredID: nil)
+                        self.sourcesState = self.sources.isEmpty ? .empty : .loaded
                         self.endOperation(id)
                         applied = true
                         break
@@ -650,8 +661,8 @@ final class PlayerViewModel {
         streams = config.streams
         selectedStream = config.stream
 
-        preferences.setPreferredDubber(config.dubber.id)
-        preferences.setPreferredSource(config.source.id)
+        preferences.setPreferredDubber(config.dubber.id, for: release.id)
+        preferences.setPreferredSource(config.source.id, for: release.id)
         preferences.setPreferredQuality(config.stream.quality)
 
         manager.setRate(preferences.rate)

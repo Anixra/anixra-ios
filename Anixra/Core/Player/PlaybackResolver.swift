@@ -110,23 +110,70 @@ struct PlaybackResolver: PlaybackResolving {
 
 /// Pure selection rules, so auto-selection is testable without networking.
 enum PlaybackSelectionPolicy {
+    /// Returns `true` when the dubber is a subtitle track (by server `is_sub`
+    /// flag or common subtitle naming such as «Субтитры», «Сабы», «Sub»).
+    static func isSubtitle(_ dubber: Dubber) -> Bool {
+        if dubber.isSub { return true }
+        let lower = dubber.name.lowercased()
+        if lower.contains("субтитр") || lower.contains("сабы") { return true }
+        let tokens = lower
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+        return tokens.contains("sub")
+            || tokens.contains("subs")
+            || tokens.contains("subtitle")
+            || tokens.contains("subtitles")
+            || tokens.contains("суб")
+    }
+
     static func dubber(in dubbers: [Dubber], preferredID: Int?) -> Dubber? {
         orderedDubbers(dubbers, preferredID: preferredID).first
     }
 
+    /// Orders dubbers for auto-selection and display:
+    /// 1. Explicitly preferred dubber (when present for a watched title).
+    /// 2. Voiceovers ALWAYS ahead of subtitles, even when subtitles have more episodes.
+    /// 3. Highest `episodesCount` first, then `viewCount`, preserving server order on ties.
     static func orderedDubbers(_ dubbers: [Dubber], preferredID: Int?) -> [Dubber] {
-        guard let preferredID,
-              let idx = dubbers.firstIndex(where: { $0.id == preferredID }) else {
-            return dubbers
+        guard !dubbers.isEmpty else { return [] }
+        let scored = dubbers.enumerated().sorted { lhs, rhs in
+            let lPreferred = preferredID != nil && lhs.element.id == preferredID
+            let rPreferred = preferredID != nil && rhs.element.id == preferredID
+            if lPreferred != rPreferred { return lPreferred }
+
+            let lSub = isSubtitle(lhs.element)
+            let rSub = isSubtitle(rhs.element)
+            if lSub != rSub { return !lSub }
+
+            if lhs.element.episodesCount != rhs.element.episodesCount {
+                return lhs.element.episodesCount > rhs.element.episodesCount
+            }
+            if lhs.element.viewCount != rhs.element.viewCount {
+                return lhs.element.viewCount > rhs.element.viewCount
+            }
+            return lhs.offset < rhs.offset
         }
-        var copy = dubbers
-        let preferred = copy.remove(at: idx)
-        copy.insert(preferred, at: 0)
-        return copy
+        return scored.map(\.element)
     }
 
-    /// Selects the preferred source when present; otherwise defaults to Kodik first,
-    /// then Liberty/AniLibria, then the first available source.
+    /// Splits dubbers into two visually distinct groups — voiceovers and
+    /// subtitles — each sorted by episode count descending.
+    static func partitionedDubbers(_ dubbers: [Dubber]) -> (voiceovers: [Dubber], subtitles: [Dubber]) {
+        let ordered = orderedDubbers(dubbers, preferredID: nil)
+        var voiceovers: [Dubber] = []
+        var subtitles: [Dubber] = []
+        for item in ordered {
+            if isSubtitle(item) {
+                subtitles.append(item)
+            } else {
+                voiceovers.append(item)
+            }
+        }
+        return (voiceovers, subtitles)
+    }
+
+    /// Selects the preferred source when present; otherwise picks the player
+    /// with the most episodes (breaking ties with Kodik -> Liberty/AniLibria -> Sibnet -> VK).
     static func source(in sources: [VideoSource], preferredID: Int?) -> VideoSource? {
         orderedSources(sources, preferredID: preferredID).first
     }
@@ -134,22 +181,28 @@ enum PlaybackSelectionPolicy {
     static func orderedSources(_ sources: [VideoSource], preferredID: Int?) -> [VideoSource] {
         guard !sources.isEmpty else { return [] }
         let scored = sources.enumerated().sorted { lhs, rhs in
-            let lRank = sourcePriority(lhs.element, preferredID: preferredID)
-            let rRank = sourcePriority(rhs.element, preferredID: preferredID)
+            let lPreferred = preferredID != nil && lhs.element.id == preferredID
+            let rPreferred = preferredID != nil && rhs.element.id == preferredID
+            if lPreferred != rPreferred { return lPreferred }
+
+            if lhs.element.episodesCount != rhs.element.episodesCount {
+                return lhs.element.episodesCount > rhs.element.episodesCount
+            }
+            let lRank = sourceProviderTieBreaker(lhs.element)
+            let rRank = sourceProviderTieBreaker(rhs.element)
             if lRank != rRank { return lRank < rRank }
             return lhs.offset < rhs.offset
         }
         return scored.map(\.element)
     }
 
-    private static func sourcePriority(_ source: VideoSource, preferredID: Int?) -> Int {
-        if let preferredID, source.id == preferredID { return 0 }
+    private static func sourceProviderTieBreaker(_ source: VideoSource) -> Int {
         let name = source.name.lowercased()
-        if name.contains("kodik") { return 1 }
-        if name.contains("liberty") || name.contains("anilibria") || name.contains("libria") { return 2 }
-        if name.contains("sibnet") { return 3 }
-        if name.contains("vk") { return 4 }
-        return 5
+        if name.contains("kodik") { return 0 }
+        if name.contains("liberty") || name.contains("anilibria") || name.contains("libria") { return 1 }
+        if name.contains("sibnet") { return 2 }
+        if name.contains("vk") { return 3 }
+        return 4
     }
 
     static func episode(in episodes: [Episode], matching position: Int?) -> Episode? {

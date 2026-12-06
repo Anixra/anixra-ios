@@ -136,4 +136,102 @@ struct Stage7Module3ReleaseCommentsExternalTests {
         #expect(vkStreams.map(\.quality) == ["1080p", "720p"])
         #expect(vkStreams.first?.url.absoluteString == "https://vkvd.test/v1080.mp4")
     }
+
+    @Test("Auto-selection sorts dubbers & sources by episode count, keeping subtitles lowest and separated")
+    func smartAutoSelectionAndSubtitlePartitioning() throws {
+        let dubbersJSON = Data("""
+        [
+          {"id": 1, "name": "Субтитры", "is_sub": false, "episodes_count": 24, "view_count": 5000},
+          {"id": 2, "name": "AniDUB", "is_sub": false, "episodes_count": 8, "view_count": 900},
+          {"id": 3, "name": "AniLiberty", "is_sub": false, "episodes_count": 12, "view_count": 400},
+          {"id": 4, "name": "Crunchyroll (Sub)", "is_sub": true, "episodes_count": 24, "view_count": 1000},
+          {"id": 5, "name": "Dream Cast", "is_sub": false, "episodes_count": 12, "view_count": 1500}
+        ]
+        """.utf8)
+        let dubbers = try JSONDecoder().decode([Dubber].self, from: dubbersJSON)
+
+        // Subtitles rank lowest even with 24 episodes; among 12-episode voiceovers, higher views wins.
+        let orderedDubbers = PlaybackSelectionPolicy.orderedDubbers(dubbers, preferredID: nil)
+        #expect(orderedDubbers.map(\.id) == [5, 3, 2, 1, 4])
+
+        // Partition splits voiceovers and subtitles cleanly while preserving episode-count order.
+        let groups = PlaybackSelectionPolicy.partitionedDubbers(dubbers)
+        #expect(groups.voiceovers.map(\.id) == [5, 3, 2])
+        #expect(groups.subtitles.map(\.id) == [1, 4])
+
+        // Explicit preferred ID overrides auto-sort (e.g. watched title).
+        #expect(PlaybackSelectionPolicy.dubber(in: dubbers, preferredID: 2)?.id == 2)
+
+        // Sources sort by episode count first, breaking ties with Kodik -> Liberty -> Sibnet -> VK.
+        let sourcesJSON = Data("""
+        {
+          "code": 0,
+          "sources": [
+            {"id": 10, "type": {"id": 3, "name": "AniLiberty"}, "name": "Kodik", "episodes_count": 8},
+            {"id": 11, "type": {"id": 3, "name": "AniLiberty"}, "name": "Liberty", "episodes_count": 12},
+            {"id": 12, "type": {"id": 3, "name": "AniLiberty"}, "name": "Sibnet", "episodes_count": 12}
+          ]
+        }
+        """.utf8)
+        let sources = try JSONDecoder().decode(SourcesResponse.self, from: sourcesJSON).sources
+        let orderedSources = PlaybackSelectionPolicy.orderedSources(sources, preferredID: nil)
+        #expect(orderedSources.map(\.name) == ["Liberty", "Sibnet", "Kodik"])
+
+        // When episode counts tie, Kodik still wins.
+        let tiedJSON = Data("""
+        {
+          "code": 0,
+          "sources": [
+            {"id": 20, "type": {"id": 3, "name": "AniLiberty"}, "name": "Liberty", "episodes_count": 12},
+            {"id": 21, "type": {"id": 3, "name": "AniLiberty"}, "name": "Kodik", "episodes_count": 12}
+          ]
+        }
+        """.utf8)
+        let tied = try JSONDecoder().decode(SourcesResponse.self, from: tiedJSON).sources
+        #expect(PlaybackSelectionPolicy.source(in: tied, preferredID: nil)?.name == "Kodik")
+    }
+
+    @Test("Per-release playback preferences only override unwatched auto-selection when explicitly saved")
+    func perReleasePreferencesIsolation() {
+        let suiteName = "anixra.stage7.prefs.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+
+        let prefs = PlaybackPreferences(defaults: defaults)
+        prefs.setPreferredDubber(365, for: 1001)
+        prefs.setPreferredSource(412, for: 1001)
+
+        // Watched/saved release remembers its dubber & source.
+        #expect(prefs.resolvedPreferredDubberID(for: 1001, hasWatched: false) == 365)
+        #expect(prefs.resolvedPreferredSourceID(for: 1001, hasWatched: false) == 412)
+
+        // Brand-new unwatched release gets nil so episode-count auto-selection runs.
+        #expect(prefs.resolvedPreferredDubberID(for: 2002, hasWatched: false) == nil)
+        #expect(prefs.resolvedPreferredSourceID(for: 2002, hasWatched: false) == nil)
+
+        // Legacy watched release without per-release entry falls back to global preference.
+        #expect(prefs.resolvedPreferredDubberID(for: 3003, hasWatched: true) == 365)
+    }
+
+    @Test("AppRouter activates the Liquid Glass dock accessory only when randomRelease is on top")
+    func randomReleaseDockState() {
+        let router = AppRouter()
+        #expect(!router.isShowingRandomRelease)
+        #expect(AppRoute.randomRelease(42).keepsTabBarVisible)
+        #expect(!AppRoute.release(42).keepsTabBarVisible)
+
+        router.push(.randomRelease(42), on: .discover)
+        #expect(router.tab == .discover)
+        #expect(router.isShowingRandomRelease)
+
+        // Pushing a normal release on top hides the dock accessory.
+        router.push(.release(99), on: .discover)
+        #expect(!router.isShowingRandomRelease)
+
+        // Switching tabs away from randomRelease hides the dock accessory.
+        router.paths[.discover] = [.randomRelease(42)]
+        #expect(router.isShowingRandomRelease)
+        router.tab = .home
+        #expect(!router.isShowingRandomRelease)
+    }
 }

@@ -52,7 +52,7 @@ final class ReleaseEpisodesViewModel {
         do {
             let loadedDubbers = try await resolver.dubbers(releaseId: releaseID)
             guard generation == gen else { return }
-            self.dubbers = loadedDubbers
+            self.dubbers = PlaybackSelectionPolicy.orderedDubbers(loadedDubbers, preferredID: nil)
             guard let pickedDubber = PlaybackSelectionPolicy.dubber(
                 in: loadedDubbers,
                 preferredID: preferredDubberID
@@ -112,7 +112,7 @@ final class ReleaseEpisodesViewModel {
         let loadedSources = try await resolver.sources(releaseId: releaseID, typeId: pickedDubber.id)
         guard self.generation == gen else { return }
         self.dubber = pickedDubber
-        self.sources = loadedSources
+        self.sources = PlaybackSelectionPolicy.orderedSources(loadedSources, preferredID: nil)
         guard let pickedSource = PlaybackSelectionPolicy.source(
             in: loadedSources,
             preferredID: preferredSourceID
@@ -160,14 +160,22 @@ struct ReleaseEpisodesSheet: View {
         .task {
             if model == nil {
                 let preferences = environment.playback.preferences
+                let hasWatched = environment.library.history.contains { $0.release.id == release.id }
+                    || release.lastViewTimestamp > 0
                 model = ReleaseEpisodesViewModel(
                     releaseID: release.id,
                     resolver: OfflineAwarePlaybackResolver(
                         base: PlaybackResolver(api: environment.api),
                         offline: environment.downloads
                     ),
-                    preferredDubberID: preferences.preferredDubberID,
-                    preferredSourceID: preferences.preferredSourceID
+                    preferredDubberID: preferences.resolvedPreferredDubberID(
+                        for: release.id,
+                        hasWatched: hasWatched
+                    ),
+                    preferredSourceID: preferences.resolvedPreferredSourceID(
+                        for: release.id,
+                        hasWatched: hasWatched
+                    )
                 )
             }
             await model?.load()
@@ -239,30 +247,30 @@ struct ReleaseEpisodesSheet: View {
 
     @ViewBuilder
     private func selectorsBar(_ model: ReleaseEpisodesViewModel) -> some View {
+        let groups = PlaybackSelectionPolicy.partitionedDubbers(model.dubbers)
         VStack(alignment: .leading, spacing: 10) {
             if !model.dubbers.isEmpty {
                 Menu {
-                    ForEach(model.dubbers) { item in
-                        Button {
-                            environment.playback.preferences.setPreferredDubber(item.id)
-                            Task { await model.selectDubber(item) }
-                        } label: {
-                            let label = item.episodesCount > 0
-                                ? "\(item.name) (\(item.episodesCount) эп.)"
-                                : item.name
-                            if item.id == model.dubber?.id {
-                                Label(label, systemImage: "checkmark")
-                            } else {
-                                Text(label)
+                    if !groups.voiceovers.isEmpty {
+                        Section("Озвучки (\(groups.voiceovers.count))") {
+                            ForEach(groups.voiceovers) { item in
+                                dubberMenuRow(item, model: model)
+                            }
+                        }
+                    }
+                    if !groups.subtitles.isEmpty {
+                        Section("Субтитры (\(groups.subtitles.count))") {
+                            ForEach(groups.subtitles) { item in
+                                dubberMenuRow(item, model: model)
                             }
                         }
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "waveform")
+                        Image(systemName: model.dubber.map(PlaybackSelectionPolicy.isSubtitle) == true ? "captions.bubble" : "waveform")
                             .foregroundStyle(Color.accentColor)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Озвучка (\(model.dubbers.count))")
+                            Text(dubberPickerSubtitle(groups: groups, current: model.dubber))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                             Text(model.dubber?.name ?? "Выбрать озвучку")
@@ -288,14 +296,18 @@ struct ReleaseEpisodesSheet: View {
                         ForEach(model.sources) { item in
                             let selected = item.id == model.source?.id
                             Button {
-                                environment.playback.preferences.setPreferredSource(item.id)
+                                environment.playback.preferences.setPreferredSource(item.id, for: release.id)
                                 Task { await model.selectSource(item) }
                             } label: {
                                 HStack(spacing: 5) {
                                     Image(systemName: "play.tv")
                                         .font(.caption2)
-                                    Text(item.name)
-                                        .font(.caption.weight(.semibold))
+                                    Text(
+                                        item.episodesCount > 0
+                                            ? "\(item.name) · \(item.episodesCount)"
+                                            : item.name
+                                    )
+                                    .font(.caption.weight(.semibold))
                                 }
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 7)
@@ -311,6 +323,36 @@ struct ReleaseEpisodesSheet: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func dubberMenuRow(_ item: Dubber, model: ReleaseEpisodesViewModel) -> some View {
+        Button {
+            environment.playback.preferences.setPreferredDubber(item.id, for: release.id)
+            Task { await model.selectDubber(item) }
+        } label: {
+            let label = item.episodesCount > 0
+                ? "\(item.name) (\(RussianPlural.episodes(item.episodesCount)))"
+                : item.name
+            if item.id == model.dubber?.id {
+                Label(label, systemImage: "checkmark")
+            } else {
+                Text(label)
+            }
+        }
+    }
+
+    private func dubberPickerSubtitle(
+        groups: (voiceovers: [Dubber], subtitles: [Dubber]),
+        current: Dubber?
+    ) -> String {
+        if let current, PlaybackSelectionPolicy.isSubtitle(current) {
+            return "Субтитры · всего \(groups.voiceovers.count + groups.subtitles.count)"
+        }
+        if !groups.subtitles.isEmpty {
+            return "Озвучки (\(groups.voiceovers.count)) · Субтитры (\(groups.subtitles.count))"
+        }
+        return "Озвучка (\(groups.voiceovers.count))"
     }
 
     private var caption: String? {
@@ -332,10 +374,10 @@ struct ReleaseEpisodesSheet: View {
 
         return Button {
             if let dubberID = model?.dubber?.id {
-                environment.playback.preferences.setPreferredDubber(dubberID)
+                environment.playback.preferences.setPreferredDubber(dubberID, for: release.id)
             }
             if let sourceID = model?.source?.id {
-                environment.playback.preferences.setPreferredSource(sourceID)
+                environment.playback.preferences.setPreferredSource(sourceID, for: release.id)
             }
             onSelect(episode.position)
         } label: {

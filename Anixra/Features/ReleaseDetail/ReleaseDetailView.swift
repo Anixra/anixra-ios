@@ -286,8 +286,17 @@ struct ReleaseDetailView: View {
     @State private var replyingToComment: ReleaseComment?
     @State private var reportingComment: ReleaseComment?
     @State private var deletingComment: ReleaseComment?
+    @State private var randomRollToken = UUID()
 
     private let commentsAnchorID = "release.comments.section"
+
+    private var usesDockRandomAccessory: Bool {
+        guard allowsRandomRoll, environment.router.isShowingRandomRelease else { return false }
+        if #available(iOS 26.1, *) {
+            return true
+        }
+        return false
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -308,10 +317,26 @@ struct ReleaseDetailView: View {
         .task {
             if model == nil {
                 model = ReleaseDetailViewModel(releaseID: releaseID, api: environment.api)
+                registerRandomRollIfNeeded()
                 await model?.load()
+            } else {
+                registerRandomRollIfNeeded()
             }
             await autoOpenPlaybackIfRequested()
             autoOpenEpisodesIfRequested()
+        }
+        .onAppear {
+            registerRandomRollIfNeeded()
+        }
+        .onDisappear {
+            if allowsRandomRoll {
+                environment.router.unregisterRandomRollHandler(token: randomRollToken)
+            }
+        }
+        .onChange(of: model?.isRollingRandom ?? false) { _, rolling in
+            if allowsRandomRoll {
+                environment.router.isRollingRandomRelease = rolling
+            }
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationBarTitleDisplayMode(.inline)
@@ -439,7 +464,7 @@ struct ReleaseDetailView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if allowsRandomRoll, let model {
+            if allowsRandomRoll, !usesDockRandomAccessory, let model {
                 Button {
                     Task { await model.rollRandom() }
                 } label: {
@@ -447,24 +472,28 @@ struct ReleaseDetailView: View {
                         if model.isRollingRandom {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(.white)
                         } else {
                             Image(systemName: "dice.fill")
                         }
                         Text(model.isRollingRandom ? "Подбираем…" : "Ещё случайный")
                             .font(.subheadline.weight(.semibold))
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
-                    .foregroundStyle(.white)
-                    .background(Color.accentColor, in: Capsule())
-                    .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glassProminent)
                 .disabled(model.isRollingRandom)
                 .padding(.bottom, 10)
             }
         }
+    }
+
+    private func registerRandomRollIfNeeded() {
+        guard allowsRandomRoll, let currentModel = model else { return }
+        environment.router.registerRandomRollHandler(token: randomRollToken) { [weak currentModel] in
+            await currentModel?.rollRandom()
+        }
+        environment.router.isRollingRandomRelease = currentModel.isRollingRandom
     }
 
     private func openPlayback(

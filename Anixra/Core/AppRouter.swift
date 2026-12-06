@@ -59,6 +59,38 @@ final class AppRouter {
     var searchScope: SearchScope = .all
     var pendingExternalURL: URL?
     var pendingBookmarksMode: String?
+    var isRollingRandomRelease = false
+
+    @ObservationIgnored private var randomRollHandlerToken: UUID?
+    @ObservationIgnored private var randomRollHandler: (@MainActor () async -> Void)?
+
+    /// True when the active tab's topmost pushed route is `.randomRelease`,
+    /// enabling the system Liquid Glass dock accessory on iOS 26.1+.
+    var isShowingRandomRelease: Bool {
+        if case .randomRelease = paths[tab]?.last {
+            return true
+        }
+        return false
+    }
+
+    func registerRandomRollHandler(token: UUID, action: @escaping @MainActor () async -> Void) {
+        randomRollHandlerToken = token
+        randomRollHandler = action
+    }
+
+    func unregisterRandomRollHandler(token: UUID) {
+        guard randomRollHandlerToken == token else { return }
+        randomRollHandlerToken = nil
+        randomRollHandler = nil
+        isRollingRandomRelease = false
+    }
+
+    func triggerRandomReleaseRoll() {
+        guard !isRollingRandomRelease, let action = randomRollHandler else { return }
+        Task { @MainActor in
+            await action()
+        }
+    }
 
     var requestedSearchScope: SearchScope? {
         get { searchScope }
