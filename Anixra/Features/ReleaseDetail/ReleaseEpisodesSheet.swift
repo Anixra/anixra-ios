@@ -161,7 +161,6 @@ struct ReleaseEpisodesSheet: View {
             if model == nil {
                 let preferences = environment.playback.preferences
                 let hasWatched = environment.library.history.contains { $0.release.id == release.id }
-                    || release.lastViewTimestamp > 0
                 model = ReleaseEpisodesViewModel(
                     releaseID: release.id,
                     resolver: OfflineAwarePlaybackResolver(

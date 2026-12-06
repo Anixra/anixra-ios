@@ -190,7 +190,6 @@ final class PlayerViewModel {
             let dubberList = try await resolver.dubbers(releaseId: releaseID)
             try Task.checkCancellation()
             let hasWatchedRelease = library.history.contains { $0.release.id == releaseID }
-                || release.lastViewTimestamp > 0
             let savedDubberID = preferences.resolvedPreferredDubberID(
                 for: releaseID,
                 hasWatched: hasWatchedRelease
