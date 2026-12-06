@@ -188,6 +188,10 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
     var canTorlookSearch: Bool = false
     var restrictionNote: String? = nil
     var episodeLastUpdate: EpisodeUpdate? = nil
+    var lastViewEpisode: Episode? = nil
+    var lastViewEpisodeName: String? = nil
+    var lastViewEpisodeTypeName: String? = nil
+    var lastViewTimestamp: Int = 0
 
     var title: String { titleRu.isEmpty ? titleOriginal : titleRu }
     var imageURL: URL? { URL(string: image) }
@@ -318,6 +322,10 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         case canTorlookSearch = "can_torlook_search"
         case restrictionNote = "restriction_note"
         case episodeLastUpdate = "episode_last_update"
+        case lastViewEpisode = "last_view_episode"
+        case lastViewEpisodeName = "last_view_episode_name"
+        case lastViewEpisodeTypeName = "last_view_episode_type_name"
+        case lastViewTimestamp = "last_view_timestamp"
     }
 
     init(id: Int, titleRu: String, titleOriginal: String = "", image: String = "") {
@@ -447,6 +455,10 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         canTorlookSearch = c.decodeDefault(Bool.self, forKey: .canTorlookSearch, default: false)
         restrictionNote = try? c.decodeIfPresent(String.self, forKey: .restrictionNote)
         episodeLastUpdate = try? c.decodeIfPresent(EpisodeUpdate.self, forKey: .episodeLastUpdate)
+        lastViewEpisode = try? c.decodeIfPresent(Episode.self, forKey: .lastViewEpisode)
+        lastViewEpisodeName = try? c.decodeIfPresent(String.self, forKey: .lastViewEpisodeName)
+        lastViewEpisodeTypeName = try? c.decodeIfPresent(String.self, forKey: .lastViewEpisodeTypeName)
+        lastViewTimestamp = c.decodeLossyInt(forKey: .lastViewTimestamp)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -511,6 +523,10 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         try c.encode(canTorlookSearch, forKey: .canTorlookSearch)
         try c.encodeIfPresent(restrictionNote, forKey: .restrictionNote)
         try c.encodeIfPresent(episodeLastUpdate, forKey: .episodeLastUpdate)
+        try c.encodeIfPresent(lastViewEpisode, forKey: .lastViewEpisode)
+        try c.encodeIfPresent(lastViewEpisodeName, forKey: .lastViewEpisodeName)
+        try c.encodeIfPresent(lastViewEpisodeTypeName, forKey: .lastViewEpisodeTypeName)
+        try c.encode(lastViewTimestamp, forKey: .lastViewTimestamp)
     }
 }
 

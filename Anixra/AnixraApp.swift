@@ -191,6 +191,16 @@ struct RootTabView: View {
         .onChange(of: router.tab) { _, newTab in
             AnixraHaptics.dockTab(isSearch: newTab == .search)
         }
+        .background {
+            DockHapticsBridge(
+                selectedTabIndex: AppTab.allCases.firstIndex(of: router.tab) ?? 0,
+                isAtRoot: (router.paths[router.tab] ?? []).isEmpty
+            ) {
+                if !(router.paths[router.tab] ?? []).isEmpty {
+                    router.popToRoot(for: router.tab)
+                }
+            }
+        }
         .anixraRandomDockAccessory(
             isEnabled: router.isShowingRandomRelease,
             isRolling: router.isRollingRandomRelease
@@ -365,5 +375,177 @@ private struct RandomReleaseDockAccessoryView: View {
             }
         }
         .accessibilityLabel(isRolling ? "Подбираем случайный релиз" : "Ещё случайный релиз")
+    }
+}
+
+/// Passive touch observer on the system `UITabBarController.tabBar` (standard
+/// public UIKit — zero private APIs, zero appearance overrides) that adds
+/// nuanced Taptic Engine feedback for:
+/// - finger touch-down on the Liquid Glass dock
+/// - sliding the Liquid Glass bubble across tab slots
+/// - re-tapping the already-active tab (plus pop-to-root when deep in a stack).
+private struct DockHapticsBridge: UIViewRepresentable {
+    let selectedTabIndex: Int
+    let isAtRoot: Bool
+    let onRetapActiveTab: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            selectedTabIndex: selectedTabIndex,
+            isAtRoot: isAtRoot,
+            onRetapActiveTab: onRetapActiveTab
+        )
+    }
+
+    func makeUIView(context: Context) -> ObserverView {
+        let view = ObserverView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        view.coordinator = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ uiView: ObserverView, context: Context) {
+        context.coordinator.selectedTabIndex = selectedTabIndex
+        context.coordinator.isAtRoot = isAtRoot
+        context.coordinator.onRetapActiveTab = onRetapActiveTab
+        uiView.attachIfNeeded()
+    }
+
+    final class ObserverView: UIView {
+        weak var coordinator: Coordinator?
+        private weak var attachedTabBar: UITabBar?
+        private var touchObserver: UILongPressGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil {
+                detach()
+            } else {
+                attachIfNeeded()
+            }
+        }
+
+        func attachIfNeeded() {
+            guard window != nil else { return }
+            guard let tabBar = findTabBar(), attachedTabBar !== tabBar else { return }
+            detach()
+            let gesture = UILongPressGestureRecognizer(
+                target: coordinator,
+                action: #selector(Coordinator.handleDockTouch(_:))
+            )
+            gesture.minimumPressDuration = 0
+            gesture.allowableMovement = .greatestFiniteMagnitude
+            gesture.cancelsTouchesInView = false
+            gesture.delaysTouchesBegan = false
+            gesture.delaysTouchesEnded = false
+            gesture.delegate = coordinator
+            tabBar.addGestureRecognizer(gesture)
+            attachedTabBar = tabBar
+            touchObserver = gesture
+        }
+
+        private func detach() {
+            if let bar = attachedTabBar, let gesture = touchObserver {
+                bar.removeGestureRecognizer(gesture)
+            }
+            attachedTabBar = nil
+            touchObserver = nil
+        }
+
+        private func findTabBar() -> UITabBar? {
+            if let root = window?.rootViewController, let found = searchTabBar(in: root) {
+                return found
+            }
+            var responder: UIResponder? = self
+            while let current = responder {
+                if let tbc = current as? UITabBarController {
+                    return tbc.tabBar
+                }
+                responder = current.next
+            }
+            return nil
+        }
+
+        private func searchTabBar(in vc: UIViewController) -> UITabBar? {
+            if let tbc = vc as? UITabBarController {
+                return tbc.tabBar
+            }
+            for child in vc.children {
+                if let found = searchTabBar(in: child) {
+                    return found
+                }
+            }
+            return nil
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var selectedTabIndex: Int
+        var isAtRoot: Bool
+        var onRetapActiveTab: () -> Void
+
+        private var initialSlot: Int?
+        private var lastSlot: Int?
+        private var didSlideAcrossSlots = false
+
+        init(selectedTabIndex: Int, isAtRoot: Bool, onRetapActiveTab: @escaping () -> Void) {
+            self.selectedTabIndex = selectedTabIndex
+            self.isAtRoot = isAtRoot
+            self.onRetapActiveTab = onRetapActiveTab
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+
+        @objc func handleDockTouch(_ gesture: UILongPressGestureRecognizer) {
+            guard let tabBar = gesture.view as? UITabBar else { return }
+            let count = max(tabBar.items?.count ?? AppTab.allCases.count, 1)
+            let location = gesture.location(in: tabBar)
+            let width = max(tabBar.bounds.width, 1)
+            let slot = min(max(Int((location.x / width) * CGFloat(count)), 0), count - 1)
+
+            switch gesture.state {
+            case .began:
+                initialSlot = slot
+                lastSlot = slot
+                didSlideAcrossSlots = false
+                AnixraHaptics.dockTouchDown()
+
+            case .changed:
+                guard tabBar.bounds.insetBy(dx: -12, dy: -24).contains(location) else { return }
+                if let previous = lastSlot, previous != slot {
+                    lastSlot = slot
+                    didSlideAcrossSlots = true
+                    AnixraHaptics.dockBubbleSlide()
+                }
+
+            case .ended:
+                let endedSlot = slot
+                let wasRetap = !didSlideAcrossSlots
+                    && initialSlot == endedSlot
+                    && endedSlot == selectedTabIndex
+                if wasRetap {
+                    AnixraHaptics.dockRetap(isAtRoot: isAtRoot)
+                    onRetapActiveTab()
+                }
+                initialSlot = nil
+                lastSlot = nil
+                didSlideAcrossSlots = false
+
+            case .cancelled, .failed:
+                initialSlot = nil
+                lastSlot = nil
+                didSlideAcrossSlots = false
+
+            default:
+                break
+            }
+        }
     }
 }

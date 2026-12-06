@@ -16,6 +16,29 @@ enum AnixraHaptics {
 
     // MARK: - Dock & Navigation
 
+    /// Subtle touch-down cushion when placing a finger on the Liquid Glass dock.
+    static func dockTouchDown() {
+        softGenerator.impactOccurred(intensity: 0.48)
+        softGenerator.prepare()
+    }
+
+    /// Tactile detent tick each time the Liquid Glass lens slides over a new tab slot.
+    static func dockBubbleSlide() {
+        rigidGenerator.impactOccurred(intensity: 0.66)
+        rigidGenerator.prepare()
+    }
+
+    /// Re-tapping the already-open tab in the dock (popping to root vs already at root).
+    static func dockRetap(isAtRoot: Bool) {
+        if isAtRoot {
+            softGenerator.impactOccurred(intensity: 0.54)
+            softGenerator.prepare()
+        } else {
+            mediumGenerator.impactOccurred(intensity: 0.72)
+            mediumGenerator.prepare()
+        }
+    }
+
     /// Distinct tactile signatures for the iOS 26 Liquid Glass dock:
     /// - Content tabs (Главная / Обзор / Моё / Лента): crisp mechanical detent.
     /// - Search tab (expanding the glass search bar): deeper elastic press.
@@ -24,7 +47,7 @@ enum AnixraHaptics {
             mediumGenerator.impactOccurred(intensity: 0.88)
             mediumGenerator.prepare()
         } else {
-            rigidGenerator.impactOccurred(intensity: 0.72)
+            rigidGenerator.impactOccurred(intensity: 0.76)
             rigidGenerator.prepare()
         }
     }

@@ -141,6 +141,24 @@ final class BookmarksViewModel {
             myCollections.insert(collection, at: 0)
         }
     }
+
+    func removeFromHistory(releaseID: Int, environment: AppEnvironment) async {
+        AnixraHaptics.voteClear()
+        environment.library.removeFromHistory(releaseID: releaseID)
+        let previousRemote = remoteHistory
+        remoteHistory.removeAll { $0.id == releaseID }
+        guard environment.session.isSignedIn else { return }
+        do {
+            let result = try await environment.api.deleteHistory(releaseId: releaseID)
+            if result.code != 0 {
+                remoteHistory = previousRemote
+                errorMessage = "Не удалось удалить запись с сервера (код \(result.code))"
+            }
+        } catch {
+            remoteHistory = previousRemote
+            errorMessage = "Удалено локально; сервер недоступен: \(error.localizedDescription)"
+        }
+    }
 }
 
 struct BookmarksView: View {
@@ -149,6 +167,9 @@ struct BookmarksView: View {
     @State private var authMode: AuthMode?
     @State private var showsCreateCollection = false
     @State private var isReorderingLists = false
+    @State private var showsClearHistoryConfirm = false
+    @State private var isSwipingHorizontalRail = false
+    @Namespace private var glassTabNamespace
 
     var body: some View {
         Group {
@@ -158,7 +179,6 @@ struct BookmarksView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 20) {
                         if let model {
-                            modePicker(model)
                             content(model)
 
                             if let message = model.errorMessage {
@@ -176,20 +196,27 @@ struct BookmarksView: View {
                             .frame(maxWidth: .infinity, minHeight: 260)
                         }
                     }
-                    .padding(.top, 4)
-                    .padding(.bottom, 24)
+                    .containerRelativeFrame(.horizontal)
+                    .padding(.top, 6)
+                    .padding(.bottom, 28)
                 }
-                .scrollEdgeEffectStyle(.soft, for: .top)
+                .simultaneousGesture(tabSwipeGesture)
                 .refreshable { await model?.synchronize(environment) }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let model {
+                floatingLiquidGlassTopBar(model)
+            }
+        }
         .navigationTitle("Моё")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
             if let model {
                 if model.mode == .lists {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
+                            AnixraHaptics.tabSwitch()
                             withAnimation(.snappy) {
                                 isReorderingLists.toggle()
                             }
@@ -202,6 +229,15 @@ struct BookmarksView: View {
                             }
                         }
                         .accessibilityLabel(isReorderingLists ? "Завершить сортировку списков" : "Порядок списков")
+                    }
+                } else if model.mode == .history, !environment.library.latestHistoryByRelease.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            showsClearHistoryConfirm = true
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .accessibilityLabel("Очистить локальную историю")
                     }
                 } else if model.mode == .collections, environment.session.isSignedIn {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -220,6 +256,21 @@ struct BookmarksView: View {
                 }
                 .accessibilityLabel("Профиль")
             }
+        }
+        .confirmationDialog(
+            "Очистить локальную историю?",
+            isPresented: $showsClearHistoryConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Очистить", role: .destructive) {
+                AnixraHaptics.voteClear()
+                withAnimation(.snappy) {
+                    environment.library.clearHistory()
+                }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Локальные отметки прогресса на этом устройстве будут удалены. Серверную историю можно удалять по одному релизу через меню карточки.")
         }
         .onChange(of: model?.mode) { _, newMode in
             if newMode != .lists && isReorderingLists {
@@ -263,30 +314,70 @@ struct BookmarksView: View {
         }
     }
 
-    private func modePicker(_ model: BookmarksViewModel) -> some View {
-        Picker("Режим", selection: Binding(
-            get: { model.mode },
-            set: {
-                if model.mode != $0 {
-                    AnixraHaptics.tabSwitch()
-                }
-                model.mode = $0
+    // MARK: - Floating Liquid Glass Top Bar & Smart Tab Swipe
+
+    private var tabSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+            .onEnded { value in
+                guard !isSwipingHorizontalRail, !isReorderingLists, let model else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard value.startLocation.x > 32,
+                      abs(dx) > 68,
+                      abs(dx) > abs(dy) * 2.2 else { return }
+                let modes = BookmarksViewModel.Mode.allCases
+                guard let currentIdx = modes.firstIndex(of: model.mode) else { return }
+                let nextIdx = dx < 0 ? currentIdx + 1 : currentIdx - 1
+                guard modes.indices.contains(nextIdx) else { return }
+                selectMode(modes[nextIdx], model: model)
             }
-        )) {
-            ForEach(BookmarksViewModel.Mode.allCases) { mode in
-                Text(mode.title).tag(mode)
-            }
+    }
+
+    private func selectMode(_ mode: BookmarksViewModel.Mode, model: BookmarksViewModel) {
+        guard model.mode != mode else { return }
+        AnixraHaptics.tabSwitch()
+        withAnimation(.snappy(duration: 0.28)) {
+            model.mode = mode
         }
-        .pickerStyle(.segmented)
+    }
+
+    private func floatingLiquidGlassTopBar(_ model: BookmarksViewModel) -> some View {
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 2) {
+                ForEach(BookmarksViewModel.Mode.allCases) { mode in
+                    let isSelected = model.mode == mode
+                    Button {
+                        selectMode(mode, model: model)
+                    } label: {
+                        Text(mode.title)
+                            .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .foregroundStyle(isSelected ? .primary : .secondary)
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .contentShape(Capsule())
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(Color.primary.opacity(0.13))
+                                        .matchedGeometryEffect(id: "bookmarksGlassTab", in: glassTabNamespace)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .frame(maxWidth: 312)
+            .glassEffect(.regular.interactive(), in: .capsule)
+        }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 
     private func reorderListsView(_ model: BookmarksViewModel) -> some View {
-        VStack(spacing: 8) {
-            modePicker(model)
-                .padding(.top, 4)
-
-            List {
+        List {
                 Section {
                     ForEach(environment.library.listSections) { section in
                         reorderRow(for: section, model: model)
@@ -310,7 +401,6 @@ struct BookmarksView: View {
             }
             .listStyle(.insetGrouped)
             .environment(\.editMode, .constant(.active))
-        }
     }
 
     private func reorderRow(for section: LibraryListSection, model: BookmarksViewModel) -> some View {
@@ -366,10 +456,15 @@ struct BookmarksView: View {
                     BookmarkCarouselSection(
                         status: status,
                         records: environment.library.bookmarks.filter { $0.status == status },
+                        onHorizontalScrollActive: { active in
+                            isSwipingHorizontalRail = active
+                        },
                         onMove: { release, target in
+                            AnixraHaptics.bookmark()
                             Task { try? await environment.setBookmark(release, status: target) }
                         },
                         onRemove: { release in
+                            AnixraHaptics.voteClear()
                             Task { try? await environment.setBookmark(release, status: nil) }
                         }
                     )
@@ -457,6 +552,9 @@ struct BookmarksView: View {
                     }
                 }
                 .contentMargins(.horizontal, 16, for: .scrollContent)
+                .onScrollPhaseChange { _, newPhase in
+                    isSwipingHorizontalRail = (newPhase != .idle)
+                }
             }
         }
     }
@@ -477,10 +575,10 @@ struct BookmarksView: View {
         } else {
             LazyVStack(spacing: 12) {
                 ForEach(localRecords) { record in
-                    localHistoryRow(record)
+                    localHistoryCard(record, model: model)
                 }
                 ForEach(remoteOnly) { release in
-                    remoteHistoryRow(release)
+                    remoteHistoryCard(release, model: model)
                         .task {
                             if release.id == remoteOnly.last?.id {
                                 await model.loadMoreHistory(environment)
@@ -599,66 +697,249 @@ struct BookmarksView: View {
         }
     }
 
-    private func localHistoryRow(_ record: WatchRecord) -> some View {
-        NavigationLink(value: AppRoute.release(record.release.id)) {
-            HStack(spacing: 12) {
-                PosterImage(url: record.release.imageURL)
-                    .frame(width: 72, height: 102)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(record.release.title)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text(record.episode.name.isEmpty ? "Серия \(record.episode.position)" : record.episode.name)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Text(record.duration > 0
-                         ? "Серия \(record.episode.position) · \(AnixraFormatters.clock(record.position)) / \(AnixraFormatters.clock(record.duration))"
-                         : "Серия \(record.episode.position)")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+    private func localHistoryCard(_ record: WatchRecord, model: BookmarksViewModel) -> some View {
+        let epTitle = formattedEpisodeTitle(name: record.episode.name, position: record.episode.position)
+        let clockText: String? = record.duration > 0
+            ? "\(AnixraFormatters.clock(record.position)) / \(AnixraFormatters.clock(record.duration))"
+            : nil
+        let watchedAgo = AnixraFormatters.relativeDate(unixSeconds: Int(record.updatedAt.timeIntervalSince1970))
+        let status = environment.library.status(for: record.release.id)
+            ?? record.release.profileListStatus.flatMap(BookmarkStatus.init(rawValue:))
+
+        return HistoryReleaseCard(
+            release: record.release,
+            episodeSubtitle: epTitle,
+            detailMeta: clockText,
+            watchedAtText: watchedAgo,
+            progress: record.progressFraction,
+            isCompleted: record.isCompleted,
+            bookmarkStatus: status,
+            onPlay: {
+                AnixraHaptics.watchStart()
+                environment.playback.present(release: record.release, preferredEpisode: record.episode.position)
+            },
+            onOpenRelease: {
+                environment.router.push(.release(record.release.id))
+            },
+            onHideFromHome: {
+                AnixraHaptics.voteClear()
+                environment.library.hideFromContinue(releaseID: record.release.id)
+            },
+            onDelete: {
+                Task {
+                    await model.removeFromHistory(releaseID: record.release.id, environment: environment)
                 }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
             }
-            .padding(10)
-            .anixraCardSurface(cornerRadius: 18)
-        }
-        .buttonStyle(.plain)
+        )
     }
 
-    private func remoteHistoryRow(_ release: AnimeRelease) -> some View {
-        NavigationLink(value: AppRoute.release(release.id)) {
-            HStack(spacing: 12) {
-                PosterImage(url: release.imageURL)
-                    .frame(width: 72, height: 102)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 6) {
+    private func remoteHistoryCard(_ release: AnimeRelease, model: BookmarksViewModel) -> some View {
+        let epName = release.lastViewEpisodeName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let dubName = release.lastViewEpisodeTypeName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let episodeSubtitle: String = {
+            if !epName.isEmpty && !dubName.isEmpty { return "\(epName) · \(dubName)" }
+            if !epName.isEmpty { return epName }
+            if let ep = release.lastViewEpisode {
+                return formattedEpisodeTitle(name: ep.name, position: ep.position)
+            }
+            if !dubName.isEmpty { return dubName }
+            return [release.year, release.category?.name].compactMap { $0 }.joined(separator: " · ")
+        }()
+        let watchedAgo = release.lastViewTimestamp > 0
+            ? AnixraFormatters.relativeDate(unixSeconds: release.lastViewTimestamp)
+            : "Недавно"
+        let status = environment.library.status(for: release.id)
+            ?? release.profileListStatus.flatMap(BookmarkStatus.init(rawValue:))
+
+        return HistoryReleaseCard(
+            release: release,
+            episodeSubtitle: episodeSubtitle.isEmpty ? "Из истории аккаунта" : episodeSubtitle,
+            detailMeta: nil,
+            watchedAtText: watchedAgo,
+            progress: nil,
+            isCompleted: false,
+            bookmarkStatus: status,
+            onPlay: {
+                AnixraHaptics.watchStart()
+                environment.playback.present(release: release, preferredEpisode: release.lastViewEpisode?.position)
+            },
+            onOpenRelease: {
+                environment.router.push(.release(release.id))
+            },
+            onHideFromHome: nil,
+            onDelete: {
+                Task {
+                    await model.removeFromHistory(releaseID: release.id, environment: environment)
+                }
+            }
+        )
+    }
+
+    private func formattedEpisodeTitle(name: String, position: Int) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return "\(position) серия" }
+        return trimmed
+    }
+}
+
+// MARK: - Rich Continue Watching / History Card
+
+private struct HistoryReleaseCard: View {
+    let release: AnimeRelease
+    let episodeSubtitle: String
+    let detailMeta: String?
+    let watchedAtText: String
+    let progress: Double?
+    let isCompleted: Bool
+    let bookmarkStatus: BookmarkStatus?
+    let onPlay: () -> Void
+    let onOpenRelease: () -> Void
+    let onHideFromHome: (() -> Void)?
+    let onDelete: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Button(action: onPlay) {
+                ZStack {
+                    PosterImage(url: release.imageURL)
+                        .frame(width: 80, height: 114)
+                    Color.black.opacity(0.24)
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .environment(\.colorScheme, .dark)
+                        .frame(width: 36, height: 36)
+                        .overlay {
+                            Image(systemName: "play.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .offset(x: 1.5)
+                        }
+                        .overlay {
+                            Circle()
+                                .stroke(.white.opacity(0.25), lineWidth: 0.75)
+                        }
+                }
+                .frame(width: 80, height: 114)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Продолжить просмотр \(release.title)")
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
                     Text(release.title)
-                        .font(.body.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    Text([release.year, release.category?.name].compactMap { $0 }.joined(separator: " • "))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Text("Из истории аккаунта")
-                        .font(.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Menu {
+                        Button { onPlay() } label: {
+                            Label("Продолжить просмотр", systemImage: "play.fill")
+                        }
+                        Button { onOpenRelease() } label: {
+                            Label("Открыть релиз", systemImage: "info.circle")
+                        }
+                        if let onHideFromHome {
+                            Button { onHideFromHome() } label: {
+                                Label("Скрыть с Главной", systemImage: "eye.slash")
+                            }
+                        }
+                        Divider()
+                        Button(role: .destructive) { onDelete() } label: {
+                            Label("Удалить из истории", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Действия с записью истории")
+                }
+
+                Text(episodeSubtitle)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                if let progress, progress > 0 {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Capsule()
+                            .fill(Color.secondary.opacity(0.2))
+                            .frame(height: 4)
+                            .overlay(alignment: .leading) {
+                                Capsule()
+                                    .fill(isCompleted ? Color.green : Color.accentColor)
+                                    .scaleEffect(x: max(0.04, min(1, progress)), y: 1, anchor: .leading)
+                            }
+                        if let detailMeta {
+                            Text(isCompleted ? "Просмотрено · \(detailMeta)" : detailMeta)
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                } else if let detailMeta {
+                    Text(detailMeta)
+                        .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+
+                Spacer(minLength: 2)
+
+                HStack(spacing: 8) {
+                    Button(action: onPlay) {
+                        Label("Продолжить", systemImage: "play.fill")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.accentColor.opacity(0.16), in: Capsule())
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+
+                    if let bookmarkStatus {
+                        Text(bookmarkStatus.title)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(bookmarkStatus.tintColor)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(bookmarkStatus.tintColor.opacity(0.14), in: Capsule())
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Text(watchedAtText)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
             }
-            .padding(10)
-            .anixraCardSurface(cornerRadius: 18)
+            .frame(minHeight: 114)
         }
-        .buttonStyle(.plain)
+        .padding(11)
+        .anixraCardSurface(cornerRadius: 18)
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .onTapGesture { onOpenRelease() }
+        .contextMenu {
+            Button { onPlay() } label: {
+                Label("Продолжить просмотр", systemImage: "play.fill")
+            }
+            Button { onOpenRelease() } label: {
+                Label("Открыть релиз", systemImage: "info.circle")
+            }
+            if let onHideFromHome {
+                Button { onHideFromHome() } label: {
+                    Label("Скрыть с Главной", systemImage: "eye.slash")
+                }
+            }
+            Divider()
+            Button(role: .destructive) { onDelete() } label: {
+                Label("Удалить из истории", systemImage: "trash")
+            }
+        }
     }
 }
 
@@ -667,6 +948,7 @@ struct BookmarksView: View {
 private struct BookmarkCarouselSection: View {
     let status: BookmarkStatus
     let records: [BookmarkRecord]
+    var onHorizontalScrollActive: ((Bool) -> Void)? = nil
     let onMove: (AnimeRelease, BookmarkStatus) -> Void
     let onRemove: (AnimeRelease) -> Void
 
@@ -733,6 +1015,9 @@ private struct BookmarkCarouselSection: View {
                     }
                 }
                 .contentMargins(.horizontal, 16, for: .scrollContent)
+                .onScrollPhaseChange { _, newPhase in
+                    onHorizontalScrollActive?(newPhase != .idle)
+                }
             }
         }
     }

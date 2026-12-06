@@ -543,6 +543,8 @@ private struct InterestingCarouselView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var activeID: Int?
     @State private var activeProgress: Double = 0
+    @State private var isUserInteracting = false
+    @State private var isAutoAdvancing = false
 
     private var resolvedActiveID: Int? {
         activeID ?? items.first?.id
@@ -570,25 +572,36 @@ private struct InterestingCarouselView: View {
                             .buttonStyle(.plain)
                         }
                     }
+                    // Symmetric 24pt margins + (width - 48) card guarantees every card
+                    // (first, middle, and last) snaps dead-center with equal side peeks.
                     .containerRelativeFrame(.horizontal) { width, _ in
-                        items.count > 1 ? max(240, width - 52) : max(240, width - 32)
+                        items.count > 1 ? max(240, width - 48) : max(240, width - 32)
                     }
                     .id(item.id)
                 }
             }
             .scrollTargetLayout()
         }
-        .contentMargins(.horizontal, 16, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned)
-        .scrollPosition(id: $activeID)
+        .contentMargins(.horizontal, items.count > 1 ? 24 : 16, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+        .scrollPosition(id: $activeID, anchor: .center)
+        .onScrollPhaseChange { _, newPhase in
+            isUserInteracting = (newPhase != .idle)
+        }
+        .onChange(of: activeID) { oldValue, newValue in
+            if oldValue != nil && newValue != nil && oldValue != newValue && !isAutoAdvancing {
+                AnixraHaptics.tabSwitch()
+            }
+            isAutoAdvancing = false
+        }
         .onAppear {
             if activeID == nil {
                 activeID = items.first?.id
             }
         }
-        .task(id: resolvedActiveID) {
+        .task(id: "\(resolvedActiveID ?? 0)-\(isUserInteracting)") {
             activeProgress = 0
-            guard items.count > 1, let currentID = resolvedActiveID else { return }
+            guard !isUserInteracting, items.count > 1, let currentID = resolvedActiveID else { return }
             let startedAt = Date()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(35))
@@ -600,6 +613,7 @@ private struct InterestingCarouselView: View {
                     guard let idx = items.firstIndex(where: { $0.id == currentID }) else { return }
                     let nextID = items[(idx + 1) % items.count].id
                     activeProgress = 0
+                    isAutoAdvancing = true
                     if reduceMotion {
                         activeID = nextID
                     } else {

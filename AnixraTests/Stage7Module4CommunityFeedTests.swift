@@ -205,4 +205,23 @@ struct Stage7Module4CommunityFeedTests {
         )
         #expect(errorResp.errorMessage?.contains("улучшить профиль") == true)
     }
+
+    @Test("AnimeRelease decodes official History fields (last_view_episode_name, type, timestamp)")
+    func releaseHistoryFieldsDecode() throws {
+        let json = """
+        {
+          "id": 20817,
+          "title_ru": "Фрирен",
+          "last_view_episode_name": "12 серия",
+          "last_view_episode_type_name": "AniLiberty",
+          "last_view_timestamp": 1750001234,
+          "last_view_episode": { "position": 12, "name": "12 серия", "url": "" }
+        }
+        """.data(using: .utf8)!
+        let release = try JSONDecoder().decode(AnimeRelease.self, from: json)
+        #expect(release.lastViewEpisodeName == "12 серия")
+        #expect(release.lastViewEpisodeTypeName == "AniLiberty")
+        #expect(release.lastViewTimestamp == 1750001234)
+        #expect(release.lastViewEpisode?.position == 12)
+    }
 }

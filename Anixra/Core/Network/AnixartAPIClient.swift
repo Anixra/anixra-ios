@@ -1078,6 +1078,11 @@ actor AnixartAPIClient {
     }
 
     @discardableResult
+    func deleteHistory(releaseId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "history/delete/\(releaseId)"))
+    }
+
+    @discardableResult
     func watchEpisode(releaseId: Int, sourceId: Int, position: Int) async throws -> APIResult {
         try await send(Endpoint(
             method: .post,
