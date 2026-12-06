@@ -432,13 +432,12 @@ struct ReleaseDetailView: View {
                 await model?.reportPreviewComment(target, reason: reason, message: message) ?? false
             }
         }
-        .confirmationDialog(
+        .alert(
             "Удалить комментарий?",
             isPresented: Binding(
                 get: { deletingComment != nil },
                 set: { if !$0 { deletingComment = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("Удалить", role: .destructive) {
                 if let target = deletingComment {
@@ -571,6 +570,7 @@ struct ReleaseDetailView: View {
                     commentsPreviewSection(release)
                         .id(commentsAnchorID)
                 }
+                .containerRelativeFrame(.horizontal)
                 .padding(.bottom, 34)
             }
             .refreshable { await model?.load() }
@@ -583,10 +583,14 @@ struct ReleaseDetailView: View {
         let background = Color(uiColor: .systemBackground)
         let topScrim = colorScheme == .light ? Color.white.opacity(0.28) : Color.black.opacity(0.26)
         let midScrim = colorScheme == .light ? Color.white.opacity(0.18) : Color.black.opacity(0.10)
-        return PosterImage(url: release.imageURL)
+        return Color.clear
+            .frame(maxWidth: .infinity)
             .frame(height: 520)
-            .blur(radius: 34)
-            .opacity(colorScheme == .light ? 0.55 : 0.90)
+            .overlay {
+                PosterImage(url: release.imageURL)
+                    .blur(radius: 34)
+                    .opacity(colorScheme == .light ? 0.55 : 0.90)
+            }
             .overlay {
                 LinearGradient(
                     stops: [
@@ -627,6 +631,7 @@ struct ReleaseDetailView: View {
                         .font(.title2.weight(.bold))
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let age = release.ageRatingLabel {
                         Text(age)
                             .font(.caption2.weight(.bold))
