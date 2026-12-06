@@ -77,7 +77,11 @@ final class CommunityViewModel {
     }
 
     func load(refresh: Bool = false) async {
-        let current = tab
+        await load(tab: tab, refresh: refresh)
+    }
+
+    func load(tab targetTab: Tab, refresh: Bool = false) async {
+        let current = targetTab
         if current == .manage {
             await loadOwnChannels(refresh: refresh)
             return
@@ -115,7 +119,11 @@ final class CommunityViewModel {
     }
 
     func loadMore() async {
-        let current = tab
+        await loadMore(tab: tab)
+    }
+
+    func loadMore(tab targetTab: Tab) async {
+        let current = targetTab
         guard current != .manage else { return }
         var snap = snapshots[current] ?? Snapshot()
         guard snap.phase == .loaded, snap.hasMore, !snap.isLoadingMore else { return }
@@ -147,6 +155,7 @@ final class CommunityViewModel {
 
     func selectDateFilter(_ filter: FeedDateFilter) async {
         guard dateFilter != filter else { return }
+        AnixraHaptics.selection()
         dateFilter = filter
         var snap = snapshots[.mine] ?? Snapshot()
         snap.articles = []
@@ -157,6 +166,7 @@ final class CommunityViewModel {
     }
 
     func toggleChannelFilter(_ channel: FeedChannel) async {
+        AnixraHaptics.selection()
         ChannelLastSeenStore.shared.markSeen(channelID: channel.id, lastArticleDate: channel.lastArticleDate)
         if selectedChannelFilter?.id == channel.id {
             selectedChannelFilter = nil
@@ -422,28 +432,44 @@ struct CommunityView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                if let model {
-                    if model.tab == .manage {
-                        ownChannelsContent(model)
-                    } else {
-                        feedContent(model)
-                    }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 320)
-                }
-            }
-            .padding(.top, 6)
-            .padding(.bottom, 28)
-        }
-        .refreshable {
+        Group {
             if let model {
-                if model.tab == .manage {
-                    await model.loadOwnChannels(refresh: true, profileID: environment.session.profile?.id)
-                } else {
-                    await model.load(refresh: true)
+                @Bindable var bindableModel = model
+                TabView(selection: $bindableModel.tab) {
+                    ForEach(visibleTabs) { pageTab in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 14) {
+                                if pageTab == .manage {
+                                    ownChannelsContent(model)
+                                } else {
+                                    feedContent(model, for: pageTab)
+                                }
+                            }
+                            .containerRelativeFrame(.horizontal)
+                            .padding(.top, 6)
+                            .padding(.bottom, 28)
+                        }
+                        .refreshable {
+                            if pageTab == .manage {
+                                await model.loadOwnChannels(refresh: true, profileID: environment.session.profile?.id)
+                            } else {
+                                await model.load(tab: pageTab, refresh: true)
+                            }
+                        }
+                        .tag(pageTab)
+                    }
                 }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .onChange(of: model.tab) { _, newTab in
+                    AnixraHaptics.selection()
+                    if newTab == .manage {
+                        Task { await model.loadOwnChannels(profileID: environment.session.profile?.id) }
+                    } else {
+                        Task { await model.load(tab: newTab) }
+                    }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -630,58 +656,53 @@ struct CommunityView: View {
     // MARK: - Floating Liquid Glass Top Bar
 
     private func floatingLiquidGlassTopBar(_ model: CommunityViewModel) -> some View {
-        HStack {
-            Spacer(minLength: 0)
-            GlassEffectContainer(spacing: 4) {
-                HStack(spacing: 4) {
-                    ForEach(visibleTabs) { tab in
-                        let isSelected = model.tab == tab
-                        Button {
-                            withAnimation(.snappy(duration: 0.28)) {
-                                model.tab = tab
-                            }
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 4) {
+                ForEach(visibleTabs) { tab in
+                    let isSelected = model.tab == tab
+                    Button {
+                        withAnimation(.snappy(duration: 0.28)) {
+                            model.tab = tab
+                        }
+                    } label: {
+                        Group {
                             if tab == .manage {
-                                Task { await model.loadOwnChannels(profileID: environment.session.profile?.id) }
+                                Image(systemName: isSelected ? "star.fill" : "star")
+                                    .font(.subheadline.weight(.semibold))
+                                    .overlay(alignment: .topTrailing) {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 8, weight: .black))
+                                            .offset(x: 4, y: -3)
+                                    }
                             } else {
-                                Task { await model.load() }
-                            }
-                        } label: {
-                            Group {
-                                if tab == .manage {
-                                    Image(systemName: isSelected ? "star.fill" : "star")
-                                        .font(.subheadline.weight(.semibold))
-                                        .overlay(alignment: .topTrailing) {
-                                            Image(systemName: "plus")
-                                                .font(.system(size: 8, weight: .black))
-                                                .offset(x: 4, y: -3)
-                                        }
-                                        .frame(width: 34, height: 22)
-                                } else {
-                                    Text(tab.title)
-                                        .font(.subheadline.weight(isSelected ? .semibold : .medium))
-                                        .lineLimit(1)
-                                }
-                            }
-                            .foregroundStyle(isSelected ? .primary : .secondary)
-                            .padding(.horizontal, tab == .manage ? 10 : 16)
-                            .padding(.vertical, 8)
-                            .background {
-                                if isSelected {
-                                    Capsule()
-                                        .fill(Color.primary.opacity(0.12))
-                                        .matchedGeometryEffect(id: "communityGlassTab", in: glassTabNamespace)
-                                }
+                                Text(tab.title)
+                                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                    .lineLimit(1)
                             }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(tab == .manage ? "Мои каналы и блог" : tab.title)
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+                        .frame(
+                            maxWidth: tab == .manage ? 58 : .infinity,
+                            minHeight: 40
+                        )
+                        .contentShape(Capsule())
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(Color.primary.opacity(0.14))
+                                    .matchedGeometryEffect(id: "communityGlassTab", in: glassTabNamespace)
+                            }
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tab == .manage ? "Мои каналы и блог" : tab.title)
                 }
-                .padding(4)
-                .glassEffect(.regular, in: .capsule)
             }
-            Spacer(minLength: 0)
+            .padding(4)
+            .frame(maxWidth: 368)
+            .glassEffect(.regular.interactive(), in: .capsule)
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(
@@ -701,40 +722,41 @@ struct CommunityView: View {
     // MARK: - Feed Content ("Моя лента" & "Свежее")
 
     @ViewBuilder
-    private func feedContent(_ model: CommunityViewModel) -> some View {
-        switch model.phase {
+    private func feedContent(_ model: CommunityViewModel, for pageTab: CommunityViewModel.Tab) -> some View {
+        let snap = model.snapshots[pageTab] ?? CommunityViewModel.Snapshot()
+        switch snap.phase {
         case .needsSignIn:
             signInCard
-        case .failed(let message) where model.articles.isEmpty:
-            ErrorRetryView(message: message) { Task { await model.load(refresh: true) } }
+        case .failed(let message) where snap.articles.isEmpty:
+            ErrorRetryView(message: message) { Task { await model.load(tab: pageTab, refresh: true) } }
                 .frame(maxWidth: .infinity, minHeight: 320)
         default:
-            if model.tab == .mine {
+            if pageTab == .mine {
                 if !model.subscriptions.isEmpty {
                     subscriptionsCard(model)
                         .padding(.horizontal, 16)
-                } else if model.phase != .loading && !model.recommendedChannels.isEmpty {
+                } else if snap.phase != .loading && !model.recommendedChannels.isEmpty {
                     recommendedChannelsOnboarding(model)
                         .padding(.horizontal, 16)
                 }
             }
 
-            if model.articles.isEmpty, model.phase == .loading || model.phase == .idle {
+            if snap.articles.isEmpty, snap.phase == .loading || snap.phase == .idle {
                 ProgressView("Загрузка ленты")
                     .frame(maxWidth: .infinity, minHeight: 280)
-            } else if model.articles.isEmpty {
+            } else if snap.articles.isEmpty {
                 ContentUnavailableView(
-                    model.selectedChannelFilter != nil ? "В этом канале пока нет записей" : "Пока тихо",
+                    (pageTab == .mine && model.selectedChannelFilter != nil) ? "В этом канале пока нет записей" : "Пока тихо",
                     systemImage: "rectangle.stack",
                     description: Text(
-                        model.selectedChannelFilter != nil
+                        (pageTab == .mine && model.selectedChannelFilter != nil)
                             ? "Сбросьте фильтр по каналу или выберите другой период."
                             : "Здесь ещё нет записей."
                     )
                 )
                 .frame(maxWidth: .infinity, minHeight: 260)
             } else {
-                ForEach(model.articles) { article in
+                ForEach(snap.articles) { article in
                     CommunityArticleCard(
                         article: article,
                         isPinAvailable: false,
@@ -767,12 +789,12 @@ struct CommunityView: View {
                     )
                     .padding(.horizontal, 16)
                     .onAppear {
-                        if article.id == model.articles.last?.id {
-                            Task { await model.loadMore() }
+                        if article.id == snap.articles.last?.id {
+                            Task { await model.loadMore(tab: pageTab) }
                         }
                     }
                 }
-                if model.snapshot.isLoadingMore {
+                if snap.isLoadingMore {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             }

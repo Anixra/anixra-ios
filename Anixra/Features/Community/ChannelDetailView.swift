@@ -306,6 +306,7 @@ struct ChannelDetailView: View {
                         .frame(maxWidth: .infinity, minHeight: 320)
                 }
             }
+            .containerRelativeFrame(.horizontal)
             .padding(.bottom, 28)
         }
         .navigationTitle(model?.channel?.title ?? "Канал")
@@ -704,6 +705,7 @@ struct ChannelDetailView: View {
                 HStack(spacing: 10) {
                     if !channel.isCreator || !channel.isBlog {
                         Button {
+                            AnixraHaptics.light()
                             Task { await model.toggleSubscribe() }
                         } label: {
                             Text(channel.isSubscribed ? "Вы подписаны" : "Подписаться")

@@ -219,6 +219,7 @@ final class ArticleDetailViewModel {
                 )
             )
             if let created = response.comment {
+                AnixraHaptics.success()
                 if let parentID {
                     var list = repliesByParent[parentID] ?? []
                     list.append(created)
@@ -290,6 +291,7 @@ final class ArticleDetailViewModel {
     }
 
     func toggleCommentVote(comment: ReleaseComment, parentID: Int?, targetVote: Int) async {
+        AnixraHaptics.light()
         let nextVote = comment.vote == targetVote ? 0 : targetVote
         let delta = ReleaseCommentsViewModel.likesDelta(from: comment.vote, to: nextVote)
         mutateComment(id: comment.id, parentID: parentID) { item in
@@ -415,6 +417,7 @@ struct ArticleDetailView: View {
                         .frame(maxWidth: .infinity, minHeight: 320)
                 }
             }
+            .containerRelativeFrame(.horizontal)
             .padding(.vertical, 12)
         }
         .safeAreaInset(edge: .bottom) {
@@ -744,6 +747,7 @@ struct ArticleDetailView: View {
 
             HStack(spacing: 12) {
                 Button {
+                    AnixraHaptics.light()
                     Task { await model.toggleVote(targetVote: 1) }
                 } label: {
                     Image(systemName: "chevron.down")
@@ -765,6 +769,7 @@ struct ArticleDetailView: View {
                 .buttonStyle(.plain)
 
                 Button {
+                    AnixraHaptics.light()
                     Task { await model.toggleVote(targetVote: 2) }
                 } label: {
                     Image(systemName: "chevron.up")

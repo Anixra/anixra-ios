@@ -282,10 +282,18 @@ extension View {
     }
 }
 
-/// Shared full-screen gallery with swipe pagination and double-tap/pinch zoom.
+/// Native iOS 26 full-screen gallery with adaptive ambient blurred backdrop,
+/// Liquid Glass controls, pinch/double-tap zoom, swipe-to-dismiss, long-press
+/// save/copy menu, and dedicated Download button.
 struct MediaLightboxView: View {
     let images: [String]
     @State private var selection: Int
+    @State private var showsChrome = true
+    @State private var dismissDragY: CGFloat = 0
+    @State private var isSaving = false
+    @State private var toastMessage: String?
+    @State private var toastIsError = false
+    @State private var toastTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
     init(images: [String], initialIndex: Int) {
@@ -294,68 +302,376 @@ struct MediaLightboxView: View {
         _selection = State(initialValue: bounded)
     }
 
+    private var currentURL: URL? {
+        guard images.indices.contains(selection) else { return nil }
+        return URL(string: images[selection])
+    }
+
+    private var dismissProgress: CGFloat {
+        min(abs(dismissDragY) / 260, 1)
+    }
+
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
+        ZStack {
+            // Adaptive blurred ambient backdrop matching the active photo.
+            ZStack {
+                Color.black
+                if let url = currentURL {
+                    LazyImage(url: url) { state in
+                        if let image = state.image {
+                            image
+                                .resizable()
+                                .scaledToFill()
+                                .blur(radius: 48)
+                                .scaleEffect(1.18)
+                                .opacity(0.55)
+                        }
+                    }
+                    .id(selection)
+                    .transition(.opacity)
+                }
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .environment(\.colorScheme, .dark)
+                    .opacity(0.68)
+            }
+            .ignoresSafeArea()
+            .opacity(Double(1 - dismissProgress * 0.65))
+            .animation(.easeInOut(duration: 0.25), value: selection)
+
             TabView(selection: $selection) {
                 ForEach(Array(images.enumerated()), id: \.offset) { index, rawURL in
-                    ZoomableImageSlide(url: URL(string: rawURL))
-                        .tag(index)
+                    ZoomableImageSlide(
+                        url: URL(string: rawURL),
+                        onSingleTap: {
+                            withAnimation(.snappy(duration: 0.22)) {
+                                showsChrome.toggle()
+                            }
+                        },
+                        onDismissDragChanged: { dy in
+                            dismissDragY = dy
+                        },
+                        onDismissDragEnded: { dy, velocity in
+                            if abs(dy) > 110 || abs(velocity) > 550 {
+                                AnixraHaptics.light()
+                                dismiss()
+                            } else {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                    dismissDragY = 0
+                                }
+                            }
+                        },
+                        onSave: { Task { await saveImage(url: URL(string: rawURL)) } },
+                        onCopy: { Task { await copyImage(url: URL(string: rawURL)) } }
+                    )
+                    .tag(index)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .automatic))
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .offset(y: dismissDragY)
+            .scaleEffect(1 - dismissProgress * 0.14)
+            .ignoresSafeArea()
+            .onChange(of: selection) { _, _ in
+                AnixraHaptics.selection()
+            }
 
-            HStack {
-                if images.count > 1 {
-                    Text("\(selection + 1) / \(images.count)")
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.black.opacity(0.55), in: Capsule())
+            if showsChrome {
+                VStack {
+                    topGlassBar
+                    Spacer()
+                    if let toastMessage {
+                        toastPill(toastMessage, isError: toastIsError)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .padding(.bottom, 8)
+                    }
+                    if images.count > 1 {
+                        bottomThumbnailBar
+                    }
                 }
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title)
-                        .foregroundStyle(.white, .black.opacity(0.6))
+                .opacity(Double(1 - dismissProgress * 1.4))
+                .transition(.opacity)
+            } else if let toastMessage {
+                VStack {
+                    Spacer()
+                    toastPill(toastMessage, isError: toastIsError)
+                        .padding(.bottom, 28)
                 }
-                .accessibilityLabel("Закрыть галерею")
             }
-            .padding()
+        }
+        .preferredColorScheme(.dark)
+        .onDisappear { toastTask?.cancel() }
+    }
+
+    private var topGlassBar: some View {
+        HStack(spacing: 10) {
+            if images.count > 1 {
+                Text("\(selection + 1) / \(images.count)")
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .glassEffect(.regular, in: .capsule)
+            }
+
+            Spacer(minLength: 8)
+
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await saveImage(url: currentURL) }
+                    } label: {
+                        Group {
+                            if isSaving {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "arrow.down.to.line")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .disabled(isSaving)
+                    .accessibilityLabel("Сохранить изображение")
+
+                    if let currentURL {
+                        ShareLink(item: currentURL) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .accessibilityLabel("Поделиться изображением")
+                    }
+
+                    Button {
+                        AnixraHaptics.light()
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("Закрыть галерею")
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+    }
+
+    private var bottomThumbnailBar: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(images.enumerated()), id: \.offset) { index, rawURL in
+                        let isSelected = index == selection
+                        Button {
+                            withAnimation(.snappy(duration: 0.24)) {
+                                selection = index
+                            }
+                        } label: {
+                            PosterImage(url: URL(string: rawURL))
+                                .frame(width: isSelected ? 48 : 38, height: isSelected ? 48 : 38)
+                                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .stroke(isSelected ? Color.white : Color.white.opacity(0.22), lineWidth: isSelected ? 2 : 0.75)
+                                }
+                                .opacity(isSelected ? 1 : 0.65)
+                        }
+                        .buttonStyle(.plain)
+                        .id(index)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+            }
+            .frame(maxWidth: 340)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+            .onChange(of: selection) { _, newValue in
+                withAnimation(.snappy) {
+                    proxy.scrollTo(newValue, anchor: .center)
+                }
+            }
+        }
+    }
+
+    private func toastPill(_ message: String, isError: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(isError ? .orange : .green)
+            Text(message)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .capsule)
+    }
+
+    private func saveImage(url: URL?) async {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await ImageDownloadHelper.saveToPhotos(url: url)
+            AnixraHaptics.success()
+            showToast("Сохранено в Фото", isError: false)
+        } catch {
+            AnixraHaptics.error()
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    private func copyImage(url: URL?) async {
+        do {
+            try await ImageDownloadHelper.copyToPasteboard(url: url)
+            AnixraHaptics.success()
+            showToast("Изображение скопировано", isError: false)
+        } catch {
+            AnixraHaptics.error()
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    private func showToast(_ text: String, isError: Bool) {
+        toastTask?.cancel()
+        withAnimation(.snappy) {
+            toastMessage = text
+            toastIsError = isError
+        }
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut) {
+                toastMessage = nil
+            }
         }
     }
 }
 
 private struct ZoomableImageSlide: View {
     let url: URL?
+    let onSingleTap: () -> Void
+    let onDismissDragChanged: (CGFloat) -> Void
+    let onDismissDragEnded: (CGFloat, CGFloat) -> Void
+    let onSave: () -> Void
+    let onCopy: () -> Void
+
     @State private var scale: CGFloat = 1
     @State private var steadyScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var steadyOffset: CGSize = .zero
 
     var body: some View {
-        PosterImage(url: url)
-            .scaledToFit()
+        GeometryReader { proxy in
+            let containerSize = proxy.size
+            LazyImage(url: url) { state in
+                if let image = state.image {
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: containerSize.width, maxHeight: containerSize.height)
+                } else if state.isLoading {
+                    ProgressView()
+                        .tint(.white)
+                        .frame(width: containerSize.width, height: containerSize.height)
+                } else {
+                    Image(systemName: "photo")
+                        .font(.largeTitle)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .frame(width: containerSize.width, height: containerSize.height)
+                }
+            }
             .scaleEffect(scale)
+            .offset(offset)
+            .frame(width: containerSize.width, height: containerSize.height)
+            .contentShape(Rectangle())
+            .contextMenu {
+                Button { onSave() } label: {
+                    Label("Сохранить в Фото", systemImage: "arrow.down.to.line")
+                }
+                Button { onCopy() } label: {
+                    Label("Скопировать изображение", systemImage: "doc.on.doc")
+                }
+                if let url {
+                    ShareLink(item: url) {
+                        Label("Поделиться", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
             .gesture(
                 MagnifyGesture()
                     .onChanged { value in
-                        scale = min(max(1, steadyScale * value.magnification), 4)
+                        scale = min(max(1, steadyScale * value.magnification), 4.5)
                     }
                     .onEnded { _ in
-                        withAnimation(.snappy(duration: 0.2)) {
-                            if scale < 1.05 { scale = 1 }
+                        withAnimation(.snappy(duration: 0.22)) {
+                            if scale < 1.05 {
+                                scale = 1
+                                offset = .zero
+                                steadyOffset = .zero
+                            }
                             steadyScale = scale
                         }
                     }
             )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { value in
+                        if scale > 1.02 {
+                            let maxX = (containerSize.width * (scale - 1)) / 2
+                            let maxY = (containerSize.height * (scale - 1)) / 2
+                            offset = CGSize(
+                                width: min(max(steadyOffset.width + value.translation.width, -maxX), maxX),
+                                height: min(max(steadyOffset.height + value.translation.height, -maxY), maxY)
+                            )
+                        } else if abs(value.translation.height) > abs(value.translation.width) * 1.15 {
+                            onDismissDragChanged(value.translation.height)
+                        }
+                    }
+                    .onEnded { value in
+                        if scale > 1.02 {
+                            steadyOffset = offset
+                        } else if abs(value.translation.height) > abs(value.translation.width) * 1.15 {
+                            onDismissDragEnded(value.translation.height, value.velocity.height)
+                        } else {
+                            onDismissDragEnded(0, 0)
+                        }
+                    }
+            )
             .onTapGesture(count: 2) {
+                AnixraHaptics.light()
                 withAnimation(.snappy(duration: 0.25)) {
-                    scale = scale > 1.1 ? 1 : 2.2
-                    steadyScale = scale
+                    if scale > 1.1 {
+                        scale = 1
+                        steadyScale = 1
+                        offset = .zero
+                        steadyOffset = .zero
+                    } else {
+                        scale = 2.5
+                        steadyScale = 2.5
+                    }
                 }
             }
-            .padding()
+            .onTapGesture(count: 1) {
+                onSingleTap()
+            }
+        }
     }
 }

@@ -188,6 +188,7 @@ struct RootTabView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .sensoryFeedback(.selection, trigger: router.tab)
         .anixraRandomDockAccessory(
             isEnabled: router.isShowingRandomRelease,
             isRolling: router.isRollingRandomRelease
@@ -322,7 +323,10 @@ private struct RandomReleaseDockAccessoryView: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            AnixraHaptics.medium()
+            action()
+        } label: {
             HStack(spacing: 8) {
                 if isRolling {
                     ProgressView()

@@ -87,6 +87,7 @@ final class ReleaseDetailViewModel {
 
     func toggleFavorite() async {
         guard var current = release, !isTogglingFavorite else { return }
+        AnixraHaptics.light()
         let wasFavorite = current.isFavorite
         let oldCount = current.favoritesCount
         isTogglingFavorite = true
@@ -115,6 +116,7 @@ final class ReleaseDetailViewModel {
 
     func vote(stars: Int) async {
         guard !isVoting, (1...5).contains(stars) else { return }
+        AnixraHaptics.light()
         let previous = release?.yourVote
         isVoting = true
         release?.yourVote = stars
@@ -144,6 +146,7 @@ final class ReleaseDetailViewModel {
     func votePreviewComment(_ comment: ReleaseComment, targetVote: Int) async {
         guard var current = release,
               let idx = current.previewComments.firstIndex(where: { $0.id == comment.id }) else { return }
+        AnixraHaptics.light()
         let previous = current.previewComments[idx]
         let nextVote = previous.vote == targetVote ? 0 : targetVote
         let delta = Self.scoreDelta(from: previous.vote, to: nextVote)
