@@ -257,10 +257,9 @@ struct BookmarksView: View {
                 .accessibilityLabel("Профиль")
             }
         }
-        .confirmationDialog(
+        .alert(
             "Очистить локальную историю?",
-            isPresented: $showsClearHistoryConfirm,
-            titleVisibility: .visible
+            isPresented: $showsClearHistoryConfirm
         ) {
             Button("Очистить", role: .destructive) {
                 AnixraHaptics.voteClear()
@@ -890,16 +889,6 @@ private struct HistoryReleaseCard: View {
                 Spacer(minLength: 2)
 
                 HStack(spacing: 8) {
-                    Button(action: onPlay) {
-                        Label("Продолжить", systemImage: "play.fill")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.accentColor.opacity(0.16), in: Capsule())
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    .buttonStyle(.plain)
-
                     if let bookmarkStatus {
                         Text(bookmarkStatus.title)
                             .font(.caption2.weight(.semibold))
@@ -907,6 +896,7 @@ private struct HistoryReleaseCard: View {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(bookmarkStatus.tintColor.opacity(0.14), in: Capsule())
+                            .lineLimit(1)
                     }
 
                     Spacer(minLength: 4)
@@ -922,7 +912,7 @@ private struct HistoryReleaseCard: View {
         .padding(11)
         .anixraCardSurface(cornerRadius: 18)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .onTapGesture { onOpenRelease() }
+        .onTapGesture { onPlay() }
         .contextMenu {
             Button { onPlay() } label: {
                 Label("Продолжить просмотр", systemImage: "play.fill")
