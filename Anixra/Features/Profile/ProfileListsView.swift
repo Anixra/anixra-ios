@@ -293,6 +293,27 @@ struct ProfileCollectionsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("Поиск коллекций профиля", text: $searchQuery)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                    if !searchQuery.isEmpty {
+                        Button {
+                            searchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+
                 if trimmedSearch.isEmpty {
                     content
                 } else if isSearchingCollections {
@@ -318,7 +339,7 @@ struct ProfileCollectionsView: View {
         }
         .navigationTitle("Коллекции")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchQuery, prompt: "Поиск коллекций профиля")
+        .toolbarVisibility(.hidden, for: .tabBar)
         .task(id: trimmedSearch) {
             let query = trimmedSearch
             guard !query.isEmpty else {

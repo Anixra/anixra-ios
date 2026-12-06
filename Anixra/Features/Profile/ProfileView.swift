@@ -429,7 +429,6 @@ struct ProfileView: View {
     @State private var confirmRemoveFriend = false
     @State private var confirmBlockUser = false
     @State private var deletePostCandidate: CommunityArticle?
-    @State private var showAvatarActionDialog = false
 
     @State private var avatarPickerItem: PhotosPickerItem?
     @State private var coverPickerItem: PhotosPickerItem?
@@ -506,23 +505,6 @@ struct ProfileView: View {
             .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
                 Button("Выйти", role: .destructive) {
                     environment.session.logout()
-                }
-                Button("Отмена", role: .cancel) {}
-            }
-            .confirmationDialog("Аватар профиля", isPresented: $showAvatarActionDialog, titleVisibility: .visible) {
-                if let url = model?.detail?.avatarURL?.absoluteString {
-                    Button("Открыть фото") {
-                        lightboxImages = [url]
-                        lightboxIndex = 0
-                    }
-                }
-                Button("Изменить аватар") {
-                    showsAvatarPicker = true
-                }
-                if model?.detail?.avatarURL != nil {
-                    Button("Удалить аватар", role: .destructive) {
-                        confirmDeleteAvatar = true
-                    }
                 }
                 Button("Отмена", role: .cancel) {}
             }
@@ -869,49 +851,82 @@ struct ProfileView: View {
         .padding(.horizontal, 16)
     }
 
+    @ViewBuilder
     private func heroAvatarButton(_ detail: ProfileDetail, hasCover: Bool) -> some View {
-        Button {
-            AnixraHaptics.light()
-            if isOwnProfile {
-                showAvatarActionDialog = true
-            } else if let url = detail.avatarURL?.absoluteString {
-                lightboxImages = [url]
-                lightboxIndex = 0
-            }
-        } label: {
-            ZStack(alignment: .bottomTrailing) {
-                ProfileAvatar(url: detail.avatarURL, size: 104)
-                    .overlay {
-                        Circle()
-                            .stroke(Color(uiColor: .systemBackground).opacity(0.9), lineWidth: 3)
+        if isOwnProfile {
+            Menu {
+                if let url = detail.avatarURL?.absoluteString {
+                    Button {
+                        lightboxImages = [url]
+                        lightboxIndex = 0
+                    } label: {
+                        Label("Открыть фото", systemImage: "photo")
                     }
-                    .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
-
-                if detail.isOnline {
-                    Circle()
-                        .fill(.green)
-                        .frame(width: 18, height: 18)
-                        .overlay {
-                            Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 3)
-                        }
-                        .offset(x: -2, y: -2)
-                } else if isOwnProfile {
-                    Circle()
-                        .fill(Color.accentColor)
-                        .frame(width: 26, height: 26)
-                        .overlay {
-                            Image(systemName: "camera.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.white)
-                        }
-                        .overlay {
-                            Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2.5)
-                        }
                 }
+                Button {
+                    showsAvatarPicker = true
+                } label: {
+                    Label("Изменить аватар", systemImage: "photo.badge.plus")
+                }
+                if detail.avatarURL != nil {
+                    Divider()
+                    Button(role: .destructive) {
+                        confirmDeleteAvatar = true
+                    } label: {
+                        Label("Удалить аватар", systemImage: "trash")
+                    }
+                }
+            } label: {
+                heroAvatarBadgeView(detail)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, hasCover ? -44 : 8)
+        } else {
+            Button {
+                AnixraHaptics.light()
+                if let url = detail.avatarURL?.absoluteString {
+                    lightboxImages = [url]
+                    lightboxIndex = 0
+                }
+            } label: {
+                heroAvatarBadgeView(detail)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, hasCover ? -44 : 8)
+        }
+    }
+
+    private func heroAvatarBadgeView(_ detail: ProfileDetail) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            ProfileAvatar(url: detail.avatarURL, size: 104)
+                .overlay {
+                    Circle()
+                        .stroke(Color(uiColor: .systemBackground).opacity(0.9), lineWidth: 3)
+                }
+                .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+
+            if detail.isOnline {
+                Circle()
+                    .fill(.green)
+                    .frame(width: 18, height: 18)
+                    .overlay {
+                        Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 3)
+                    }
+                    .offset(x: -2, y: -2)
+            } else if isOwnProfile {
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 26, height: 26)
+                    .overlay {
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    .overlay {
+                        Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2.5)
+                    }
             }
         }
-        .buttonStyle(.plain)
-        .padding(.top, hasCover ? -44 : 8)
     }
 
     private func heroIdentityRow(_ detail: ProfileDetail, model: ProfileViewModel) -> some View {
@@ -1052,7 +1067,10 @@ struct ProfileView: View {
     }
 
     private func heroFriendsPill(_ detail: ProfileDetail) -> some View {
-        NavigationLink(value: AppRoute.profileFriends(detail.id)) {
+        Button {
+            AnixraHaptics.light()
+            environment.router.push(.profileFriends(detail.id))
+        } label: {
             HStack(spacing: 8) {
                 if !detail.friendsPreview.isEmpty {
                     HStack(spacing: -8) {
@@ -1440,6 +1458,7 @@ struct ProfileView: View {
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
                                 }
                                 Text(item.value.formatted())
                                     .font(.headline.monospacedDigit())
