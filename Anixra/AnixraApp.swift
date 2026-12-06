@@ -188,7 +188,9 @@ struct RootTabView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.8), trigger: router.tab)
+        .onChange(of: router.tab) { _, newTab in
+            AnixraHaptics.dockTab(isSearch: newTab == .search)
+        }
         .anixraRandomDockAccessory(
             isEnabled: router.isShowingRandomRelease,
             isRolling: router.isRollingRandomRelease
@@ -324,7 +326,7 @@ private struct RandomReleaseDockAccessoryView: View {
 
     var body: some View {
         Button {
-            AnixraHaptics.medium()
+            AnixraHaptics.dockRandomRoll()
             action()
         } label: {
             HStack(spacing: 8) {
@@ -357,6 +359,11 @@ private struct RandomReleaseDockAccessoryView: View {
         }
         .buttonStyle(.plain)
         .disabled(isRolling)
+        .onChange(of: isRolling) { wasRolling, nowRolling in
+            if wasRolling && !nowRolling {
+                AnixraHaptics.success()
+            }
+        }
         .accessibilityLabel(isRolling ? "Подбираем случайный релиз" : "Ещё случайный релиз")
     }
 }

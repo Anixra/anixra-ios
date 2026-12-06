@@ -87,8 +87,12 @@ final class ReleaseDetailViewModel {
 
     func toggleFavorite() async {
         guard var current = release, !isTogglingFavorite else { return }
-        AnixraHaptics.light()
         let wasFavorite = current.isFavorite
+        if wasFavorite {
+            AnixraHaptics.voteClear()
+        } else {
+            AnixraHaptics.voteUp()
+        }
         let oldCount = current.favoritesCount
         isTogglingFavorite = true
         current.isFavorite = !wasFavorite
@@ -116,7 +120,7 @@ final class ReleaseDetailViewModel {
 
     func vote(stars: Int) async {
         guard !isVoting, (1...5).contains(stars) else { return }
-        AnixraHaptics.light()
+        AnixraHaptics.starRating(stars)
         let previous = release?.yourVote
         isVoting = true
         release?.yourVote = stars
@@ -131,6 +135,7 @@ final class ReleaseDetailViewModel {
 
     func clearVote() async {
         guard !isVoting else { return }
+        AnixraHaptics.voteClear()
         let previous = release?.yourVote
         isVoting = true
         release?.yourVote = nil
@@ -146,9 +151,15 @@ final class ReleaseDetailViewModel {
     func votePreviewComment(_ comment: ReleaseComment, targetVote: Int) async {
         guard var current = release,
               let idx = current.previewComments.firstIndex(where: { $0.id == comment.id }) else { return }
-        AnixraHaptics.light()
         let previous = current.previewComments[idx]
         let nextVote = previous.vote == targetVote ? 0 : targetVote
+        if nextVote == 2 {
+            AnixraHaptics.voteUp()
+        } else if nextVote == 1 {
+            AnixraHaptics.voteDown()
+        } else {
+            AnixraHaptics.voteClear()
+        }
         let delta = Self.scoreDelta(from: previous.vote, to: nextVote)
         current.previewComments[idx].vote = nextVote
         current.previewComments[idx].likesCount += delta
@@ -515,6 +526,7 @@ struct ReleaseDetailView: View {
         case .available:
             break
         }
+        AnixraHaptics.watchStart()
         environment.playback.present(release: release, preferredEpisode: preferredEpisode)
     }
 
@@ -1028,6 +1040,11 @@ struct ReleaseDetailView: View {
     }
 
     private func updateBookmark(_ release: AnimeRelease, status: BookmarkStatus?) {
+        if status == nil {
+            AnixraHaptics.voteClear()
+        } else {
+            AnixraHaptics.bookmark()
+        }
         Task {
             do {
                 try await environment.setBookmark(release, status: status)

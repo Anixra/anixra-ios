@@ -266,7 +266,12 @@ struct BookmarksView: View {
     private func modePicker(_ model: BookmarksViewModel) -> some View {
         Picker("Режим", selection: Binding(
             get: { model.mode },
-            set: { model.mode = $0 }
+            set: {
+                if model.mode != $0 {
+                    AnixraHaptics.tabSwitch()
+                }
+                model.mode = $0
+            }
         )) {
             ForEach(BookmarksViewModel.Mode.allCases) { mode in
                 Text(mode.title).tag(mode)

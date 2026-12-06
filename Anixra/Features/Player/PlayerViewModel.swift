@@ -542,11 +542,13 @@ final class PlayerViewModel {
 
     func playNext() {
         guard let next = nextEpisode else { return }
+        AnixraHaptics.playerAction()
         select(episode: next, autoplay: true)
     }
 
     func playPrevious() {
         guard let previous = previousEpisode else { return }
+        AnixraHaptics.playerAction()
         select(episode: previous, autoplay: true)
     }
 
@@ -853,6 +855,7 @@ final class PlayerViewModel {
     /// Center double tap. Like the seek gesture, it leaves the controls as
     /// they were.
     func togglePlayPauseByGesture() {
+        AnixraHaptics.playerAction()
         let willPlay = !snapshot.isPlaying
         if snapshot.isPlaying {
             manager.pause()
@@ -865,6 +868,7 @@ final class PlayerViewModel {
     }
 
     func seek(by seconds: Double) {
+        AnixraHaptics.playerAction()
         manager.seek(by: seconds)
         saveProgressNow()
         registerInteraction()
@@ -872,6 +876,7 @@ final class PlayerViewModel {
 
     func skipCurrentMark() {
         guard let target = skipTarget else { return }
+        AnixraHaptics.playerAction()
         manager.seek(to: target)
         saveProgressNow()
         registerInteraction()

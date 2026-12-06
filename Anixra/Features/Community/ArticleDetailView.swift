@@ -291,8 +291,14 @@ final class ArticleDetailViewModel {
     }
 
     func toggleCommentVote(comment: ReleaseComment, parentID: Int?, targetVote: Int) async {
-        AnixraHaptics.light()
         let nextVote = comment.vote == targetVote ? 0 : targetVote
+        if nextVote == 2 {
+            AnixraHaptics.voteUp()
+        } else if nextVote == 1 {
+            AnixraHaptics.voteDown()
+        } else {
+            AnixraHaptics.voteClear()
+        }
         let delta = ReleaseCommentsViewModel.likesDelta(from: comment.vote, to: nextVote)
         mutateComment(id: comment.id, parentID: parentID) { item in
             item.vote = nextVote
@@ -747,7 +753,7 @@ struct ArticleDetailView: View {
 
             HStack(spacing: 12) {
                 Button {
-                    AnixraHaptics.light()
+                    if article.vote == 1 { AnixraHaptics.voteClear() } else { AnixraHaptics.voteDown() }
                     Task { await model.toggleVote(targetVote: 1) }
                 } label: {
                     Image(systemName: "chevron.down")
@@ -769,7 +775,7 @@ struct ArticleDetailView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    AnixraHaptics.light()
+                    if article.vote == 2 { AnixraHaptics.voteClear() } else { AnixraHaptics.voteUp() }
                     Task { await model.toggleVote(targetVote: 2) }
                 } label: {
                     Image(systemName: "chevron.up")

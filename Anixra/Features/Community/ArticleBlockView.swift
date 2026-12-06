@@ -893,7 +893,11 @@ struct CommunityArticleCard: View {
 
             HStack(spacing: 12) {
                 Button {
-                    AnixraHaptics.light()
+                    if article.vote == 1 {
+                        AnixraHaptics.voteClear()
+                    } else {
+                        AnixraHaptics.voteDown()
+                    }
                     onVote?(1)
                 } label: {
                     Image(systemName: "chevron.down")
@@ -911,7 +915,11 @@ struct CommunityArticleCard: View {
                     .contentTransition(.numericText())
 
                 Button {
-                    AnixraHaptics.light()
+                    if article.vote == 2 {
+                        AnixraHaptics.voteClear()
+                    } else {
+                        AnixraHaptics.voteUp()
+                    }
                     onVote?(2)
                 } label: {
                     Image(systemName: "chevron.up")

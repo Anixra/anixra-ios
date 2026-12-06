@@ -3,28 +3,110 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// Centralized native iOS Taptic Engine haptic triggers using persistent
-/// pre-warmed generators so every tap feels crisp and immediate (automatically
-/// respects Settings → Sounds & Haptics → System Haptics).
+/// Centralized native iOS Taptic Engine haptic vocabulary using persistent
+/// pre-warmed generators so every action has a crisp, distinct tactile signature
+/// (automatically respects Settings → Sounds & Haptics → System Haptics).
 @MainActor
 enum AnixraHaptics {
     private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
     private static let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
+    private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
+    private static let lightGenerator = UIImpactFeedbackGenerator(style: .light)
     private static let notificationGenerator = UINotificationFeedbackGenerator()
 
-    static func selection() {
-        rigidGenerator.impactOccurred(intensity: 0.68)
+    // MARK: - Dock & Navigation
+
+    /// Distinct tactile signatures for the iOS 26 Liquid Glass dock:
+    /// - Content tabs (Главная / Обзор / Моё / Лента): crisp mechanical detent.
+    /// - Search tab (expanding the glass search bar): deeper elastic press.
+    static func dockTab(isSearch: Bool) {
+        if isSearch {
+            mediumGenerator.impactOccurred(intensity: 0.88)
+            mediumGenerator.prepare()
+        } else {
+            rigidGenerator.impactOccurred(intensity: 0.72)
+            rigidGenerator.prepare()
+        }
+    }
+
+    /// Playful, confident click for the "Ещё случайный" dock accessory / Random tile.
+    static func dockRandomRoll() {
+        rigidGenerator.impactOccurred(intensity: 0.92)
         rigidGenerator.prepare()
     }
 
-    static func light() {
-        mediumGenerator.impactOccurred(intensity: 0.74)
+    /// Sub-tab / glass segmented pill / filter chip switch (gentler than the main dock).
+    static func tabSwitch() {
+        rigidGenerator.impactOccurred(intensity: 0.56)
+        rigidGenerator.prepare()
+    }
+
+    // MARK: - Semantic Content Actions
+
+    /// Upvote, add to favorites, subscribe.
+    static func voteUp() {
+        mediumGenerator.impactOccurred(intensity: 0.76)
         mediumGenerator.prepare()
     }
 
+    /// Downvote — physically softer and lower than upvote.
+    static func voteDown() {
+        softGenerator.impactOccurred(intensity: 0.64)
+        softGenerator.prepare()
+    }
+
+    /// Removing a vote, unfavoriting, unsubscribing — light release.
+    static func voteClear() {
+        softGenerator.impactOccurred(intensity: 0.42)
+        softGenerator.prepare()
+    }
+
+    /// Saving a release into a bookmark list.
+    static func bookmark() {
+        mediumGenerator.impactOccurred(intensity: 0.78)
+        mediumGenerator.prepare()
+    }
+
+    /// 1...5 star release rating: subtly scales reward feel with star count.
+    static func starRating(_ stars: Int) {
+        let clamped = min(max(stars, 1), 5)
+        let intensity = 0.48 + Double(clamped) * 0.095
+        mediumGenerator.impactOccurred(intensity: intensity)
+        mediumGenerator.prepare()
+    }
+
+    /// Starting playback ("Смотреть" / "Продолжить просмотр").
+    static func watchStart() {
+        mediumGenerator.impactOccurred(intensity: 0.85)
+        mediumGenerator.prepare()
+    }
+
+    /// Discrete player gestures/buttons (±10s skip, skip opening, next/prev episode).
+    static func playerAction() {
+        lightGenerator.impactOccurred(intensity: 0.72)
+        lightGenerator.prepare()
+    }
+
+    /// Crossing the swipe-down dismiss threshold in full-screen media viewer.
+    static func lightboxThreshold() {
+        softGenerator.impactOccurred(intensity: 0.68)
+        softGenerator.prepare()
+    }
+
+    // MARK: - General Primitives
+
+    static func selection() {
+        tabSwitch()
+    }
+
+    static func light() {
+        lightGenerator.impactOccurred(intensity: 0.72)
+        lightGenerator.prepare()
+    }
+
     static func medium() {
-        rigidGenerator.impactOccurred(intensity: 0.96)
-        rigidGenerator.prepare()
+        mediumGenerator.impactOccurred(intensity: 0.85)
+        mediumGenerator.prepare()
     }
 
     static func success() {

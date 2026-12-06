@@ -570,6 +570,9 @@ struct SearchTabView: View {
                 HStack(spacing: 8) {
                     ForEach(SearchScope.allCases) { item in
                         Button {
+                            if router.searchScope != item {
+                                AnixraHaptics.tabSwitch()
+                            }
                             router.searchScope = item
                         } label: {
                             Text(item.title)

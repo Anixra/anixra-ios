@@ -650,6 +650,7 @@ struct HomeView: View {
                 HStack(spacing: 8) {
                     ForEach(HomeSection.allCases) { section in
                         Button {
+                            AnixraHaptics.tabSwitch()
                             if section == .schedule {
                                 environment.router.push(.schedule, on: .home)
                             } else {

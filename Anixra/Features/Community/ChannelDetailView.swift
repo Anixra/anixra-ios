@@ -705,7 +705,11 @@ struct ChannelDetailView: View {
                 HStack(spacing: 10) {
                     if !channel.isCreator || !channel.isBlog {
                         Button {
-                            AnixraHaptics.light()
+                            if channel.isSubscribed {
+                                AnixraHaptics.voteClear()
+                            } else {
+                                AnixraHaptics.voteUp()
+                            }
                             Task { await model.toggleSubscribe() }
                         } label: {
                             Text(channel.isSubscribed ? "Вы подписаны" : "Подписаться")

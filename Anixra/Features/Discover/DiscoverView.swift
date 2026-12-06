@@ -209,8 +209,10 @@ struct DiscoverView: View {
                 .buttonStyle(.plain)
 
                 Button {
+                    AnixraHaptics.dockRandomRoll()
                     Task {
                         if let release = await model?.fetchRandom() {
+                            AnixraHaptics.success()
                             environment.router.push(.randomRelease(release.id), on: .discover)
                         }
                     }

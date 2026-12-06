@@ -291,6 +291,8 @@ struct MediaLightboxView: View {
     @State private var selection: Int
     @State private var showsChrome = true
     @State private var dismissDragY: CGFloat = 0
+    @State private var didCrossDismissThreshold = false
+    @State private var isCurrentSlideZoomed = false
     @State private var isSaving = false
     @State private var toastMessage: String?
     @State private var toastIsError = false
@@ -353,6 +355,11 @@ struct MediaLightboxView: View {
                                 showsChrome.toggle()
                             }
                         },
+                        onZoomStateChanged: { zoomed in
+                            if index == selection {
+                                isCurrentSlideZoomed = zoomed
+                            }
+                        },
                         onSave: { Task { await saveImage(url: URL(string: rawURL)) } },
                         onCopy: { Task { await copyImage(url: URL(string: rawURL)) } }
                     )
@@ -362,9 +369,18 @@ struct MediaLightboxView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .background {
                 VerticalDismissPanBridge(
-                    onChanged: { dy in dismissDragY = dy },
+                    isEnabled: !isCurrentSlideZoomed,
+                    onChanged: { dy in
+                        dismissDragY = dy
+                        let crossed = dy > 110
+                        if crossed != didCrossDismissThreshold {
+                            didCrossDismissThreshold = crossed
+                            AnixraHaptics.lightboxThreshold()
+                        }
+                    },
                     onEnded: { dy, velocity in
-                        if dy > 110 || velocity > 550 {
+                        didCrossDismissThreshold = false
+                        if dy > 110 || velocity > 520 {
                             AnixraHaptics.light()
                             dismiss()
                         } else {
@@ -379,7 +395,8 @@ struct MediaLightboxView: View {
             .scaleEffect(1 - dismissProgress * 0.14)
             .ignoresSafeArea()
             .onChange(of: selection) { _, _ in
-                AnixraHaptics.selection()
+                isCurrentSlideZoomed = false
+                AnixraHaptics.tabSwitch()
             }
 
             if showsChrome {
@@ -575,6 +592,7 @@ struct MediaLightboxView: View {
 private struct ZoomableImageSlide: View {
     let url: URL?
     let onSingleTap: () -> Void
+    let onZoomStateChanged: (Bool) -> Void
     let onSave: () -> Void
     let onCopy: () -> Void
 
@@ -640,6 +658,7 @@ private struct ZoomableImageSlide: View {
                 MagnifyGesture()
                     .onChanged { value in
                         scale = min(max(1, steadyScale * value.magnification), 4.5)
+                        onZoomStateChanged(scale > 1.02)
                     }
                     .onEnded { _ in
                         withAnimation(.snappy(duration: 0.22)) {
@@ -649,6 +668,7 @@ private struct ZoomableImageSlide: View {
                                 steadyOffset = .zero
                             }
                             steadyScale = scale
+                            onZoomStateChanged(scale > 1.02)
                         }
                     }
             )
@@ -663,9 +683,11 @@ private struct ZoomableImageSlide: View {
                         steadyScale = 1
                         offset = .zero
                         steadyOffset = .zero
+                        onZoomStateChanged(false)
                     } else {
                         scale = 2.5
                         steadyScale = 2.5
+                        onZoomStateChanged(true)
                     }
                 }
             }
@@ -676,15 +698,17 @@ private struct ZoomableImageSlide: View {
     }
 }
 
-/// Attaches a UIKit `UIPanGestureRecognizer` that ONLY begins on downward
-/// vertical swipes (`v.y > 0 && abs(v.y) > abs(v.x) * 1.4`), leaving
-/// `TabView(.page)` horizontal swiping completely untouched.
+/// Attaches a UIKit `UIPanGestureRecognizer` directly to the enclosing
+/// `UIViewController.view` (the fullScreenCover host), recognizing ONLY downward
+/// vertical swipes (`v.y > 0 && abs(v.y) > abs(v.x) * 1.35`) when unzoomed,
+/// leaving `TabView(.page)` horizontal swiping 100% native and unobstructed.
 private struct VerticalDismissPanBridge: UIViewRepresentable {
+    let isEnabled: Bool
     let onChanged: (CGFloat) -> Void
     let onEnded: (CGFloat, CGFloat) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onChanged: onChanged, onEnded: onEnded)
+        Coordinator(isEnabled: isEnabled, onChanged: onChanged, onEnded: onEnded)
     }
 
     func makeUIView(context: Context) -> BridgeView {
@@ -696,8 +720,10 @@ private struct VerticalDismissPanBridge: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: BridgeView, context: Context) {
+        context.coordinator.isEnabled = isEnabled
         context.coordinator.onChanged = onChanged
         context.coordinator.onEnded = onEnded
+        uiView.attachIfNeeded()
     }
 
     final class BridgeView: UIView {
@@ -708,36 +734,61 @@ private struct VerticalDismissPanBridge: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             if window == nil {
-                if let host = attachedHost, let pan = panRecognizer {
-                    host.removeGestureRecognizer(pan)
-                }
-                attachedHost = nil
-                panRecognizer = nil
-            } else if let host = superview, attachedHost !== host {
-                let pan = UIPanGestureRecognizer(target: coordinator, action: #selector(Coordinator.handlePan(_:)))
-                pan.delegate = coordinator
-                pan.cancelsTouchesInView = false
-                host.addGestureRecognizer(pan)
-                attachedHost = host
-                panRecognizer = pan
+                detach()
+            } else {
+                attachIfNeeded()
             }
+        }
+
+        func attachIfNeeded() {
+            guard window != nil else { return }
+            let targetHost = nearestViewControllerView() ?? superview
+            guard let host = targetHost, attachedHost !== host else { return }
+            detach()
+            let pan = UIPanGestureRecognizer(target: coordinator, action: #selector(Coordinator.handlePan(_:)))
+            pan.delegate = coordinator
+            pan.cancelsTouchesInView = false
+            host.addGestureRecognizer(pan)
+            attachedHost = host
+            panRecognizer = pan
+        }
+
+        private func detach() {
+            if let host = attachedHost, let pan = panRecognizer {
+                host.removeGestureRecognizer(pan)
+            }
+            attachedHost = nil
+            panRecognizer = nil
+        }
+
+        private func nearestViewControllerView() -> UIView? {
+            var responder: UIResponder? = self
+            while let current = responder {
+                if let vc = current as? UIViewController {
+                    return vc.view
+                }
+                responder = current.next
+            }
+            return nil
         }
     }
 
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isEnabled: Bool
         var onChanged: (CGFloat) -> Void
         var onEnded: (CGFloat, CGFloat) -> Void
 
-        init(onChanged: @escaping (CGFloat) -> Void, onEnded: @escaping (CGFloat, CGFloat) -> Void) {
+        init(isEnabled: Bool, onChanged: @escaping (CGFloat) -> Void, onEnded: @escaping (CGFloat, CGFloat) -> Void) {
+            self.isEnabled = isEnabled
             self.onChanged = onChanged
             self.onEnded = onEnded
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            guard isEnabled, let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
             let v = pan.velocity(in: pan.view)
-            return v.y > 0 && abs(v.y) > abs(v.x) * 1.4
+            return v.y > 0 && abs(v.y) > abs(v.x) * 1.35
         }
 
         func gestureRecognizer(
