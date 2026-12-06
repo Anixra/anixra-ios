@@ -313,31 +313,35 @@ struct MediaLightboxView: View {
 
     var body: some View {
         ZStack {
-            // Adaptive blurred ambient backdrop matching the active photo.
-            ZStack {
-                Color.black
-                if let url = currentURL {
-                    LazyImage(url: url) { state in
-                        if let image = state.image {
-                            image
-                                .resizable()
-                                .scaledToFill()
-                                .blur(radius: 48)
-                                .scaleEffect(1.18)
-                                .opacity(0.55)
+            // Adaptive blurred ambient backdrop strictly bounded by Color.black
+            // so the full-resolution image never inflates the root ZStack size.
+            Color.black
+                .overlay {
+                    if let url = currentURL {
+                        LazyImage(url: url) { state in
+                            if let image = state.image {
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                                    .blur(radius: 44)
+                                    .scaleEffect(1.14)
+                                    .opacity(0.48)
+                            }
                         }
+                        .id(selection)
+                        .transition(.opacity)
                     }
-                    .id(selection)
-                    .transition(.opacity)
                 }
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .environment(\.colorScheme, .dark)
-                    .opacity(0.68)
-            }
-            .ignoresSafeArea()
-            .opacity(Double(1 - dismissProgress * 0.65))
-            .animation(.easeInOut(duration: 0.25), value: selection)
+                .overlay {
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .environment(\.colorScheme, .dark)
+                        .opacity(0.62)
+                }
+                .clipped()
+                .ignoresSafeArea()
+                .opacity(Double(1 - dismissProgress * 0.65))
+                .animation(.easeInOut(duration: 0.25), value: selection)
 
             TabView(selection: $selection) {
                 ForEach(Array(images.enumerated()), id: \.offset) { index, rawURL in
@@ -581,26 +585,29 @@ private struct ZoomableImageSlide: View {
     var body: some View {
         GeometryReader { proxy in
             let containerSize = proxy.size
-            LazyImage(url: url) { state in
-                if let image = state.image {
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: containerSize.width, maxHeight: containerSize.height)
-                } else if state.isLoading {
-                    ProgressView()
-                        .tint(.white)
-                        .frame(width: containerSize.width, height: containerSize.height)
-                } else {
-                    Image(systemName: "photo")
-                        .font(.largeTitle)
-                        .foregroundStyle(.white.opacity(0.6))
-                        .frame(width: containerSize.width, height: containerSize.height)
+            ZStack {
+                Color.clear
+                LazyImage(url: url) { state in
+                    if let image = state.image {
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(maxWidth: containerSize.width, maxHeight: containerSize.height)
+                    } else if state.isLoading {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Image(systemName: "photo")
+                            .font(.largeTitle)
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
                 }
+                .frame(maxWidth: containerSize.width, maxHeight: containerSize.height)
             }
             .scaleEffect(scale)
             .offset(offset)
             .frame(width: containerSize.width, height: containerSize.height)
+            .clipped()
             .contentShape(Rectangle())
             .contextMenu {
                 Button { onSave() } label: {

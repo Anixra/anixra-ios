@@ -412,6 +412,7 @@ struct CommunityView: View {
     @State private var deleteCandidate: CommunityArticle?
     @State private var lightboxImages: [String] = []
     @State private var lightboxIndex: Int?
+    @State private var isSwipingSubscriptionsRail = false
 
     private enum EditorSheetRoute: Identifiable {
         case create(FeedChannel?)
@@ -432,44 +433,30 @@ struct CommunityView: View {
     }
 
     var body: some View {
-        Group {
-            if let model {
-                @Bindable var bindableModel = model
-                TabView(selection: $bindableModel.tab) {
-                    ForEach(visibleTabs) { pageTab in
-                        ScrollView {
-                            LazyVStack(alignment: .leading, spacing: 14) {
-                                if pageTab == .manage {
-                                    ownChannelsContent(model)
-                                } else {
-                                    feedContent(model, for: pageTab)
-                                }
-                            }
-                            .containerRelativeFrame(.horizontal)
-                            .padding(.top, 6)
-                            .padding(.bottom, 28)
-                        }
-                        .refreshable {
-                            if pageTab == .manage {
-                                await model.loadOwnChannels(refresh: true, profileID: environment.session.profile?.id)
-                            } else {
-                                await model.load(tab: pageTab, refresh: true)
-                            }
-                        }
-                        .tag(pageTab)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .onChange(of: model.tab) { _, newTab in
-                    AnixraHaptics.selection()
-                    if newTab == .manage {
-                        Task { await model.loadOwnChannels(profileID: environment.session.profile?.id) }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if let model {
+                    if model.tab == .manage {
+                        ownChannelsContent(model)
                     } else {
-                        Task { await model.load(tab: newTab) }
+                        feedContent(model, for: model.tab)
                     }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 320)
                 }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .containerRelativeFrame(.horizontal)
+            .padding(.top, 6)
+            .padding(.bottom, 28)
+        }
+        .simultaneousGesture(tabSwipeGesture)
+        .refreshable {
+            if let model {
+                if model.tab == .manage {
+                    await model.loadOwnChannels(refresh: true, profileID: environment.session.profile?.id)
+                } else {
+                    await model.load(tab: model.tab, refresh: true)
+                }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -653,17 +640,46 @@ struct CommunityView: View {
         }
     }
 
-    // MARK: - Floating Liquid Glass Top Bar
+    // MARK: - Floating Liquid Glass Top Bar & Smart Tab Swipe
+
+    private var tabSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+            .onEnded { value in
+                guard !isSwipingSubscriptionsRail, let model else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                // Ignore edge drags (NavigationStack pop) and diagonal/vertical scrolls.
+                guard value.startLocation.x > 32,
+                      abs(dx) > 68,
+                      abs(dx) > abs(dy) * 2.2 else { return }
+                let tabs = visibleTabs
+                guard let currentIdx = tabs.firstIndex(of: model.tab) else { return }
+                let nextIdx = dx < 0 ? currentIdx + 1 : currentIdx - 1
+                guard tabs.indices.contains(nextIdx) else { return }
+                selectTab(tabs[nextIdx], model: model)
+            }
+    }
+
+    private func selectTab(_ tab: CommunityViewModel.Tab, model: CommunityViewModel) {
+        guard model.tab != tab else { return }
+        AnixraHaptics.selection()
+        withAnimation(.snappy(duration: 0.28)) {
+            model.tab = tab
+        }
+        if tab == .manage {
+            Task { await model.loadOwnChannels(profileID: environment.session.profile?.id) }
+        } else {
+            Task { await model.load(tab: tab) }
+        }
+    }
 
     private func floatingLiquidGlassTopBar(_ model: CommunityViewModel) -> some View {
         GlassEffectContainer(spacing: 4) {
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 ForEach(visibleTabs) { tab in
                     let isSelected = model.tab == tab
                     Button {
-                        withAnimation(.snappy(duration: 0.28)) {
-                            model.tab = tab
-                        }
+                        selectTab(tab, model: model)
                     } label: {
                         Group {
                             if tab == .manage {
@@ -682,14 +698,14 @@ struct CommunityView: View {
                         }
                         .foregroundStyle(isSelected ? .primary : .secondary)
                         .frame(
-                            maxWidth: tab == .manage ? 58 : .infinity,
-                            minHeight: 40
+                            maxWidth: tab == .manage ? 46 : .infinity,
+                            minHeight: 34
                         )
                         .contentShape(Capsule())
                         .background {
                             if isSelected {
                                 Capsule()
-                                    .fill(Color.primary.opacity(0.14))
+                                    .fill(Color.primary.opacity(0.13))
                                     .matchedGeometryEffect(id: "communityGlassTab", in: glassTabNamespace)
                             }
                         }
@@ -698,25 +714,14 @@ struct CommunityView: View {
                     .accessibilityLabel(tab == .manage ? "Мои каналы и блог" : tab.title)
                 }
             }
-            .padding(4)
-            .frame(maxWidth: 368)
+            .padding(3)
+            .frame(maxWidth: 304)
             .glassEffect(.regular.interactive(), in: .capsule)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color(uiColor: .systemBackground).opacity(0.92),
-                    Color(uiColor: .systemBackground).opacity(0.55),
-                    Color(uiColor: .systemBackground).opacity(0)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .allowsHitTesting(false)
-        )
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 
     // MARK: - Feed Content ("Моя лента" & "Свежее")
@@ -886,6 +891,9 @@ struct CommunityView: View {
                     }
                 }
                 .padding(.vertical, 2)
+            }
+            .onScrollPhaseChange { _, newPhase in
+                isSwipingSubscriptionsRail = (newPhase != .idle)
             }
 
             if let filtered = model.selectedChannelFilter {
