@@ -371,4 +371,31 @@ AnixDart бросает `FormatException` на неизвестный тип б�
 - `GET /collectionFavorite/add/{id}` / `delete/{id}` и `GET /collection/comment/all/{id}/{page}?sort={1|2|3}` (`HTTP 200, code=0` live), `POST /collection/comment/add/{id}`, `GET /collection/comment/vote/{commentId}/{vote}`, `GET /collection/comment/delete/{commentId}`.
 - `GET /discover/hub` → `interesting[].image_animation`: прямая ссылка на зацикленный `.mp4`-баннер (проверено live на 16 баннерах).
 
+## 22. Этап 7 (Модуль 4) — Лента, статьи, редактор Editor.js, каналы и блог
+
+Сверено по APK 11 BETA 3 (`FeedApi`, `ArticleApi`, `ArticleSuggestionApi`, `ArticleCommentApi`, `ChannelApi`, `BlogApi`, `ReportApi`, `ContentServerClient`):
+
+- **Лента и фильтры:**
+  - `GET /feed/all/{page}?date={0..5}&channel_id={id?}` (`0=Последнее`, `1=24 часа`, `2=Неделя`, `3=Месяц`, `4=Год`, `5=Всё время`).
+  - `GET /feed/latest/all/{page}` — вкладка «Свежее».
+  - Коралловая точка непрочитанного у канала в «Моей ленте» вычисляется клиентски: `last_article_date > lastSeen && (now - last_article_date) < 172800` (48 ч).
+- **Статьи и репосты:**
+  - `POST /article/create/{channelId}`, `POST /article/edit/{articleId}` (`{repost_article_id, payload: {time, version: "2.26.5", block_count, blocks}, is_signed}`). Код `13` — требуется улучшить профиль (создать блог).
+  - Репост без комментария — `POST /article/create/{channelId}` с `repost_article_id` и пустым `blocks: []`; если цель сама репост без текста, пересылается `repost_article.id`.
+  - `POST /article/delete/{id}`, `GET /article/edit/pinned/{id}?is_pinned=true|false`, `GET /article/mute/{id}`, `GET /article/unmute/{id}`, `GET /article/vote/{id}/{0|1|2}`, `POST /article/votes/{id}/{page}?sort={0|1|2}`, `GET /article/reposts/{id}/{page}?sort=1`.
+  - **Предложка:** `POST /article/suggestion/all/{page}` (`{channel_id}`), `POST /article/suggestion/create/{channelId}`, `POST /article/suggestion/publish/{id}?is_signed=true|false`, `POST /article/suggestion/delete/{id}`.
+- **Редактор и контент-сервер (`https://editor.anixsekai.com`):**
+  - `GET /channel/{channelId}/editor/available?is_suggestion=...&is_edit_mode=...` → `media_upload_token`.
+  - `GET /channel/editor/available/all` → доступные пользователю блог и каналы.
+  - `POST https://editor.anixsekai.com/content/upload` (`Authorization: Bearer <media_upload_token>`, multipart часть `"file"`).
+  - `GET https://editor.anixsekai.com/embed/{youtube|link}?url=...` (`Authorization: Bearer <media_upload_token>`).
+- **Каналы, блог и модерация:**
+  - `GET /channel/subscription/all/{page}?sort=1`, `GET /channel/subscription/count`, `GET /channel/recommendations/{page}?is_blog=...&exclude_subscribed=...`, `POST /channel/all/{page}` (`{permission, is_blog, is_subscribed, sort}`).
+  - `GET /channel/blog/{profileId}`, `POST /channel/blog/create` (код `2` — недостаточный уровень репутации).
+  - `POST /channel/create`, `POST /channel/edit/{id}`, `POST /channel/delete/{id}`, `POST /channel/avatar/upload/{id}` (multipart `"image"`), `POST /channel/cover/upload/{id}` (multipart `"image"`), `POST /channel/cover/delete/{id}`, `POST /channel/mute/{id}`, `POST /channel/unmute/{id}`, `GET /channel/mute/all/{page}`.
+  - `POST /channel/{id}/permission/all/{page}`, `POST /channel/{id}/permission/manage`, `GET /channel/{id}/block/all/{page}`, `POST /channel/{id}/block/manage`, `POST /search/channel/{id}/subscribers/{page}`.
+- **Комментарии к статьям и жалобы:**
+  - `GET /article/comment/all/{articleId}/{page}?sort={1|2|3}`, `GET /article/comment/all/{articleId}/popular`, `POST /article/comment/replies/{id}/{page}?sort=2`, `POST /article/comment/add/{articleId}`, `POST /article/comment/edit/{id}`, `GET /article/comment/delete/{id}`, `GET /article/comment/vote/{id}/{vote}`, `POST /article/comment/votes/{id}/{page}?sort={0|1|2}`.
+  - `GET /report/{article|channel|comment/article}/reasons` + `POST /report/{article|channel|comment/article}`.
+
 

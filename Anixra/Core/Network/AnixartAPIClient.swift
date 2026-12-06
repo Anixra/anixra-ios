@@ -320,9 +320,142 @@ actor AnixartAPIClient {
     }
 
     /// Subscriptions of the signed-in account:
-    /// `GET channel/subscription/all/{page}`, pages from 0.
+    /// `GET channel/subscription/all/{page}?sort={sort}`, pages from 0.
     func channelSubscriptions(page: Int = 0) async throws -> Page<FeedChannel> {
-        try await send(Endpoint(path: "channel/subscription/all/\(page)"))
+        try await channelSubscriptions(page: page, sort: 1)
+    }
+
+    func channelSubscriptions(page: Int, sort: Int) async throws -> Page<FeedChannel> {
+        try await send(Endpoint(path: "channel/subscription/all/\(page)", query: ["sort": String(sort)]))
+    }
+
+    func channelSubscriptionCount() async throws -> SubscriptionCountResponse {
+        try await send(Endpoint(path: "channel/subscription/count"))
+    }
+
+    func channelRecommendations(
+        page: Int = 0,
+        isBlog: Bool? = nil,
+        excludeSubscribed: Bool? = nil
+    ) async throws -> Page<FeedChannel> {
+        var query: [String: String] = [:]
+        if let isBlog { query["is_blog"] = isBlog ? "true" : "false" }
+        if let excludeSubscribed { query["exclude_subscribed"] = excludeSubscribed ? "true" : "false" }
+        return try await send(Endpoint(path: "channel/recommendations/\(page)", query: query))
+    }
+
+    func channels(page: Int = 0, filter: ChannelsFilterRequest) async throws -> Page<FeedChannel> {
+        try await send(Endpoint(method: .post, path: "channel/all/\(page)", body: .json(filter)))
+    }
+
+    func blog(profileId: Int) async throws -> ChannelResponse {
+        try await send(Endpoint(path: "channel/blog/\(profileId)"))
+    }
+
+    func createBlog() async throws -> BlogCreateResponse {
+        try await send(Endpoint(method: .post, path: "channel/blog/create"))
+    }
+
+    func createChannel(_ request: ChannelCreateEditRequest) async throws -> ChannelCreateEditResponse {
+        try await send(Endpoint(method: .post, path: "channel/create", body: .json(request)))
+    }
+
+    func editChannel(id: Int, request: ChannelCreateEditRequest) async throws -> ChannelCreateEditResponse {
+        try await send(Endpoint(method: .post, path: "channel/edit/\(id)", body: .json(request)))
+    }
+
+    func deleteChannel(id: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "channel/delete/\(id)"))
+    }
+
+    func uploadChannelAvatar(channelId: Int, imageData: Data) async throws -> ChannelUploadCoverAvatarResponse {
+        let (body, boundary) = Self.makeImageMultipart(partName: "image", filename: "avatar.jpg", mimeType: "image/jpeg", data: imageData)
+        return try await send(Endpoint(
+            method: .post,
+            path: "channel/avatar/upload/\(channelId)",
+            body: .multipart(body, boundary: boundary)
+        ))
+    }
+
+    func uploadChannelCover(channelId: Int, imageData: Data) async throws -> ChannelUploadCoverAvatarResponse {
+        let (body, boundary) = Self.makeImageMultipart(partName: "image", filename: "cover.jpg", mimeType: "image/jpeg", data: imageData)
+        return try await send(Endpoint(
+            method: .post,
+            path: "channel/cover/upload/\(channelId)",
+            body: .multipart(body, boundary: boundary)
+        ))
+    }
+
+    func deleteChannelCover(channelId: Int) async throws -> ChannelUploadCoverAvatarResponse {
+        try await send(Endpoint(method: .post, path: "channel/cover/delete/\(channelId)"))
+    }
+
+    func muteChannel(id: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "channel/mute/\(id)"))
+    }
+
+    func unmuteChannel(id: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "channel/unmute/\(id)"))
+    }
+
+    func mutedChannels(page: Int = 0) async throws -> Page<FeedChannel> {
+        try await send(Endpoint(path: "channel/mute/all/\(page)"))
+    }
+
+    func channelEditorAvailable(
+        channelId: Int,
+        isSuggestion: Bool = false,
+        isEditMode: Bool = false
+    ) async throws -> EditorAvailableResponse {
+        try await send(Endpoint(
+            path: "channel/\(channelId)/editor/available",
+            query: [
+                "is_suggestion": isSuggestion ? "true" : "false",
+                "is_edit_mode": isEditMode ? "true" : "false",
+            ]
+        ))
+    }
+
+    func editorAvailableChannels(onlySubscribed: Bool? = nil) async throws -> EditorChannelsResponse {
+        var query: [String: String] = [:]
+        if let onlySubscribed { query["only_subscribed"] = onlySubscribed ? "true" : "false" }
+        return try await send(Endpoint(path: "channel/editor/available/all", query: query))
+    }
+
+    func channelPermissions(channelId: Int, page: Int = 0, permission: Int = 1) async throws -> Page<ChannelProfile> {
+        try await send(Endpoint(
+            method: .post,
+            path: "channel/\(channelId)/permission/all/\(page)",
+            body: .json(ChannelPermissionsFilterRequest(permission: permission))
+        ))
+    }
+
+    func manageChannelPermission(channelId: Int, request: ChannelPermissionManageRequest) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "channel/\(channelId)/permission/manage",
+            body: .json(request)
+        ))
+    }
+
+    func channelBlocks(channelId: Int, page: Int = 0) async throws -> Page<ChannelProfile> {
+        try await send(Endpoint(path: "channel/\(channelId)/block/all/\(page)"))
+    }
+
+    func manageChannelBlock(channelId: Int, request: ChannelBlockManageRequest) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "channel/\(channelId)/block/manage",
+            body: .json(request)
+        ))
+    }
+
+    func searchChannelSubscribers(channelId: Int, query: String = "", page: Int = 0) async throws -> Page<ChannelProfile> {
+        try await send(Endpoint(
+            method: .post,
+            path: "search/channel/\(channelId)/subscribers/\(page)",
+            body: .json(SearchRequest(query: query))
+        ))
     }
 
     /// Articles of one channel: `POST channel/{id}/article/all/{page}`,
@@ -343,16 +476,244 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "article/\(id)"))
     }
 
+    func createArticle(channelId: Int, request: ArticleCreateEditRequest) async throws -> ArticleCreateEditResponse {
+        try await send(Endpoint(method: .post, path: "article/create/\(channelId)", body: .json(request)))
+    }
+
+    func editArticle(articleId: Int, request: ArticleCreateEditRequest) async throws -> ArticleCreateEditResponse {
+        try await send(Endpoint(method: .post, path: "article/edit/\(articleId)", body: .json(request)))
+    }
+
+    func deleteArticle(articleId: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "article/delete/\(articleId)"))
+    }
+
+    func pinArticle(articleId: Int, isPinned: Bool) async throws -> APIResult {
+        try await send(Endpoint(
+            path: "article/edit/pinned/\(articleId)",
+            query: ["is_pinned": isPinned ? "true" : "false"]
+        ))
+    }
+
+    func muteArticle(articleId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "article/mute/\(articleId)"))
+    }
+
+    func unmuteArticle(articleId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "article/unmute/\(articleId)"))
+    }
+
     func voteArticle(id: Int, vote: Int) async throws -> APIResult {
         try await send(Endpoint(path: "article/vote/\(id)/\(vote)"))
+    }
+
+    func articleVotes(articleId: Int, page: Int = 0, sort: Int = 0) async throws -> Page<ProfileSnippet> {
+        try await send(Endpoint(
+            method: .post,
+            path: "article/votes/\(articleId)/\(page)",
+            query: ["sort": String(sort)]
+        ))
+    }
+
+    func articleReposts(articleId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<CommunityArticle> {
+        try await send(Endpoint(
+            path: "article/reposts/\(articleId)/\(page)",
+            query: ["sort": String(sort)]
+        ))
+    }
+
+    func articleSuggestions(channelId: Int, page: Int = 0) async throws -> Page<CommunityArticle> {
+        try await send(Endpoint(
+            method: .post,
+            path: "article/suggestion/all/\(page)",
+            body: .json(ArticleSuggestionsFilterRequest(channelId: channelId))
+        ))
+    }
+
+    func createArticleSuggestion(
+        channelId: Int,
+        request: ArticleSuggestionCreateEditRequest
+    ) async throws -> ArticleCreateEditResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "article/suggestion/create/\(channelId)",
+            body: .json(request)
+        ))
+    }
+
+    func publishArticleSuggestion(suggestionId: Int, isSigned: Bool) async throws -> ArticleCreateEditResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "article/suggestion/publish/\(suggestionId)",
+            query: ["is_signed": isSigned ? "true" : "false"]
+        ))
+    }
+
+    func deleteArticleSuggestion(suggestionId: Int) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "article/suggestion/delete/\(suggestionId)"))
     }
 
     func articleComments(articleId: Int, page: Int = 0, sort: Int = 1) async throws -> Page<ReleaseComment> {
         try await send(Endpoint(path: "article/comment/all/\(articleId)/\(page)", query: ["sort": String(sort)]))
     }
 
+    func articlePopularComments(articleId: Int) async throws -> Page<ReleaseComment> {
+        try await send(Endpoint(path: "article/comment/all/\(articleId)/popular"))
+    }
+
+    func articleCommentReplies(commentId: Int, page: Int = 0, sort: Int = 2) async throws -> Page<ReleaseComment> {
+        try await send(Endpoint(
+            method: .post,
+            path: "article/comment/replies/\(commentId)/\(page)",
+            query: ["sort": String(sort)]
+        ))
+    }
+
     func addArticleComment(articleId: Int, request: CommentAddRequest) async throws -> CommentAddResponse {
         try await send(Endpoint(method: .post, path: "article/comment/add/\(articleId)", body: .json(request)))
+    }
+
+    func editArticleComment(commentId: Int, request: CommentEditRequest) async throws -> APIResult {
+        try await send(Endpoint(method: .post, path: "article/comment/edit/\(commentId)", body: .json(request)))
+    }
+
+    func deleteArticleComment(commentId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "article/comment/delete/\(commentId)"))
+    }
+
+    func voteArticleComment(commentId: Int, vote: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "article/comment/vote/\(commentId)/\(vote)"))
+    }
+
+    func articleCommentVotes(commentId: Int, page: Int = 0, sort: Int = 0) async throws -> Page<ProfileSnippet> {
+        try await send(Endpoint(
+            method: .post,
+            path: "article/comment/votes/\(commentId)/\(page)",
+            query: ["sort": String(sort)]
+        ))
+    }
+
+    func articleReportReasons() async throws -> [ReleaseReportReason] {
+        try await send(Endpoint(path: "report/article/reasons"))
+    }
+
+    func reportArticle(articleId: Int, reasonId: Int, message: String) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "report/article",
+            body: .json(ReleaseCommentReportRequest(entityId: articleId, message: message, reason: reasonId))
+        ))
+    }
+
+    func articleCommentReportReasons() async throws -> [ReleaseReportReason] {
+        try await send(Endpoint(path: "report/comment/article/reasons"))
+    }
+
+    func reportArticleComment(commentId: Int, reasonId: Int, message: String) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "report/comment/article",
+            body: .json(ReleaseCommentReportRequest(entityId: commentId, message: message, reason: reasonId))
+        ))
+    }
+
+    func channelReportReasons() async throws -> [ReleaseReportReason] {
+        try await send(Endpoint(path: "report/channel/reasons"))
+    }
+
+    func reportChannel(channelId: Int, reasonId: Int, message: String) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "report/channel",
+            body: .json(ReleaseCommentReportRequest(entityId: channelId, message: message, reason: reasonId))
+        ))
+    }
+
+    /// Uploads an article image to Anixart's editor content server (`POST https://editor.anixsekai.com/content/upload`)
+    /// using the short-lived `media_upload_token` returned by `GET channel/{id}/editor/available`.
+    func uploadArticleMedia(imageData: Data, mediaUploadToken: String) async throws -> ArticleMediaItem {
+        guard let url = URL(string: "https://editor.anixsekai.com/content/upload") else {
+            throw AnixartError.invalidResponse
+        }
+        let (body, boundary) = Self.makeImageMultipart(
+            partName: "file",
+            filename: "image.jpg",
+            mimeType: "image/jpeg",
+            data: imageData
+        )
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(mediaUploadToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 413 { throw AnixartError.missingData("изображение слишком большое") }
+            throw AnixartError.httpStatus(code)
+        }
+        let decoded = try JSONDecoder().decode(ContentUploadResponse.self, from: data)
+        guard decoded.success == 1, let file = decoded.file, !file.url.isEmpty else {
+            throw AnixartError.invalidResponse
+        }
+        return ArticleMediaItem(
+            id: file.id,
+            hash: file.hash,
+            url: file.url,
+            width: max(file.width, 1),
+            height: max(file.height, 1)
+        )
+    }
+
+    /// Fetches rich embed metadata from Anixart's editor content server (`GET https://editor.anixsekai.com/embed/{service}?url=...`).
+    func fetchArticleEmbed(url rawURL: String, mediaUploadToken: String) async throws -> ArticleEmbed {
+        let lower = rawURL.lowercased()
+        let service = (lower.contains("youtube.com") || lower.contains("youtu.be")) ? "youtube" : "link"
+        var components = URLComponents(string: "https://editor.anixsekai.com/embed/\(service)")
+        components?.queryItems = [URLQueryItem(name: "url", value: rawURL)]
+        guard let url = components?.url else { throw AnixartError.invalidURL }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(mediaUploadToken)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            throw AnixartError.httpStatus((response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        let decoded = try JSONDecoder().decode(ContentEmbedResponse.self, from: data)
+        guard decoded.success == 1, !decoded.hash.isEmpty else {
+            throw AnixartError.invalidResponse
+        }
+        return ArticleEmbed(
+            hash: decoded.hash,
+            url: rawURL,
+            embed: decoded.embed,
+            image: decoded.image,
+            title: decoded.title,
+            service: service,
+            siteName: decoded.siteName.isEmpty ? (URL(string: rawURL)?.host ?? service) : decoded.siteName,
+            description: decoded.description,
+            width: decoded.width,
+            height: decoded.height
+        )
+    }
+
+    private static func makeImageMultipart(
+        partName: String,
+        filename: String,
+        mimeType: String,
+        data imageData: Data
+    ) -> (Data, String) {
+        let boundary = "AnixraBoundary-\(UUID().uuidString)"
+        var body = Data()
+        func append(_ string: String) {
+            if let encoded = string.data(using: .utf8) { body.append(encoded) }
+        }
+        append("--\(boundary)\r\n")
+        append("Content-Disposition: form-data; name=\"\(partName)\"; filename=\"\(filename)\"\r\n")
+        append("Content-Type: \(mimeType)\r\n\r\n")
+        body.append(imageData)
+        append("\r\n--\(boundary)--\r\n")
+        return (body, boundary)
     }
 
     func discoverRecommendations(page: Int = 0, previousPage: Int = 0) async throws -> Page<AnimeRelease> {

@@ -68,6 +68,7 @@ enum AppRoute: Hashable, Sendable {
     case favoriteReleases
     case discoverWatching
     case discoverRecommendations
+    case channelsDirectory
 
     /// Most pushed detail screens hide the floating tab bar for full-height
     /// content. Random release keeps the system Liquid Glass dock visible so
@@ -130,6 +131,8 @@ extension View {
                     DiscoverPagedFeedView(kind: .watching)
                 case .discoverRecommendations:
                     DiscoverPagedFeedView(kind: .recommendations)
+                case .channelsDirectory:
+                    ChannelsDirectoryView()
                 }
             }
             .toolbarVisibility(route.keepsTabBarVisible ? .visible : .hidden, for: .tabBar)
