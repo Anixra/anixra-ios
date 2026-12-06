@@ -188,7 +188,7 @@ struct RootTabView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .sensoryFeedback(.selection, trigger: router.tab)
+        .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.8), trigger: router.tab)
         .anixraRandomDockAccessory(
             isEnabled: router.isShowingRandomRelease,
             isRolling: router.isRollingRandomRelease

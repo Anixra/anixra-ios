@@ -3,41 +3,49 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// Centralized native iOS haptic feedback triggers (automatically respects
-/// the system's Settings → Sounds & Haptics → System Haptics toggle).
+/// Centralized native iOS Taptic Engine haptic triggers using persistent
+/// pre-warmed generators so every tap feels crisp and immediate (automatically
+/// respects Settings → Sounds & Haptics → System Haptics).
 @MainActor
 enum AnixraHaptics {
+    private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
+    private static let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
+    private static let notificationGenerator = UINotificationFeedbackGenerator()
+
     static func selection() {
-        let generator = UISelectionFeedbackGenerator()
-        generator.selectionChanged()
+        rigidGenerator.impactOccurred(intensity: 0.68)
+        rigidGenerator.prepare()
     }
 
     static func light() {
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
+        mediumGenerator.impactOccurred(intensity: 0.74)
+        mediumGenerator.prepare()
     }
 
     static func medium() {
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
+        rigidGenerator.impactOccurred(intensity: 0.96)
+        rigidGenerator.prepare()
     }
 
     static func success() {
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
+        notificationGenerator.notificationOccurred(.success)
+        notificationGenerator.prepare()
     }
 
     static func error() {
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.error)
+        notificationGenerator.notificationOccurred(.error)
+        notificationGenerator.prepare()
     }
 }
 
-/// Downloads/reads an image through Nuke's shared pipeline and saves it to
-/// the Photos library (`addOnly` permission) or copies it to the pasteboard.
-@MainActor
+/// Nonisolated image download & Photos library saver.
+///
+/// IMPORTANT: Kept strictly `nonisolated` (never `@MainActor`) because
+/// `PHPhotoLibrary.shared().performChanges` invokes its closure on PhotoKit's
+/// background queue — a `@MainActor`-isolated closure crashes in Swift 6 with
+/// a runtime executor assertion (`_dispatch_assert_queue_fail`).
 enum ImageDownloadHelper {
-    enum SaveError: LocalizedError {
+    enum SaveError: LocalizedError, Sendable {
         case invalidURL
         case permissionDenied
         case downloadFailed
@@ -51,28 +59,41 @@ enum ImageDownloadHelper {
         }
     }
 
-    static func fetchImage(from url: URL?) async throws -> UIImage {
+    static func fetchImageData(from url: URL?) async throws -> (data: Data, image: UIImage) {
         guard let url else { throw SaveError.invalidURL }
         do {
-            return try await ImagePipeline.shared.image(for: url)
+            let (rawData, _) = try await ImagePipeline.shared.data(for: url)
+            if let image = UIImage(data: rawData) {
+                return (rawData, image)
+            }
+            let image = try await ImagePipeline.shared.image(for: url)
+            guard let jpeg = image.jpegData(compressionQuality: 0.95) else {
+                throw SaveError.downloadFailed
+            }
+            return (jpeg, image)
+        } catch let err as SaveError {
+            throw err
         } catch {
             throw SaveError.downloadFailed
         }
     }
 
     static func saveToPhotos(url: URL?) async throws {
-        let image = try await fetchImage(from: url)
+        let (data, _) = try await fetchImageData(from: url)
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             throw SaveError.permissionDenied
         }
         try await PHPhotoLibrary.shared().performChanges {
-            PHAssetChangeRequest.creationRequestForAsset(from: image)
+            let request = PHAssetCreationRequest.forAsset()
+            request.addResource(with: .photo, data: data, options: nil)
         }
     }
 
     static func copyToPasteboard(url: URL?) async throws {
-        let image = try await fetchImage(from: url)
-        UIPasteboard.general.image = image
+        let (_, image) = try await fetchImageData(from: url)
+        await MainActor.run {
+            UIPasteboard.general.image = image
+        }
     }
 }

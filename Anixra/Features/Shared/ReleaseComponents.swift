@@ -1,5 +1,6 @@
 import NukeUI
 import SwiftUI
+import UIKit
 
 /// A remote image that always fills the space its parent gives it.
 ///
@@ -352,19 +353,6 @@ struct MediaLightboxView: View {
                                 showsChrome.toggle()
                             }
                         },
-                        onDismissDragChanged: { dy in
-                            dismissDragY = dy
-                        },
-                        onDismissDragEnded: { dy, velocity in
-                            if abs(dy) > 110 || abs(velocity) > 550 {
-                                AnixraHaptics.light()
-                                dismiss()
-                            } else {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                    dismissDragY = 0
-                                }
-                            }
-                        },
                         onSave: { Task { await saveImage(url: URL(string: rawURL)) } },
                         onCopy: { Task { await copyImage(url: URL(string: rawURL)) } }
                     )
@@ -372,6 +360,21 @@ struct MediaLightboxView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .background {
+                VerticalDismissPanBridge(
+                    onChanged: { dy in dismissDragY = dy },
+                    onEnded: { dy, velocity in
+                        if dy > 110 || velocity > 550 {
+                            AnixraHaptics.light()
+                            dismiss()
+                        } else {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                dismissDragY = 0
+                            }
+                        }
+                    }
+                )
+            }
             .offset(y: dismissDragY)
             .scaleEffect(1 - dismissProgress * 0.14)
             .ignoresSafeArea()
@@ -572,8 +575,6 @@ struct MediaLightboxView: View {
 private struct ZoomableImageSlide: View {
     let url: URL?
     let onSingleTap: () -> Void
-    let onDismissDragChanged: (CGFloat) -> Void
-    let onDismissDragEnded: (CGFloat, CGFloat) -> Void
     let onSave: () -> Void
     let onCopy: () -> Void
 
@@ -585,6 +586,19 @@ private struct ZoomableImageSlide: View {
     var body: some View {
         GeometryReader { proxy in
             let containerSize = proxy.size
+            let panGesture = DragGesture(minimumDistance: 4)
+                .onChanged { value in
+                    let maxX = (containerSize.width * (scale - 1)) / 2
+                    let maxY = (containerSize.height * (scale - 1)) / 2
+                    offset = CGSize(
+                        width: min(max(steadyOffset.width + value.translation.width, -maxX), maxX),
+                        height: min(max(steadyOffset.height + value.translation.height, -maxY), maxY)
+                    )
+                }
+                .onEnded { _ in
+                    steadyOffset = offset
+                }
+
             ZStack {
                 Color.clear
                 LazyImage(url: url) { state in
@@ -638,30 +652,9 @@ private struct ZoomableImageSlide: View {
                         }
                     }
             )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { value in
-                        if scale > 1.02 {
-                            let maxX = (containerSize.width * (scale - 1)) / 2
-                            let maxY = (containerSize.height * (scale - 1)) / 2
-                            offset = CGSize(
-                                width: min(max(steadyOffset.width + value.translation.width, -maxX), maxX),
-                                height: min(max(steadyOffset.height + value.translation.height, -maxY), maxY)
-                            )
-                        } else if abs(value.translation.height) > abs(value.translation.width) * 1.15 {
-                            onDismissDragChanged(value.translation.height)
-                        }
-                    }
-                    .onEnded { value in
-                        if scale > 1.02 {
-                            steadyOffset = offset
-                        } else if abs(value.translation.height) > abs(value.translation.width) * 1.15 {
-                            onDismissDragEnded(value.translation.height, value.velocity.height)
-                        } else {
-                            onDismissDragEnded(0, 0)
-                        }
-                    }
-            )
+            // Crucial: completely disable DragGesture at 1x zoom so TabView(.page)
+            // receives 100% unobstructed horizontal swipes between photos.
+            .gesture(panGesture, including: scale > 1.02 ? .all : .none)
             .onTapGesture(count: 2) {
                 AnixraHaptics.light()
                 withAnimation(.snappy(duration: 0.25)) {
@@ -678,6 +671,92 @@ private struct ZoomableImageSlide: View {
             }
             .onTapGesture(count: 1) {
                 onSingleTap()
+            }
+        }
+    }
+}
+
+/// Attaches a UIKit `UIPanGestureRecognizer` that ONLY begins on downward
+/// vertical swipes (`v.y > 0 && abs(v.y) > abs(v.x) * 1.4`), leaving
+/// `TabView(.page)` horizontal swiping completely untouched.
+private struct VerticalDismissPanBridge: UIViewRepresentable {
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onChanged: onChanged, onEnded: onEnded)
+    }
+
+    func makeUIView(context: Context) -> BridgeView {
+        let view = BridgeView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        view.coordinator = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ uiView: BridgeView, context: Context) {
+        context.coordinator.onChanged = onChanged
+        context.coordinator.onEnded = onEnded
+    }
+
+    final class BridgeView: UIView {
+        weak var coordinator: Coordinator?
+        private weak var attachedHost: UIView?
+        private var panRecognizer: UIPanGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil {
+                if let host = attachedHost, let pan = panRecognizer {
+                    host.removeGestureRecognizer(pan)
+                }
+                attachedHost = nil
+                panRecognizer = nil
+            } else if let host = superview, attachedHost !== host {
+                let pan = UIPanGestureRecognizer(target: coordinator, action: #selector(Coordinator.handlePan(_:)))
+                pan.delegate = coordinator
+                pan.cancelsTouchesInView = false
+                host.addGestureRecognizer(pan)
+                attachedHost = host
+                panRecognizer = pan
+            }
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onChanged: (CGFloat) -> Void
+        var onEnded: (CGFloat, CGFloat) -> Void
+
+        init(onChanged: @escaping (CGFloat) -> Void, onEnded: @escaping (CGFloat, CGFloat) -> Void) {
+            self.onChanged = onChanged
+            self.onEnded = onEnded
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let v = pan.velocity(in: pan.view)
+            return v.y > 0 && abs(v.y) > abs(v.x) * 1.4
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            false
+        }
+
+        @objc func handlePan(_ pan: UIPanGestureRecognizer) {
+            let translation = pan.translation(in: pan.view)
+            let velocity = pan.velocity(in: pan.view)
+            switch pan.state {
+            case .changed:
+                onChanged(max(0, translation.y))
+            case .ended, .cancelled, .failed:
+                onEnded(max(0, translation.y), velocity.y)
+            default:
+                break
             }
         }
     }

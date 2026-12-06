@@ -38,6 +38,8 @@
 	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Чтобы сохранять изображения из постов и релизов в вашу медиатеку Фото.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Чтобы сохранять и выбирать изображения для постов и оформления каналов.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIBackgroundModes</key>
