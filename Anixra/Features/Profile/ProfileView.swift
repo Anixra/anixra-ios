@@ -448,6 +448,36 @@ struct ProfileView: View {
     }
 
     var body: some View {
+        profileWithDialogs
+            .photosPicker(isPresented: $showsAvatarPicker, selection: $avatarPickerItem, matching: .images)
+            .onChange(of: avatarPickerItem) { _, item in
+                handlePickedAvatar(item)
+            }
+            .photosPicker(isPresented: $showsCoverPicker, selection: $coverPickerItem, matching: .images)
+            .onChange(of: coverPickerItem) { _, item in
+                handlePickedCover(item)
+            }
+            .fullScreenCover(isPresented: lightboxPresentedBinding) {
+                if let idx = lightboxIndex, !lightboxImages.isEmpty {
+                    MediaLightboxView(images: lightboxImages, initialIndex: idx)
+                }
+            }
+            .sheet(item: $sheet) { item in
+                sheetView(for: item)
+            }
+            .alert("Профиль", isPresented: actionErrorPresentedBinding) {
+                Button("OK") { model?.actionError = nil }
+            } message: {
+                Text(model?.actionError ?? "")
+            }
+            .alert("Готово", isPresented: actionNoticePresentedBinding) {
+                Button("OK") { model?.actionNotice = nil }
+            } message: {
+                Text(model?.actionNotice ?? "")
+            }
+    }
+
+    private var baseScrollView: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 if targetID != nil {
@@ -463,153 +493,144 @@ struct ProfileView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
-        .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
-            Button("Выйти", role: .destructive) {
-                environment.session.logout()
-            }
-            Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog("Аватар профиля", isPresented: $showAvatarActionDialog, titleVisibility: .visible) {
-            if let url = model?.detail?.avatarURL?.absoluteString {
-                Button("Открыть фото") {
-                    lightboxImages = [url]
-                    lightboxIndex = 0
-                }
-            }
-            Button("Изменить аватар") {
-                showsAvatarPicker = true
-            }
-            if model?.detail?.avatarURL != nil {
-                Button("Удалить аватар", role: .destructive) {
-                    confirmDeleteAvatar = true
-                }
-            }
-            Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog("Удалить аватар?", isPresented: $confirmDeleteAvatar, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) {
-                Task { await model?.deleteAvatar() }
-            }
-            Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog("Удалить обложку профиля?", isPresented: $confirmDeleteCover, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) {
-                Task { await model?.deleteCover() }
-            }
-            Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog("Удалить из друзей?", isPresented: $confirmRemoveFriend, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) {
-                Task { await model?.performFriendAction(myID: environment.session.profile?.id) }
-            }
-            Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog(
-            model?.detail?.isBlocked == true ? "Разблокировать пользователя?" : "Заблокировать пользователя?",
-            isPresented: $confirmBlockUser,
-            titleVisibility: .visible
-        ) {
-            Button(
-                model?.detail?.isBlocked == true ? "Разблокировать" : "Заблокировать",
-                role: model?.detail?.isBlocked == true ? nil : .destructive
-            ) {
-                Task { await model?.toggleBlockUser() }
-            }
-            Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog(
-            "Удалить запись?",
-            isPresented: Binding(get: { deletePostCandidate != nil }, set: { if !$0 { deletePostCandidate = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Удалить", role: .destructive) {
-                if let candidate = deletePostCandidate {
-                    deletePostCandidate = nil
-                    Task { await model?.deleteBlogArticle(candidate) }
-                }
-            }
-            Button("Отмена", role: .cancel) { deletePostCandidate = nil }
-        }
-        .photosPicker(isPresented: $showsAvatarPicker, selection: $avatarPickerItem, matching: .images)
-        .onChange(of: avatarPickerItem) { _, item in
-            guard let item else { return }
-            avatarPickerItem = nil
-            Task {
-                if let raw = try? await item.loadTransferable(type: Data.self),
-                   let img = UIImage(data: raw),
-                   let jpeg = img.jpegData(compressionQuality: 0.86) {
-                    await model?.uploadAvatar(imageData: jpeg)
-                }
-            }
-        }
-        .photosPicker(isPresented: $showsCoverPicker, selection: $coverPickerItem, matching: .images)
-        .onChange(of: coverPickerItem) { _, item in
-            guard let item else { return }
-            coverPickerItem = nil
-            Task {
-                if let raw = try? await item.loadTransferable(type: Data.self),
-                   let img = UIImage(data: raw),
-                   let jpeg = img.jpegData(compressionQuality: 0.86) {
-                    await model?.uploadCover(imageData: jpeg)
-                }
-            }
-        }
-        .fullScreenCover(isPresented: Binding(
-            get: { lightboxIndex != nil },
-            set: { if !$0 { lightboxIndex = nil } }
-        )) {
-            if let idx = lightboxIndex, !lightboxImages.isEmpty {
-                MediaLightboxView(images: lightboxImages, initialIndex: idx)
-            }
-        }
         .task(id: targetID) {
-            guard let id = targetID else {
-                model = nil
-                return
-            }
-            if model?.profileID != id {
-                model = ProfileViewModel(profileID: id, api: environment.api)
-                didInitPinnedSection = false
-            }
-            await model?.load()
-            if let detail = model?.detail, !didInitPinnedSection {
-                didInitPinnedSection = true
-                let ordered = ProfileShowcaseSection.orderedVisible(
-                    pinnedSectionID: detail.pinnedSectionId,
-                    isStatsHidden: detail.isStatsHidden,
-                    isCountsHidden: detail.isCountsHidden,
-                    isOwnProfile: isOwnProfile
-                )
-                activeSection = ordered.first ?? .statistics
-            }
+            await loadForCurrentTarget()
         }
         .refreshable {
             await model?.load(refresh: true)
         }
-        .sheet(item: $sheet) { item in
-            sheetView(for: item)
+    }
+
+    private var profileWithDialogs: some View {
+        baseScrollView
+            .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
+                Button("Выйти", role: .destructive) {
+                    environment.session.logout()
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+            .confirmationDialog("Аватар профиля", isPresented: $showAvatarActionDialog, titleVisibility: .visible) {
+                if let url = model?.detail?.avatarURL?.absoluteString {
+                    Button("Открыть фото") {
+                        lightboxImages = [url]
+                        lightboxIndex = 0
+                    }
+                }
+                Button("Изменить аватар") {
+                    showsAvatarPicker = true
+                }
+                if model?.detail?.avatarURL != nil {
+                    Button("Удалить аватар", role: .destructive) {
+                        confirmDeleteAvatar = true
+                    }
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+            .confirmationDialog("Удалить аватар?", isPresented: $confirmDeleteAvatar, titleVisibility: .visible) {
+                Button("Удалить", role: .destructive) {
+                    Task { await model?.deleteAvatar() }
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+            .confirmationDialog("Удалить обложку профиля?", isPresented: $confirmDeleteCover, titleVisibility: .visible) {
+                Button("Удалить", role: .destructive) {
+                    Task { await model?.deleteCover() }
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+            .confirmationDialog("Удалить из друзей?", isPresented: $confirmRemoveFriend, titleVisibility: .visible) {
+                Button("Удалить", role: .destructive) {
+                    Task { await model?.performFriendAction(myID: environment.session.profile?.id) }
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+            .confirmationDialog(
+                model?.detail?.isBlocked == true ? "Разблокировать пользователя?" : "Заблокировать пользователя?",
+                isPresented: $confirmBlockUser,
+                titleVisibility: .visible
+            ) {
+                Button(
+                    model?.detail?.isBlocked == true ? "Разблокировать" : "Заблокировать",
+                    role: model?.detail?.isBlocked == true ? nil : .destructive
+                ) {
+                    Task { await model?.toggleBlockUser() }
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+            .confirmationDialog(
+                "Удалить запись?",
+                isPresented: deletePostPresentedBinding,
+                titleVisibility: .visible
+            ) {
+                Button("Удалить", role: .destructive) {
+                    if let candidate = deletePostCandidate {
+                        deletePostCandidate = nil
+                        Task { await model?.deleteBlogArticle(candidate) }
+                    }
+                }
+                Button("Отмена", role: .cancel) { deletePostCandidate = nil }
+            }
+    }
+
+    private var lightboxPresentedBinding: Binding<Bool> {
+        Binding(get: { lightboxIndex != nil }, set: { if !$0 { lightboxIndex = nil } })
+    }
+
+    private var deletePostPresentedBinding: Binding<Bool> {
+        Binding(get: { deletePostCandidate != nil }, set: { if !$0 { deletePostCandidate = nil } })
+    }
+
+    private var actionErrorPresentedBinding: Binding<Bool> {
+        Binding(get: { model?.actionError != nil }, set: { if !$0 { model?.actionError = nil } })
+    }
+
+    private var actionNoticePresentedBinding: Binding<Bool> {
+        Binding(get: { model?.actionNotice != nil }, set: { if !$0 { model?.actionNotice = nil } })
+    }
+
+    private func handlePickedAvatar(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        avatarPickerItem = nil
+        Task {
+            if let raw = try? await item.loadTransferable(type: Data.self),
+               let img = UIImage(data: raw),
+               let jpeg = img.jpegData(compressionQuality: 0.86) {
+                await model?.uploadAvatar(imageData: jpeg)
+            }
         }
-        .alert(
-            "Профиль",
-            isPresented: Binding(
-                get: { model?.actionError != nil },
-                set: { if !$0 { model?.actionError = nil } }
-            )
-        ) {
-            Button("OK") { model?.actionError = nil }
-        } message: {
-            Text(model?.actionError ?? "")
+    }
+
+    private func handlePickedCover(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        coverPickerItem = nil
+        Task {
+            if let raw = try? await item.loadTransferable(type: Data.self),
+               let img = UIImage(data: raw),
+               let jpeg = img.jpegData(compressionQuality: 0.86) {
+                await model?.uploadCover(imageData: jpeg)
+            }
         }
-        .alert(
-            "Готово",
-            isPresented: Binding(
-                get: { model?.actionNotice != nil },
-                set: { if !$0 { model?.actionNotice = nil } }
+    }
+
+    private func loadForCurrentTarget() async {
+        guard let id = targetID else {
+            model = nil
+            return
+        }
+        if model?.profileID != id {
+            model = ProfileViewModel(profileID: id, api: environment.api)
+            didInitPinnedSection = false
+        }
+        await model?.load()
+        if let detail = model?.detail, !didInitPinnedSection {
+            didInitPinnedSection = true
+            let ordered = ProfileShowcaseSection.orderedVisible(
+                pinnedSectionID: detail.pinnedSectionId,
+                isStatsHidden: detail.isStatsHidden,
+                isCountsHidden: detail.isCountsHidden,
+                isOwnProfile: isOwnProfile
             )
-        ) {
-            Button("OK") { model?.actionNotice = nil }
-        } message: {
-            Text(model?.actionNotice ?? "")
+            activeSection = ordered.first ?? .statistics
         }
     }
 
@@ -790,253 +811,19 @@ struct ProfileView: View {
     private func heroHeader(_ detail: ProfileDetail, model: ProfileViewModel) -> some View {
         VStack(spacing: 12) {
             if let coverURL = model.blogChannel?.coverURL {
-                ZStack(alignment: .bottomTrailing) {
-                    Button {
-                        lightboxImages = [coverURL.absoluteString]
-                        lightboxIndex = 0
-                    } label: {
-                        Color.clear
-                            .frame(height: 148)
-                            .frame(maxWidth: .infinity)
-                            .overlay { PosterImage(url: coverURL) }
-                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-
-                    if isOwnProfile {
-                        Menu {
-                            Button { showsCoverPicker = true } label: {
-                                Label("Заменить обложку", systemImage: "photo")
-                            }
-                            Button(role: .destructive) { confirmDeleteCover = true } label: {
-                                Label("Удалить обложку", systemImage: "trash")
-                            }
-                        } label: {
-                            Image(systemName: "camera.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 32, height: 32)
-                                .glassEffect(.regular.interactive(), in: .circle)
-                        }
-                        .padding(10)
-                    }
-                }
-                .padding(.horizontal, 16)
+                heroCoverBanner(coverURL)
             }
-
-            // Interactive Avatar
-            Button {
-                AnixraHaptics.light()
-                if isOwnProfile {
-                    showAvatarActionDialog = true
-                } else if let url = detail.avatarURL?.absoluteString {
-                    lightboxImages = [url]
-                    lightboxIndex = 0
-                }
-            } label: {
-                ZStack(alignment: .bottomTrailing) {
-                    ProfileAvatar(url: detail.avatarURL, size: 104)
-                        .overlay {
-                            Circle()
-                                .stroke(Color(uiColor: .systemBackground).opacity(0.9), lineWidth: 3)
-                        }
-                        .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
-
-                    if detail.isOnline {
-                        Circle()
-                            .fill(.green)
-                            .frame(width: 18, height: 18)
-                            .overlay {
-                                Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 3)
-                            }
-                            .offset(x: -2, y: -2)
-                    } else if isOwnProfile {
-                        Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 26, height: 26)
-                            .overlay {
-                                Image(systemName: "camera.fill")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(.white)
-                            }
-                            .overlay {
-                                Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2.5)
-                            }
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.top, model.blogChannel?.coverURL != nil ? -44 : 8)
-
-            // Identity Row (Login + Verified + Sponsor + Active Badge)
+            heroAvatarButton(detail, hasCover: model.blogChannel?.coverURL != nil)
             VStack(spacing: 7) {
-                HStack(spacing: 6) {
-                    Text(detail.login)
-                        .font(.title2.weight(.bold))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .onLongPressGesture {
-                            UIPasteboard.general.string = "https://anixart.tv/profile/\(detail.id)"
-                            AnixraHaptics.success()
-                            model.actionNotice = "Ссылка на профиль скопирована"
-                        }
-
-                    if detail.isVerified {
-                        Image(systemName: "checkmark.seal.fill")
-                            .foregroundStyle(.blue)
-                            .font(.subheadline)
-                    }
-
-                    if detail.isSponsor {
-                        Image(systemName: "star.circle.fill")
-                            .foregroundStyle(.yellow)
-                            .font(.subheadline)
-                    }
-
-                    if let activeBadge = detail.badge {
-                        Button {
-                            AnixraHaptics.light()
-                            sheet = .badgeDetail(activeBadge)
-                        } label: {
-                            PosterImage(url: activeBadge.artworkURL)
-                                .frame(width: 24, height: 24)
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Значок профиля: \(activeBadge.name)")
-                    }
-                }
-
-                // Meta Row: Reputation Pill + Online/Last Seen + Reg Date
-                HStack(spacing: 8) {
-                    Button {
-                        AnixraHaptics.light()
-                        sheet = .reputation
-                    } label: {
-                        let score = detail.ratingScore
-                        let color: Color = score > 0 ? .green : (score < 0 ? .red : .secondary)
-                        let label = score < 0 ? "–\(abs(score))" : "\(score)"
-                        HStack(spacing: 4) {
-                            Image(systemName: "bolt.shield.fill")
-                                .font(.caption2)
-                            Text(label)
-                                .font(.caption.weight(.bold).monospacedDigit())
-                        }
-                        .foregroundStyle(color)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(color.opacity(0.15), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Уровень репутации: \(detail.ratingScore)")
-
-                    if detail.isOnline {
-                        Label("В сети", systemImage: "circle.fill")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.green)
-                    } else if detail.lastActivityTime > 0 {
-                        Button {
-                            withAnimation(.snappy) { showFullRegDate.toggle() }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text("Был(а) \(AnixraFormatters.relativeDate(unixSeconds: detail.lastActivityTime))")
-                                Image(systemName: showFullRegDate ? "chevron.up" : "chevron.down")
-                                    .font(.system(size: 9, weight: .bold))
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if detail.registerDate > 0 && (detail.isOnline || detail.lastActivityTime == 0 || showFullRegDate) {
-                        Text("· с \(registeredYear(detail.registerDate))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                // Interactive Status
-                if isOwnProfile {
-                    Button {
-                        AnixraHaptics.light()
-                        sheet = .editStatus(detail.status)
-                    } label: {
-                        Text(detail.status.isEmpty ? "Нажмите, чтобы установить статус" : detail.status)
-                            .font(.subheadline)
-                            .foregroundStyle(detail.status.isEmpty ? .tertiary : .secondary)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(4)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 2)
-                } else if !detail.status.isEmpty {
-                    Text(detail.status)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(4)
-                        .textSelection(.enabled)
-                        .padding(.top, 2)
-                }
-
-                // Roles Strip
+                heroIdentityRow(detail, model: model)
+                heroMetaRow(detail)
+                heroStatusBlock(detail)
                 if !detail.roles.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(detail.roles) { role in
-                                Button {
-                                    AnixraHaptics.light()
-                                    sheet = .roleMembers(role)
-                                } label: {
-                                    Text(role.name)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(role.tintColor)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 5)
-                                        .background(role.tintColor.opacity(0.15), in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .padding(.top, 2)
+                    heroRolesStrip(detail.roles)
                 }
-
-                // Friends Summary Strip
                 if detail.friendCount > 0 || isOwnProfile {
-                    NavigationLink(value: AppRoute.profileFriends(detail.id)) {
-                        HStack(spacing: 8) {
-                            if !detail.friendsPreview.isEmpty {
-                                HStack(spacing: -8) {
-                                    ForEach(detail.friendsPreview.prefix(3)) { friend in
-                                        ProfileAvatar(url: friend.avatarURL, size: 24)
-                                            .overlay {
-                                                Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1.5)
-                                            }
-                                    }
-                                }
-                            } else {
-                                Image(systemName: "person.2")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text(detail.friendCount > 0 ? "\(detail.friendCount) \(friendsWord(detail.friendCount))" : "Друзья и заявки")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 2)
+                    heroFriendsPill(detail)
                 }
-
-                // Primary Action Capsule Row
                 if environment.session.isSignedIn {
                     actionCapsuleRow(detail, model: model)
                         .padding(.top, 6)
@@ -1045,6 +832,255 @@ struct ProfileView: View {
             .padding(.horizontal, 16)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func heroCoverBanner(_ coverURL: URL) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            Button {
+                lightboxImages = [coverURL.absoluteString]
+                lightboxIndex = 0
+            } label: {
+                Color.clear
+                    .frame(height: 148)
+                    .frame(maxWidth: .infinity)
+                    .overlay { PosterImage(url: coverURL) }
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            if isOwnProfile {
+                Menu {
+                    Button { showsCoverPicker = true } label: {
+                        Label("Заменить обложку", systemImage: "photo")
+                    }
+                    Button(role: .destructive) { confirmDeleteCover = true } label: {
+                        Label("Удалить обложку", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "camera.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .padding(10)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func heroAvatarButton(_ detail: ProfileDetail, hasCover: Bool) -> some View {
+        Button {
+            AnixraHaptics.light()
+            if isOwnProfile {
+                showAvatarActionDialog = true
+            } else if let url = detail.avatarURL?.absoluteString {
+                lightboxImages = [url]
+                lightboxIndex = 0
+            }
+        } label: {
+            ZStack(alignment: .bottomTrailing) {
+                ProfileAvatar(url: detail.avatarURL, size: 104)
+                    .overlay {
+                        Circle()
+                            .stroke(Color(uiColor: .systemBackground).opacity(0.9), lineWidth: 3)
+                    }
+                    .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+
+                if detail.isOnline {
+                    Circle()
+                        .fill(.green)
+                        .frame(width: 18, height: 18)
+                        .overlay {
+                            Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 3)
+                        }
+                        .offset(x: -2, y: -2)
+                } else if isOwnProfile {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 26, height: 26)
+                        .overlay {
+                            Image(systemName: "camera.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .overlay {
+                            Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 2.5)
+                        }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.top, hasCover ? -44 : 8)
+    }
+
+    private func heroIdentityRow(_ detail: ProfileDetail, model: ProfileViewModel) -> some View {
+        HStack(spacing: 6) {
+            Text(detail.login)
+                .font(.title2.weight(.bold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .onLongPressGesture {
+                    UIPasteboard.general.string = "https://anixart.tv/profile/\(detail.id)"
+                    AnixraHaptics.success()
+                    model.actionNotice = "Ссылка на профиль скопирована"
+                }
+
+            if detail.isVerified {
+                Image(systemName: "checkmark.seal.fill")
+                    .foregroundStyle(.blue)
+                    .font(.subheadline)
+            }
+
+            if detail.isSponsor {
+                Image(systemName: "star.circle.fill")
+                    .foregroundStyle(.yellow)
+                    .font(.subheadline)
+            }
+
+            if let activeBadge = detail.badge {
+                Button {
+                    AnixraHaptics.light()
+                    sheet = .badgeDetail(activeBadge)
+                } label: {
+                    PosterImage(url: activeBadge.artworkURL)
+                        .frame(width: 24, height: 24)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Значок профиля: \(activeBadge.name)")
+            }
+        }
+    }
+
+    private func heroMetaRow(_ detail: ProfileDetail) -> some View {
+        let score = detail.ratingScore
+        let color: Color = score > 0 ? .green : (score < 0 ? .red : .secondary)
+        let label = score < 0 ? "–\(abs(score))" : "\(score)"
+        return HStack(spacing: 8) {
+            Button {
+                AnixraHaptics.light()
+                sheet = .reputation
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "bolt.shield.fill")
+                        .font(.caption2)
+                    Text(label)
+                        .font(.caption.weight(.bold).monospacedDigit())
+                }
+                .foregroundStyle(color)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(color.opacity(0.15), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Уровень репутации: \(detail.ratingScore)")
+
+            if detail.isOnline {
+                Label("В сети", systemImage: "circle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.green)
+            } else if detail.lastActivityTime > 0 {
+                Button {
+                    withAnimation(.snappy) { showFullRegDate.toggle() }
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("Был(а) \(AnixraFormatters.relativeDate(unixSeconds: detail.lastActivityTime))")
+                        Image(systemName: showFullRegDate ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if detail.registerDate > 0 && (detail.isOnline || detail.lastActivityTime == 0 || showFullRegDate) {
+                Text("· с \(registeredYear(detail.registerDate))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func heroStatusBlock(_ detail: ProfileDetail) -> some View {
+        if isOwnProfile {
+            Button {
+                AnixraHaptics.light()
+                sheet = .editStatus(detail.status)
+            } label: {
+                Text(detail.status.isEmpty ? "Нажмите, чтобы установить статус" : detail.status)
+                    .font(.subheadline)
+                    .foregroundStyle(detail.status.isEmpty ? .tertiary : .secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
+        } else if !detail.status.isEmpty {
+            Text(detail.status)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(4)
+                .textSelection(.enabled)
+                .padding(.top, 2)
+        }
+    }
+
+    private func heroRolesStrip(_ roles: [ProfileRoleBadge]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(roles) { role in
+                    Button {
+                        AnixraHaptics.light()
+                        sheet = .roleMembers(role)
+                    } label: {
+                        Text(role.name)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(role.tintColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(role.tintColor.opacity(0.15), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func heroFriendsPill(_ detail: ProfileDetail) -> some View {
+        NavigationLink(value: AppRoute.profileFriends(detail.id)) {
+            HStack(spacing: 8) {
+                if !detail.friendsPreview.isEmpty {
+                    HStack(spacing: -8) {
+                        ForEach(detail.friendsPreview.prefix(3)) { friend in
+                            ProfileAvatar(url: friend.avatarURL, size: 24)
+                                .overlay {
+                                    Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1.5)
+                                }
+                        }
+                    }
+                } else {
+                    Image(systemName: "person.2")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(detail.friendCount > 0 ? "\(detail.friendCount) \(friendsWord(detail.friendCount))" : "Друзья и заявки")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 2)
     }
 
     @ViewBuilder
