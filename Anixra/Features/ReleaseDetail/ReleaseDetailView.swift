@@ -357,7 +357,7 @@ struct ReleaseDetailView: View {
         .sheet(isPresented: $showsEpisodes, onDismiss: {
             guard let position = pendingEpisode, let release = model?.release else { return }
             pendingEpisode = nil
-            openPlayback(release, preferredEpisode: position, forceAllowThirdParty: true)
+            openPlayback(release, preferredEpisode: position, forceAllowThirdParty: true, fromEpisodesSheet: true)
         }) {
             if let release = model?.release {
                 ReleaseEpisodesSheet(release: release) { position in
@@ -512,7 +512,8 @@ struct ReleaseDetailView: View {
     private func openPlayback(
         _ release: AnimeRelease,
         preferredEpisode: Int? = nil,
-        forceAllowThirdParty: Bool = false
+        forceAllowThirdParty: Bool = false,
+        fromEpisodesSheet: Bool = false
     ) {
         switch release.watchAccess {
         case .announcement:
@@ -524,6 +525,14 @@ struct ReleaseDetailView: View {
             }
         case .available:
             break
+        }
+        // When System Player (AVPlayerViewController) is selected as default,
+        // open the episodes/dubber/source picker first so the user can confirm
+        // or change their voiceover, source, and episode before fullscreen playback.
+        if environment.playback.preferences.playerEngine == .system, !fromEpisodesSheet {
+            AnixraHaptics.light()
+            showsEpisodes = true
+            return
         }
         AnixraHaptics.watchStart()
         environment.playback.present(release: release, preferredEpisode: preferredEpisode)

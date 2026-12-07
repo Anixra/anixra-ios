@@ -363,7 +363,7 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                if !resumeEntries.isEmpty {
+                if environment.settings.showContinueWatchingOnHome, !resumeEntries.isEmpty {
                     continueRail(resumeEntries)
                 }
                 sectionPicker

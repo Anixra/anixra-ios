@@ -1503,7 +1503,7 @@ struct ProfileView: View {
                     .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(Self.compactWatchedTime(detail.watchedTime))
+                        Text(environment.settings.watchedTimeFormat.format(minutes: detail.watchedTime))
                             .font(.title3.weight(.bold).monospacedDigit())
                         Text("Время просмотра")
                             .font(.caption2)
@@ -2098,7 +2098,7 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 Button {
-                    sheet = .auth(.qr)
+                    sheet = .auth(.password)
                 } label: {
                     Label("Войти по QR-коду", systemImage: "qrcode")
                         .frame(maxWidth: .infinity)

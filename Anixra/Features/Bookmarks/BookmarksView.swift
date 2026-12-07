@@ -302,6 +302,8 @@ struct BookmarksView: View {
                    let requested = BookmarksViewModel.Mode(rawValue: raw) {
                     created.mode = requested
                     environment.router.pendingBookmarksMode = nil
+                } else if let defaultMode = BookmarksViewModel.Mode(rawValue: environment.settings.bookmarksDefaultTab.rawValue) {
+                    created.mode = defaultMode
                 }
                 model = created
                 await created.synchronize(environment)
@@ -605,7 +607,7 @@ struct BookmarksView: View {
                 HStack(spacing: 12) {
                     Button("Войти") { authMode = .password }
                         .buttonStyle(.borderedProminent)
-                    Button("QR-код") { authMode = .qr }
+                    Button("QR-код") { authMode = .password }
                         .buttonStyle(.bordered)
                 }
             }

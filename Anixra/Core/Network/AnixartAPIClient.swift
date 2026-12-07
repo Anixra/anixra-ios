@@ -44,10 +44,11 @@ private struct Endpoint: Sendable {
 actor AnixartAPIClient {
     static let versionCode = 26111702
     static let userAgent = "AnixartApp/11 BETA 3-26111702 (Android 15; SDK 35; arm64-v8a; google sdk_gphone64_arm64; ru)"
-    static let defaultURL = URL(string: "https://api-s.anixsekai.com/")!
-    static let backupURL = URL(string: "https://api.anixsekai.com/")!
+    static let defaultURL = URL(string: "https://api.anixsekai.com/")!
+    static let backupURL = URL(string: "https://api-s.anixsekai.com/")!
 
-    private let session: URLSession
+    private var session: URLSession
+    private var ownsSession = false
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
     private var token: String?
@@ -61,6 +62,28 @@ actor AnixartAPIClient {
     init(session: URLSession = .shared, token: String? = nil) {
         self.session = session
         self.token = token
+    }
+
+    func applyProxy(_ settings: NetworkProxySettings, password: String?) {
+        if ownsSession {
+            session.invalidateAndCancel()
+            ownsSession = false
+        }
+        if settings.isEnabled {
+            session = URLSession(configuration: settings.makeURLSessionConfiguration(password: password))
+            ownsSession = true
+        } else {
+            session = .shared
+            ownsSession = false
+        }
+    }
+
+    /// Tests connectivity against the current mirror (and proxy if enabled), returning latency in ms.
+    func pingConnection() async throws -> (host: String, latencyMs: Int) {
+        let started = Date()
+        _ = try await configUrls()
+        let ms = max(1, Int(Date().timeIntervalSince(started) * 1000))
+        return (baseURL.host ?? baseURL.absoluteString, ms)
     }
 
     func setToken(_ token: String?) {
@@ -92,10 +115,16 @@ actor AnixartAPIClient {
     @discardableResult
     func refreshMirrors() async throws -> ConfigUrls {
         let config = try await configUrls()
-        let valid = config.apiUrls.compactMap { URL(string: $0) }.filter(Self.isTrustedAPI)
-        if !valid.isEmpty {
-            mirrors = valid
-            if !valid.contains(baseURL) { baseURL = valid[0] }
+        let raw = config.apiUrls.compactMap { URL(string: $0) }.filter(Self.isTrustedAPI)
+        // Order shortest host first (primary) + up to 2 backup mirrors for clean automatic failover.
+        var ordered = raw.sorted { ($0.host?.count ?? 999) < ($1.host?.count ?? 999) }
+        for fallback in [Self.defaultURL, Self.backupURL] where !ordered.contains(fallback) {
+            ordered.append(fallback)
+        }
+        let capped = Array(ordered.prefix(3))
+        if !capped.isEmpty {
+            mirrors = capped
+            if !capped.contains(baseURL) { baseURL = capped[0] }
         }
         return config
     }
@@ -1382,6 +1411,7 @@ actor AnixartAPIClient {
         request.httpMethod = endpoint.method.rawValue
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(AnixartSigner.sign(), forHTTPHeaderField: "Sign")
         if endpoint.apiV2 { request.setValue("v2", forHTTPHeaderField: "API-Version") }
 
         switch endpoint.body {

@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 import UIKit
 
@@ -16,7 +17,20 @@ struct AnixraPlayerView: View {
             Color.black.ignoresSafeArea()
 
             if let model = coordinator.viewModel, model.release.id == request.release.id {
-                PlayerStage(model: model)
+                if coordinator.usesSystemPlayer {
+                    SystemPlayerStage(
+                        model: model,
+                        onSwitchToAnixraPlayer: {
+                            AnixraHaptics.tabSwitch()
+                            coordinator.usesSystemPlayer = false
+                        },
+                        onClose: {
+                            coordinator.closePlayer()
+                        }
+                    )
+                } else {
+                    PlayerStage(model: model)
+                }
             } else {
                 VStack(spacing: 14) {
                     ProgressView().tint(.white)
@@ -35,7 +49,8 @@ struct AnixraPlayerView: View {
             if let flag = ProcessInfo.processInfo.environment["ANIXRA_PLAYER_EXPANDED"] {
                 coordinator.preferences.setFillsScreen(flag == "1")
             }
-            if ProcessInfo.processInfo.environment["ANIXRA_PLAYER_FORCE_LANDSCAPE"] == "1" {
+            if ProcessInfo.processInfo.environment["ANIXRA_PLAYER_FORCE_LANDSCAPE"] == "1"
+                || coordinator.preferences.onlyLandscape {
                 OrientationController.shared.requestLandscape()
             }
         }
@@ -225,5 +240,120 @@ private struct PlayerStage: View {
         // Scoped to the controls: showing or hiding them must never animate the
         // video surface.
         .animation(.easeInOut(duration: 0.2), value: model.controlsVisible)
+    }
+}
+
+// MARK: - Native System AVPlayerViewController Mode
+
+private struct SystemPlayerStage: View {
+    let model: PlayerViewModel
+    let onSwitchToAnixraPlayer: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+
+            if let player = model.avPlayer {
+                SystemAVPlayerView(
+                    player: player,
+                    allowsPiP: true,
+                    autoPiP: model.preferences.autoPictureInPicture,
+                    fillsScreen: model.preferences.fillsScreen
+                )
+                .ignoresSafeArea()
+            }
+
+            if let message = model.phase.failureMessage {
+                VStack(spacing: 14) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.title)
+                        .foregroundStyle(.orange)
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                    HStack(spacing: 12) {
+                        Button("Повторить") { model.retry() }
+                            .buttonStyle(.borderedProminent)
+                        Button("Плеер Anixra", action: onSwitchToAnixraPlayer)
+                            .buttonStyle(.bordered)
+                            .tint(.white)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black.opacity(0.82))
+            } else if model.phase.isLoading {
+                VStack(spacing: 12) {
+                    ProgressView().tint(.white)
+                    Text(model.release.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if let loadingTitle = model.phase.loadingTitle {
+                        Text(loadingTitle)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black.opacity(0.75))
+            }
+
+            // Compact top Liquid Glass bar for switching back or closing cleanly.
+            HStack(spacing: 10) {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Закрыть плеер")
+
+                Spacer()
+
+                Button(action: onSwitchToAnixraPlayer) {
+                    Label("Плеер Anixra", systemImage: "slider.horizontal.3")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+        }
+    }
+}
+
+private struct SystemAVPlayerView: UIViewControllerRepresentable {
+    let player: AVPlayer
+    let allowsPiP: Bool
+    let autoPiP: Bool
+    let fillsScreen: Bool
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.showsPlaybackControls = true
+        controller.allowsPictureInPicturePlayback = allowsPiP
+        controller.canStartPictureInPictureAutomaticallyFromInline = autoPiP
+        controller.updatesNowPlayingInfoCenter = false
+        controller.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player {
+            controller.player = player
+        }
+        controller.allowsPictureInPicturePlayback = allowsPiP
+        controller.canStartPictureInPictureAutomaticallyFromInline = autoPiP
+        controller.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect
     }
 }

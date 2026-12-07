@@ -73,6 +73,8 @@ final class AppEnvironment {
     let home: HomePreferences
     /// Theme choice, applied once at the root.
     let appearance: AppearancePreferences
+    /// Unified app settings (haptics, power saving, display style, cache limit, proxy).
+    let settings: AppSettingsStore
     /// One search state for the whole app: the search tab, and the filter
     /// sheets opened from the feeds, all read and write the same query/filter.
     let search: SearchViewModel
@@ -94,6 +96,14 @@ final class AppEnvironment {
         self.session = session
         self.home = HomePreferences()
         self.appearance = AppearancePreferences()
+        let settings = AppSettingsStore()
+        self.settings = settings
+        settings.applyImagePipelineConfiguration()
+        if settings.proxy.isEnabled {
+            let proxySettings = settings.proxy
+            let proxyPassword = KeychainTokenStore.readProxyPassword()
+            Task { await api.applyProxy(proxySettings, password: proxyPassword) }
+        }
         self.search = SearchViewModel(api: api) { [weak session] in
             // Private results are scoped to the account that fetched them; a
             // guest snapshot is never reused after sign-in or logout.

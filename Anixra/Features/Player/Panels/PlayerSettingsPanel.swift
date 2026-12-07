@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PlayerSettingsPanel: View {
     let model: PlayerViewModel
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         ScrollView {
@@ -150,6 +151,30 @@ struct PlayerSettingsPanel: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.45))
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                section("Системный плеер") {
+                    Button {
+                        AnixraHaptics.tabSwitch()
+                        model.closePanel()
+                        environment.playback.usesSystemPlayer = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "play.tv")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text("Открыть в системном плеере iOS")
+                                .font(.system(size: 14, weight: .semibold))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.5))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 section("Сейчас") {

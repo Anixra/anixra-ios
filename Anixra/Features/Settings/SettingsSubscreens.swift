@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// MARK: - Appearance & Home
+// MARK: - Appearance, Navigation & Behavior
 
 struct SettingsAppearanceView: View {
     @Environment(AppEnvironment.self) private var environment
@@ -26,6 +26,7 @@ struct SettingsAppearanceView: View {
                     HStack(spacing: 12) {
                         ForEach(AccentColorPreset.allCases) { preset in
                             Button {
+                                AnixraHaptics.selection()
                                 environment.appearance.setAccentPreset(preset)
                             } label: {
                                 Circle()
@@ -56,6 +57,15 @@ struct SettingsAppearanceView: View {
                     }
                 }
                 .padding(.vertical, 4)
+
+                Picker("Вид релизов", selection: Binding(
+                    get: { environment.settings.releaseDisplayStyle },
+                    set: { environment.settings.setReleaseDisplayStyle($0) }
+                )) {
+                    ForEach(ReleaseDisplayStyle.allCases) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
             } header: {
                 Text("Оформление")
             } footer: {
@@ -63,7 +73,7 @@ struct SettingsAppearanceView: View {
             }
 
             Section {
-                Picker("Вкладка по умолчанию", selection: Binding(
+                Picker("Вкладка Главной по умолчанию", selection: Binding(
                     get: { environment.home.defaultSection },
                     set: { environment.home.setDefaultSection($0) }
                 )) {
@@ -71,14 +81,64 @@ struct SettingsAppearanceView: View {
                         Text(section.title).tag(section)
                     }
                 }
+                Toggle("«Продолжить просмотр» на Главной", isOn: Binding(
+                    get: { environment.settings.showContinueWatchingOnHome },
+                    set: { environment.settings.setShowContinueWatchingOnHome($0) }
+                ))
+                Picker("Вкладка «Моё» по умолчанию", selection: Binding(
+                    get: { environment.settings.bookmarksDefaultTab },
+                    set: { environment.settings.setBookmarksDefaultTab($0) }
+                )) {
+                    ForEach(BookmarksDefaultTab.allCases) { tab in
+                        Text(tab.title).tag(tab)
+                    }
+                }
+                Picker("Время просмотра в профиле", selection: Binding(
+                    get: { environment.settings.watchedTimeFormat },
+                    set: { environment.settings.setWatchedTimeFormat($0) }
+                )) {
+                    ForEach(WatchedTimeFormat.allCases) { format in
+                        Text(format.title).tag(format)
+                    }
+                }
                 LabeledContent("Моя вкладка", value: environment.home.isCustomConfigured ? "Настроена" : "Не настроена")
                 Button("Сбросить настройки Главной", role: .destructive) {
                     environment.home.reset()
                 }
             } header: {
-                Text("Главная")
+                Text("Навигация и разделы")
             } footer: {
-                Text("Выбранная вкладка открывается при запуске приложения.")
+                Text("Выбранная вкладка Главной открывается при запуске приложения.")
+            }
+
+            Section {
+                Toggle("Тактильный отклик (Haptics)", isOn: Binding(
+                    get: { environment.settings.hapticsEnabled },
+                    set: {
+                        environment.settings.setHapticsEnabled($0)
+                        if $0 { AnixraHaptics.selection() }
+                    }
+                ))
+
+                Picker("Экономия энергии", selection: Binding(
+                    get: { environment.settings.powerSavingMode },
+                    set: { environment.settings.setPowerSavingMode($0) }
+                )) {
+                    ForEach(PowerSavingMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+
+                if environment.settings.powerSavingMode == .automatic {
+                    LabeledContent("Режим iOS сейчас") {
+                        Text(environment.settings.isSystemLowPowerMode ? "Энергосбережение активно" : "Обычный")
+                            .foregroundStyle(environment.settings.isSystemLowPowerMode ? .orange : .secondary)
+                    }
+                }
+            } header: {
+                Text("Поведение и энергия")
+            } footer: {
+                Text(environment.settings.powerSavingMode.description)
             }
         }
         .navigationTitle("Оформление")
@@ -90,11 +150,38 @@ struct SettingsAppearanceView: View {
 
 struct SettingsPlaybackView: View {
     @Environment(AppEnvironment.self) private var environment
+    @State private var confirmDeleteAllDownloads = false
+    @State private var resetMessage: String?
 
     var body: some View {
         let preferences = environment.playback.preferences
         Form {
             Section {
+                Picker("Видеоплеер", selection: Binding(
+                    get: { preferences.playerEngine },
+                    set: { preferences.setPlayerEngine($0) }
+                )) {
+                    ForEach(PlayerEngineMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+            } header: {
+                Text("Режим плеера")
+            } footer: {
+                Text(preferences.playerEngine.subtitle)
+            }
+
+            Section {
+                Picker("Приоритет качества", selection: Binding(
+                    get: { preferences.preferredQuality ?? "auto" },
+                    set: { preferences.setPreferredQuality($0 == "auto" ? nil : $0) }
+                )) {
+                    Text("Максимальное (Авто)").tag("auto")
+                    ForEach(PlaybackPreferences.qualityOptions, id: \.self) { quality in
+                        Text(quality).tag(quality)
+                    }
+                }
+
                 Picker("Скорость по умолчанию", selection: Binding(
                     get: { preferences.rate },
                     set: { environment.playback.setRate($0) }
@@ -103,6 +190,16 @@ struct SettingsPlaybackView: View {
                         Text(rateLabel(rate)).tag(rate)
                     }
                 }
+
+                Picker("Шаг перемотки", selection: Binding(
+                    get: { preferences.seekStepSeconds },
+                    set: { preferences.setSeekStepSeconds($0) }
+                )) {
+                    ForEach(PlaybackPreferences.seekSteps, id: \.self) { step in
+                        Text("\(step) с").tag(step)
+                    }
+                }
+
                 Picker("Пропуск заставки", selection: Binding(
                     get: { preferences.openingSkipSeconds },
                     set: { preferences.setOpeningSkipSeconds($0) }
@@ -111,14 +208,49 @@ struct SettingsPlaybackView: View {
                         Text("+\(step) с").tag(step)
                     }
                 }
+
                 Toggle("Следующая серия автоматически", isOn: Binding(
                     get: { preferences.autoPlayNext },
                     set: { environment.playback.setAutoPlayNext($0) }
                 ))
+
+                Toggle("Картинка в картинке (авто)", isOn: Binding(
+                    get: { preferences.autoPictureInPicture },
+                    set: { preferences.setAutoPictureInPicture($0) }
+                ))
+
+                Toggle("Заполнять экран (ландшафт)", isOn: Binding(
+                    get: { preferences.fillsScreen },
+                    set: { preferences.setFillsScreen($0) }
+                ))
+
+                Toggle("Только горизонтальная ориентация", isOn: Binding(
+                    get: { preferences.onlyLandscape },
+                    set: { preferences.setOnlyLandscape($0) }
+                ))
             } header: {
-                Text("Плеер")
+                Text("Воспроизведение")
+            }
+
+            Section {
+                Toggle("Запоминать озвучку и источник", isOn: Binding(
+                    get: { preferences.rememberVoiceoverAndSource },
+                    set: { preferences.setRememberVoiceoverAndSource($0) }
+                ))
+
+                Button("Сбросить запомненные озвучки", role: .destructive) {
+                    preferences.resetRememberedSelections()
+                    AnixraHaptics.voteClear()
+                    resetMessage = "Выбор озвучек и источников сброшен"
+                }
+            } header: {
+                Text("Озвучка и источники")
             } footer: {
-                Text("Озвучка, источник, качество, PiP и масштабирование запоминаются автоматически внутри плеера.")
+                if let resetMessage {
+                    Text(resetMessage)
+                } else {
+                    Text("Для новых тайтлов плеер автоматически выбирает озвучку и источник с наибольшим числом серий (субтитры всегда ниже озвучек).")
+                }
             }
 
             Section("Офлайн-загрузки") {
@@ -126,6 +258,17 @@ struct SettingsPlaybackView: View {
                     get: { preferences.wifiOnlyDownloads },
                     set: { preferences.setWifiOnlyDownloads($0) }
                 ))
+
+                Picker("Качество загрузки", selection: Binding(
+                    get: { preferences.downloadQuality ?? "auto" },
+                    set: { preferences.setDownloadQuality($0 == "auto" ? nil : $0) }
+                )) {
+                    Text("Максимальное").tag("auto")
+                    ForEach(PlaybackPreferences.qualityOptions, id: \.self) { quality in
+                        Text(quality).tag(quality)
+                    }
+                }
+
                 NavigationLink {
                     DownloadsView(releaseID: nil)
                 } label: {
@@ -134,10 +277,27 @@ struct SettingsPlaybackView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+
+                if !environment.downloads.records.isEmpty {
+                    Button("Удалить все загрузки", role: .destructive) {
+                        confirmDeleteAllDownloads = true
+                    }
+                }
             }
         }
         .navigationTitle("Плеер и загрузки")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Удалить все загрузки?", isPresented: $confirmDeleteAllDownloads) {
+            Button("Удалить всё", role: .destructive) {
+                for key in environment.downloads.records.map(\.key) {
+                    environment.downloads.delete(key)
+                }
+                AnixraHaptics.voteClear()
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Все скачанные серии и активные задачи загрузки будут удалены с устройства.")
+        }
     }
 
     private func rateLabel(_ rate: Double) -> String {
@@ -182,13 +342,18 @@ private enum LibraryClearTarget: String, Identifiable {
 struct SettingsDataView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var exportDocument: BookmarkArchiveDocument?
+    @State private var exportFormat: BookmarkExportFormat = .json
     @State private var isExporting = false
     @State private var isImporting = false
     @State private var pendingClear: LibraryClearTarget?
     @State private var dataMessage: String?
+    @State private var diskCacheBytes: Int64 = 0
 
     var body: some View {
         let footprint = environment.library.footprint()
+        let limitBytes = Int64(environment.settings.imageCacheLimit.bytes)
+        let cacheFraction = limitBytes > 0 ? min(1.0, Double(diskCacheBytes) / Double(limitBytes)) : 0
+
         Form {
             Section("Занято на устройстве") {
                 LabeledContent("Закладки") {
@@ -205,11 +370,46 @@ struct SettingsDataView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Кэш изображений")
+                        Spacer()
+                        Text("\(ByteCountFormatter.string(fromByteCount: diskCacheBytes, countStyle: .file)) / \(environment.settings.imageCacheLimit.title)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: cacheFraction)
+                        .tint(cacheFraction > 0.85 ? .orange : Color.accentColor)
+                }
+                .padding(.vertical, 2)
+
+                Picker("Лимит кэша изображений", selection: Binding(
+                    get: { environment.settings.imageCacheLimit },
+                    set: { environment.settings.setImageCacheLimit($0) }
+                )) {
+                    ForEach(ImageCacheLimitMB.allCases) { limit in
+                        Text(limit.title).tag(limit)
+                    }
+                }
             }
 
             Section {
-                Button {
-                    prepareExport()
+                Menu {
+                    Button {
+                        prepareExport(format: .json)
+                    } label: {
+                        Label("JSON (полный бэкап для импорта)", systemImage: "curlybraces")
+                    }
+                    Button {
+                        prepareExport(format: .csv)
+                    } label: {
+                        Label("CSV (таблица)", systemImage: "tablecells")
+                    }
+                    Button {
+                        prepareExport(format: .txt)
+                    } label: {
+                        Label("TXT (читаемый список)", systemImage: "doc.plaintext")
+                    }
                 } label: {
                     Label("Экспортировать закладки", systemImage: "square.and.arrow.up")
                 }
@@ -218,19 +418,30 @@ struct SettingsDataView: View {
                 Button {
                     isImporting = true
                 } label: {
-                    Label("Импортировать закладки", systemImage: "square.and.arrow.down")
+                    Label("Импортировать закладки (JSON)", systemImage: "square.and.arrow.down")
                 }
             } header: {
                 Text("Резервная копия")
             } footer: {
-                Text("Закладки сохраняются в JSON и объединяются по дате изменения без потери локальных записей.")
+                Text("JSON сохраняет закладки для переноса и объединяется по дате изменения без потери локальных записей. CSV и TXT удобны для просмотра или импорта в сторонние сервисы.")
             }
 
             Section {
                 Button("Очистить кэш изображений") {
-                    ImagePipeline.shared.cache.removeAll()
+                    AppSettingsStore.clearImageCache()
+                    diskCacheBytes = AppSettingsStore.currentDiskCacheBytes()
+                    AnixraHaptics.voteClear()
                     dataMessage = "Кэш изображений очищен"
                 }
+
+                Button("Очистить веб-кэш и cookies") {
+                    Task {
+                        await AppSettingsStore.clearWebCaches()
+                        AnixraHaptics.voteClear()
+                        dataMessage = "Веб-кэш и cookies очищены"
+                    }
+                }
+
                 Button("Очистить историю", role: .destructive) {
                     pendingClear = .history
                 }
@@ -250,15 +461,18 @@ struct SettingsDataView: View {
         }
         .navigationTitle("Данные и кэш")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            diskCacheBytes = AppSettingsStore.currentDiskCacheBytes()
+        }
         .fileExporter(
             isPresented: $isExporting,
             document: exportDocument,
-            contentType: .json,
-            defaultFilename: Self.exportFilename()
+            contentType: exportFormat.contentType,
+            defaultFilename: Self.exportFilename(format: exportFormat)
         ) { result in
             switch result {
             case .success:
-                dataMessage = "Закладки сохранены в файл"
+                dataMessage = "Закладки сохранены (\(exportFormat.fileExtension.uppercased()))"
             case .failure(let error):
                 dataMessage = error.localizedDescription
             }
@@ -271,13 +485,12 @@ struct SettingsDataView: View {
                 dataMessage = error.localizedDescription
             }
         }
-        .confirmationDialog(
-            "Удалить данные?",
+        .alert(
+            pendingClear?.confirmTitle ?? "Удалить данные?",
             isPresented: Binding(
                 get: { pendingClear != nil },
                 set: { if !$0 { pendingClear = nil } }
             ),
-            titleVisibility: .visible,
             presenting: pendingClear
         ) { target in
             Button(target.confirmTitle, role: .destructive) { clear(target) }
@@ -299,17 +512,18 @@ struct SettingsDataView: View {
         ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
-    private func prepareExport() {
+    private func prepareExport(format: BookmarkExportFormat) {
         do {
-            let archive = BookmarkArchive(bookmarks: environment.library.bookmarks)
-            exportDocument = BookmarkArchiveDocument(data: try archive.encoded())
+            let data = try format.encode(bookmarks: environment.library.bookmarks)
+            exportFormat = format
+            exportDocument = BookmarkArchiveDocument(data: data)
             isExporting = true
         } catch {
             dataMessage = error.localizedDescription
         }
     }
 
-    private static func exportFilename() -> String {
+    private static func exportFilename(format: BookmarkExportFormat) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
@@ -354,215 +568,6 @@ struct SettingsDataView: View {
             environment.library.clearHistory()
             dataMessage = "История и позиции просмотра удалены"
         }
-    }
-}
-
-// MARK: - Mirrors
-
-struct SettingsMirrorsView: View {
-    @Environment(AppEnvironment.self) private var environment
-    @State private var mirrors: [URL] = []
-    @State private var selectedMirror: URL?
-    @State private var isRefreshing = false
-    @State private var statusMessage: String?
-
-    var body: some View {
-        Form {
-            Section {
-                if mirrors.isEmpty {
-                    HStack {
-                        ProgressView()
-                        Text("Загрузка зеркал…").foregroundStyle(.secondary)
-                    }
-                } else {
-                    Picker("Зеркало API", selection: $selectedMirror) {
-                        ForEach(mirrors, id: \.self) { mirror in
-                            Text(mirror.host ?? mirror.absoluteString).tag(mirror)
-                        }
-                    }
-                    Button {
-                        Task { await refresh() }
-                    } label: {
-                        if isRefreshing {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                Text("Обновление…")
-                            }
-                        } else {
-                            Text("Обновить список")
-                        }
-                    }
-                    .disabled(isRefreshing)
-                }
-            } footer: {
-                Text("При сбое сети клиент автоматически переключается на доступное зеркало.")
-            }
-
-            if let statusMessage {
-                Section {
-                    Text(statusMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .navigationTitle("Зеркала API")
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await refresh() }
-        .onChange(of: selectedMirror) { _, newValue in
-            Task { await environment.api.selectMirror(newValue) }
-            statusMessage = newValue == nil ? "Автоматический выбор зеркала" : "Выбрано \(newValue?.host ?? "")"
-        }
-    }
-
-    private func refresh() async {
-        isRefreshing = true
-        defer { isRefreshing = false }
-        do {
-            try await environment.api.refreshMirrors()
-            let configuration = await environment.api.configuration()
-            mirrors = configuration.mirrors
-            selectedMirror = configuration.selected
-            statusMessage = "Список зеркал обновлён"
-        } catch {
-            statusMessage = error.localizedDescription
-        }
-    }
-}
-
-// MARK: - About & Support Diagnostics
-
-struct SettingsAboutView: View {
-    private var versionString: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String
-        let build = info?["CFBundleVersion"] as? String
-        switch (version, build) {
-        case let (v?, b?) where !v.isEmpty && !b.isEmpty:
-            return "\(v) (\(b))"
-        case let (v?, _) where !v.isEmpty:
-            return v
-        default:
-            return "—"
-        }
-    }
-
-    var body: some View {
-        Form {
-            Section("Anixra") {
-                LabeledContent("Версия", value: versionString)
-                if let url = URL(string: "https://github.com/Anixra/anixra-ios") {
-                    Link(destination: url) {
-                        Label("Репозиторий GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
-                    }
-                }
-            }
-
-            Section {
-                NavigationLink {
-                    SettingsDiagnosticsView()
-                } label: {
-                    Label("Диагностика для поддержки", systemImage: "stethoscope")
-                }
-            } footer: {
-                Text("Техническая информация о сборке, зеркале и последних ошибках сети без токенов и личных данных.")
-            }
-        }
-        .navigationTitle("О приложении")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-struct SettingsDiagnosticsView: View {
-    @Environment(AppEnvironment.self) private var environment
-    @State private var diagnostics: DiagnosticsReport?
-    @State private var diagnosticsMessage: String?
-
-    var body: some View {
-        Form {
-            Section {
-                if let diagnostics {
-                    LabeledContent("Версия", value: "\(diagnostics.appVersion) (\(diagnostics.build))")
-                    LabeledContent("Bundle ID", value: Bundle.main.bundleIdentifier ?? "app.anixra.ios")
-                    LabeledContent("API", value: "11 BETA 3 · \(diagnostics.apiVersionCode)")
-                    LabeledContent("Зеркало", value: "\(diagnostics.mirrorHost) · из \(diagnostics.mirrorCount)")
-                    LabeledContent("Режим", value: diagnostics.account)
-                    if diagnostics.failures.isEmpty {
-                        LabeledContent("Ошибки", value: "Не было")
-                    } else {
-                        ForEach(diagnostics.failures.suffix(5)) { failure in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(failure.path)
-                                    .font(.footnote.monospaced())
-                                Text("\(failure.reason) · \(failure.host) · \(failure.date.formatted(date: .omitted, time: .standard))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                        if diagnostics.failures.count > 5 {
-                            Text("Ещё \(diagnostics.failures.count - 5) в скопированном отчёте")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Button {
-                        UIPasteboard.general.string = diagnostics.text()
-                        diagnosticsMessage = "Отчёт скопирован"
-                    } label: {
-                        Label("Скопировать отчёт", systemImage: "doc.on.doc")
-                    }
-                    Button {
-                        Task {
-                            await environment.api.clearFailures()
-                            await loadDiagnostics()
-                            diagnosticsMessage = "Список ошибок очищен"
-                        }
-                    } label: {
-                        Label("Очистить список ошибок", systemImage: "trash")
-                    }
-                    .disabled(diagnostics.failures.isEmpty)
-                } else {
-                    HStack {
-                        ProgressView()
-                        Text("Сбор диагностики…").foregroundStyle(.secondary)
-                    }
-                }
-                if let diagnosticsMessage {
-                    Text(diagnosticsMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            } footer: {
-                Text("Отчёт не содержит токенов, query-параметров, заголовков и тел запросов.")
-            }
-        }
-        .navigationTitle("Диагностика")
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await loadDiagnostics() }
-    }
-
-    private func loadDiagnostics() async {
-        let configuration = await environment.api.configuration()
-        let failures = await environment.api.recentFailures()
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
-        let build = info?["CFBundleVersion"] as? String ?? "—"
-        let account: String
-        if environment.session.isSignedIn, let profile = environment.session.profile {
-            account = "аккаунт ID \(profile.id)"
-        } else {
-            account = "гость"
-        }
-        diagnostics = DiagnosticsReport(
-            appVersion: version,
-            build: build,
-            apiVersionCode: AnixartAPIClient.versionCode,
-            mirrorHost: configuration.selected.host ?? "—",
-            mirrorCount: configuration.mirrors.count,
-            account: account,
-            failures: failures
-        )
     }
 }
 
@@ -652,36 +657,24 @@ struct SettingsNotificationPreferencesView: View {
         do {
             prefs = try await environment.api.notificationPreferences()
         } catch {
-            errorMessage = descriptiveMessage(for: error)
+            if !(error is CancellationError) {
+                errorMessage = descriptiveMessage(for: error)
+            }
         }
     }
 
     private func flip(_ toggle: NotificationPreferenceToggle) async {
-        guard prefs != nil else { return }
+        guard busyToggle == nil else { return }
         busyToggle = toggle
         errorMessage = nil
         defer { busyToggle = nil }
-        applyLocalFlip(toggle)
         do {
-            _ = try await environment.api.toggleNotificationPreference(toggle)
+            try await environment.api.toggleNotificationPreference(toggle)
+            prefs = try await environment.api.notificationPreferences()
         } catch {
-            applyLocalFlip(toggle)
-            errorMessage = descriptiveMessage(for: error)
+            if !(error is CancellationError) {
+                errorMessage = descriptiveMessage(for: error)
+            }
         }
-    }
-
-    private func applyLocalFlip(_ toggle: NotificationPreferenceToggle) {
-        guard var current = prefs else { return }
-        switch toggle {
-        case .episode: current.isEpisodeNotificationsEnabled.toggle()
-        case .firstEpisode: current.isFirstEpisodeNotificationEnabled.toggle()
-        case .relatedRelease: current.isRelatedReleaseNotificationsEnabled.toggle()
-        case .reportProcess: current.isReportProcessNotificationsEnabled.toggle()
-        case .comment: current.isCommentNotificationsEnabled.toggle()
-        case .myCollectionComment: current.isMyCollectionCommentNotificationsEnabled.toggle()
-        case .article: current.isArticleNotificationsEnabled.toggle()
-        case .myArticleComment: current.isMyArticleCommentNotificationsEnabled.toggle()
-        }
-        prefs = current
     }
 }

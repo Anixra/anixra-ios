@@ -9,14 +9,19 @@ final class PlaybackPreferences {
     static let rates: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
     static let seekSteps: [Int] = [5, 10, 15, 30]
     static let openingSkipOptions: [Int] = [60, 85, 90, 120]
+    static let qualityOptions: [String] = ["1080p", "720p", "480p", "360p"]
 
     private(set) var preferredDubberID: Int?
     private(set) var preferredSourceID: Int?
     private(set) var preferredQuality: String?
+    private(set) var downloadQuality: String?
+    private(set) var playerEngine: PlayerEngineMode
     private(set) var rate: Double
     private(set) var autoPlayNext: Bool
     private(set) var autoPictureInPicture: Bool
     private(set) var fillsScreen: Bool
+    private(set) var onlyLandscape: Bool
+    private(set) var rememberVoiceoverAndSource: Bool
     private(set) var seekStepSeconds: Int
     private(set) var openingSkipSeconds: Int
     private(set) var wifiOnlyDownloads: Bool
@@ -31,10 +36,14 @@ final class PlaybackPreferences {
         static let releaseDubbers = "playback.releaseDubber.v1"
         static let releaseSources = "playback.releaseSource.v1"
         static let quality = "playback.quality.v1"
+        static let downloadQuality = "downloads.quality.v1"
+        static let playerEngine = "playback.engine.v1"
         static let rate = "playback.rate.v1"
         static let autoPlayNext = "playback.autoNext.v1"
         static let autoPiP = "playback.autoPiP.v1"
         static let fillsScreen = "playback.fillsScreen.v1"
+        static let onlyLandscape = "playback.onlyLandscape.v1"
+        static let rememberVoiceover = "playback.rememberVoiceover.v1"
         static let seekStep = "playback.seekStep.v1"
         static let openingSkip = "playback.openingSkip.v1"
         static let wifiOnlyDownloads = "downloads.wifiOnly.v1"
@@ -49,11 +58,15 @@ final class PlaybackPreferences {
         releaseDubberIDs = defaults.dictionary(forKey: Key.releaseDubbers) as? [String: Int] ?? [:]
         releaseSourceIDs = defaults.dictionary(forKey: Key.releaseSources) as? [String: Int] ?? [:]
         preferredQuality = defaults.string(forKey: Key.quality)
+        downloadQuality = defaults.string(forKey: Key.downloadQuality)
+        playerEngine = PlayerEngineMode(rawValue: defaults.string(forKey: Key.playerEngine) ?? "") ?? .anixra
         let storedRate = defaults.object(forKey: Key.rate) as? Double ?? 1
         rate = Self.rates.contains(storedRate) ? storedRate : 1
         autoPlayNext = defaults.object(forKey: Key.autoPlayNext) as? Bool ?? true
         autoPictureInPicture = defaults.object(forKey: Key.autoPiP) as? Bool ?? false
         fillsScreen = defaults.object(forKey: Key.fillsScreen) as? Bool ?? false
+        onlyLandscape = defaults.object(forKey: Key.onlyLandscape) as? Bool ?? false
+        rememberVoiceoverAndSource = defaults.object(forKey: Key.rememberVoiceover) as? Bool ?? true
         let storedStep = defaults.object(forKey: Key.seekStep) as? Int ?? 10
         seekStepSeconds = Self.seekSteps.contains(storedStep) ? storedStep : 10
         let storedOpening = defaults.object(forKey: Key.openingSkip) as? Int ?? 85
@@ -106,6 +119,7 @@ final class PlaybackPreferences {
     /// watch history for this release. Unwatched titles return `nil` so
     /// `PlaybackSelectionPolicy` auto-selects by episode count (voiceovers first).
     func resolvedPreferredDubberID(for releaseID: Int, hasWatched: Bool) -> Int? {
+        guard rememberVoiceoverAndSource else { return nil }
         if let perRelease = preferredDubberID(for: releaseID) {
             return perRelease
         }
@@ -113,6 +127,7 @@ final class PlaybackPreferences {
     }
 
     func resolvedPreferredSourceID(for releaseID: Int, hasWatched: Bool) -> Int? {
+        guard rememberVoiceoverAndSource else { return nil }
         if let perRelease = preferredSourceID(for: releaseID) {
             return perRelease
         }
@@ -122,6 +137,37 @@ final class PlaybackPreferences {
     func setPreferredQuality(_ quality: String?) {
         preferredQuality = quality
         defaults.set(quality, forKey: Key.quality)
+    }
+
+    func setDownloadQuality(_ quality: String?) {
+        downloadQuality = quality
+        defaults.set(quality, forKey: Key.downloadQuality)
+    }
+
+    func setPlayerEngine(_ value: PlayerEngineMode) {
+        playerEngine = value
+        defaults.set(value.rawValue, forKey: Key.playerEngine)
+    }
+
+    func setOnlyLandscape(_ value: Bool) {
+        onlyLandscape = value
+        defaults.set(value, forKey: Key.onlyLandscape)
+    }
+
+    func setRememberVoiceoverAndSource(_ value: Bool) {
+        rememberVoiceoverAndSource = value
+        defaults.set(value, forKey: Key.rememberVoiceover)
+    }
+
+    func resetRememberedSelections() {
+        preferredDubberID = nil
+        preferredSourceID = nil
+        releaseDubberIDs = [:]
+        releaseSourceIDs = [:]
+        defaults.removeObject(forKey: Key.dubber)
+        defaults.removeObject(forKey: Key.source)
+        defaults.removeObject(forKey: Key.releaseDubbers)
+        defaults.removeObject(forKey: Key.releaseSources)
     }
 
     func setRate(_ value: Double) {

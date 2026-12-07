@@ -1,0 +1,130 @@
+import Foundation
+import Testing
+@testable import Anixra
+
+@Suite("Stage 8 Block 1: Settings, System Player, Power Saving & Proxy")
+struct Stage8SettingsAndSystemPlayerTests {
+
+    @Test("WatchedTimeFormat formats days+hours and hours-only cleanly")
+    func watchedTimeFormats() {
+        #expect(WatchedTimeFormat.daysAndHours.format(minutes: 0) == "0 ч")
+        #expect(WatchedTimeFormat.daysAndHours.format(minutes: 180) == "3 ч")
+        #expect(WatchedTimeFormat.daysAndHours.format(minutes: 24 * 60) == "1 д")
+        #expect(WatchedTimeFormat.daysAndHours.format(minutes: 50 * 60) == "2 д 2 ч")
+        #expect(WatchedTimeFormat.hoursOnly.format(minutes: 50 * 60) == "50 ч")
+    }
+
+    @Test("NetworkProxySettings validates host/port and builds URLSessionConfiguration")
+    func proxyConfigurationBuilder() {
+        let disabled = NetworkProxySettings(type: .none, host: "127.0.0.1", port: 8080, username: "")
+        #expect(!disabled.isEnabled)
+        #expect(disabled.makeURLSessionConfiguration(password: nil).proxyConfigurations.isEmpty)
+
+        let invalidPort = NetworkProxySettings(type: .http, host: "127.0.0.1", port: 0, username: "")
+        #expect(!invalidPort.isEnabled)
+
+        let httpProxy = NetworkProxySettings(type: .http, host: "proxy.example.com", port: 8080, username: "user")
+        #expect(httpProxy.isEnabled)
+        #expect(httpProxy.makeURLSessionConfiguration(password: "secret").proxyConfigurations.count == 1)
+
+        let socksProxy = NetworkProxySettings(type: .socks5, host: "127.0.0.1", port: 1080, username: "")
+        #expect(socksProxy.isEnabled)
+        #expect(socksProxy.makeURLSessionConfiguration(password: nil).proxyConfigurations.count == 1)
+    }
+
+    @Test("AppUpdateChecker compares semantic versions accurately")
+    func updateVersionComparison() {
+        #expect(AppUpdateChecker.isNewer(latest: "2.3.0", current: "2.2.9") == true)
+        #expect(AppUpdateChecker.isNewer(latest: "1.0.1", current: "1.0.0") == true)
+        #expect(AppUpdateChecker.isNewer(latest: "1.0.0", current: "1.0.0") == false)
+        #expect(AppUpdateChecker.isNewer(latest: "1.0.0", current: "1.2.0") == false)
+        #expect(AppUpdateChecker.isNewer(latest: "2.0", current: "1.9.9") == true)
+    }
+
+    @Test("PlaybackPreferences persists playerEngine, onlyLandscape, rememberVoiceover and resets selections")
+    @MainActor
+    func playbackPreferencesExtensions() {
+        let suite = "anixra.test.stage8.playback.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let prefs = PlaybackPreferences(defaults: defaults)
+        #expect(prefs.playerEngine == .anixra)
+        #expect(prefs.onlyLandscape == false)
+        #expect(prefs.rememberVoiceoverAndSource == true)
+        #expect(prefs.downloadQuality == nil)
+
+        prefs.setPlayerEngine(.system)
+        prefs.setOnlyLandscape(true)
+        prefs.setDownloadQuality("720p")
+        prefs.setPreferredDubber(12, for: 500)
+        prefs.setPreferredSource(3, for: 500)
+        #expect(prefs.resolvedPreferredDubberID(for: 500, hasWatched: true) == 12)
+
+        prefs.setRememberVoiceoverAndSource(false)
+        #expect(prefs.resolvedPreferredDubberID(for: 500, hasWatched: true) == nil)
+        #expect(prefs.resolvedPreferredSourceID(for: 500, hasWatched: true) == nil)
+
+        prefs.setRememberVoiceoverAndSource(true)
+        prefs.resetRememberedSelections()
+        #expect(prefs.preferredDubberID(for: 500) == nil)
+        #expect(prefs.preferredSourceID(for: 500) == nil)
+
+        let reloaded = PlaybackPreferences(defaults: defaults)
+        #expect(reloaded.playerEngine == .system)
+        #expect(reloaded.onlyLandscape == true)
+        #expect(reloaded.downloadQuality == "720p")
+    }
+
+    @Test("AppSettingsStore persists haptics, powerSaving, displayStyle and cache limit")
+    @MainActor
+    func settingsStorePersistence() {
+        let suite = "anixra.test.stage8.settings.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = AppSettingsStore(defaults: defaults)
+        #expect(store.hapticsEnabled == true)
+        #expect(store.powerSavingMode == .automatic)
+        #expect(store.releaseDisplayStyle == .cards)
+
+        store.setHapticsEnabled(false)
+        #expect(AnixraHaptics.isEnabled == false)
+        store.setHapticsEnabled(true)
+        #expect(AnixraHaptics.isEnabled == true)
+
+        store.setPowerSavingMode(.enabled)
+        #expect(store.isPowerSavingActive == true)
+        store.setPowerSavingMode(.disabled)
+        #expect(store.isPowerSavingActive == false)
+
+        store.setReleaseDisplayStyle(.list)
+        store.setBookmarksDefaultTab(.history)
+        store.setShowContinueWatchingOnHome(false)
+        store.setWatchedTimeFormat(.hoursOnly)
+        store.setImageCacheLimit(.gb1)
+
+        let reloaded = AppSettingsStore(defaults: defaults)
+        #expect(reloaded.releaseDisplayStyle == .list)
+        #expect(reloaded.bookmarksDefaultTab == .history)
+        #expect(reloaded.showContinueWatchingOnHome == false)
+        #expect(reloaded.watchedTimeFormat == .hoursOnly)
+        #expect(reloaded.imageCacheLimit == .gb1)
+    }
+
+    @Test("BookmarkExportFormat builds valid CSV and grouped TXT")
+    func bookmarkExportFormats() throws {
+        let json = #"{"id": 101, "title_ru": "Атака, \"титанов\"", "title_original": "Shingeki", "year": "2013", "grade": 4.9}"#
+        let release = try JSONDecoder().decode(AnimeRelease.self, from: Data(json.utf8))
+        let record = BookmarkRecord(release: release, status: .watching, updatedAt: Date())
+
+        let csv = BookmarkExportFormat.buildCSV([record])
+        #expect(csv.contains("id,title,original_title,status,year,grade"))
+        #expect(csv.contains("\"Атака, \"\"титанов\"\"\""))
+        #expect(csv.contains("Смотрю"))
+
+        let txt = BookmarkExportFormat.buildTXT([record])
+        #expect(txt.contains("=== Смотрю (1) ==="))
+        #expect(txt.contains("https://anixart.tv/release/101"))
+    }
+}

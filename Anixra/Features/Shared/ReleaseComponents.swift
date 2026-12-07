@@ -105,6 +105,7 @@ struct ReleaseCard: View {
 
 struct ReleaseGrid: View {
     let releases: [AnimeRelease]
+    @Environment(AppEnvironment.self) private var environment
 
     /// Adaptive columns that stay two-up on a phone and never exceed a
     /// comfortable poster width on wider screens.
@@ -113,16 +114,76 @@ struct ReleaseGrid: View {
     ]
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-            ForEach(releases) { release in
-                ReleaseCard(release: release)
-                    .id(release.id)
+        Group {
+            if environment.settings.releaseDisplayStyle == .list {
+                LazyVStack(spacing: 10) {
+                    ForEach(releases) { release in
+                        ReleaseListRow(release: release)
+                            .id(release.id)
+                    }
+                }
+            } else {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                    ForEach(releases) { release in
+                        ReleaseCard(release: release)
+                            .id(release.id)
+                    }
+                }
             }
         }
         // Lets `scrollPosition(id:)` and ScrollViewReader restore a feed's
         // last visible release when the user switches between sub-feeds.
         .scrollTargetLayout()
         .padding(.horizontal, 16)
+    }
+}
+
+private struct ReleaseListRow: View {
+    let release: AnimeRelease
+
+    var body: some View {
+        NavigationLink(value: AppRoute.release(release.id)) {
+            HStack(alignment: .top, spacing: 12) {
+                Color.clear
+                    .frame(width: 68, height: 98)
+                    .overlay { PosterImage(url: release.imageURL) }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(release.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    HStack(spacing: 8) {
+                        if let grade = release.grade, grade > 0 {
+                            Label(grade.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.yellow)
+                        }
+                        let meta = [release.year, release.category?.name].compactMap { $0 }.joined(separator: " • ")
+                        if !meta.isEmpty {
+                            Text(meta)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    if !release.genres.isEmpty {
+                        Text(release.genres)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(10)
+            .anixraCardSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
     }
 }
 

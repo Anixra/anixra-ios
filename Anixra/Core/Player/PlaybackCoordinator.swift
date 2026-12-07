@@ -17,6 +17,7 @@ struct PlaybackRequest: Identifiable {
 final class PlaybackCoordinator {
     var presentedRequest: PlaybackRequest?
     var externalPlatformsRelease: AnimeRelease?
+    var usesSystemPlayer: Bool = false
     private(set) var viewModel: PlayerViewModel?
 
     let pictureInPicture = PictureInPictureManager()
@@ -54,6 +55,7 @@ final class PlaybackCoordinator {
 
     func open(_ request: PlaybackRequest) {
         currentRequest = request
+        usesSystemPlayer = preferences.playerEngine == .system
         if let viewModel, viewModel.release.id == request.release.id, viewModel.isSessionActive {
             // A live session (PiP keeps it alive after the cover closes) must
             // honour the episode the user just asked for instead of silently

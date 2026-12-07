@@ -14,6 +14,7 @@ enum AuthMode: Int, Identifiable {
 
 struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
+    @State private var showsProfileEdit = false
 
     var body: some View {
         Form {
@@ -21,7 +22,7 @@ struct SettingsView: View {
                 NavigationLink {
                     SettingsAppearanceView()
                 } label: {
-                    Label("Оформление и Главная", systemImage: "paintbrush")
+                    Label("Оформление и интерфейс", systemImage: "paintbrush")
                 }
 
                 NavigationLink {
@@ -41,6 +42,23 @@ struct SettingsView: View {
                 }
             }
 
+            if environment.session.isSignedIn, let profile = environment.session.profile {
+                Section("Аккаунт") {
+                    Button {
+                        showsProfileEdit = true
+                    } label: {
+                        Label("Профиль, соцсети и приватность", systemImage: "person.crop.circle")
+                    }
+                    .foregroundStyle(.primary)
+                }
+                .sheet(isPresented: $showsProfileEdit) {
+                    ProfileEditView(initialLogin: profile.login, initialStatus: "") {
+                        // Profile refreshed on next visit
+                    }
+                    .environment(environment)
+                }
+            }
+
             Section("Данные и сеть") {
                 NavigationLink {
                     SettingsDataView()
@@ -49,9 +67,17 @@ struct SettingsView: View {
                 }
 
                 NavigationLink {
-                    SettingsMirrorsView()
+                    SettingsNetworkView()
                 } label: {
-                    Label("Зеркала API", systemImage: "network")
+                    LabeledContent {
+                        if environment.settings.proxy.isEnabled {
+                            Text(environment.settings.proxy.type.title)
+                                .font(.caption)
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    } label: {
+                        Label("Сеть, зеркала и прокси", systemImage: "network")
+                    }
                 }
             }
 
@@ -127,11 +153,19 @@ struct AuthView: View {
                         .disabled(login.isEmpty || password.isEmpty || isLoading || environment.session.isBusy)
                     }
                 } else {
+                    Section {
+                        Text("Откройте Anixart на Android → Вход → Войти по QR-коду и отсканируйте этот код.")
+                    } header: {
+                        Text("Как войти")
+                    }
+
                     if let qr {
-                        QrLoginView(model: qr, session: environment.session, onSuccess: { dismiss() })
+                        QrLoginView(model: qr, onSuccess: { dismiss() })
                     } else {
-                        Button("Показать QR-код") {
-                            qr = QrLoginViewModel(sessionStore: environment.session)
+                        Section {
+                            Button("Показать QR-код") {
+                                qr = QrLoginViewModel(sessionStore: environment.session)
+                            }
                         }
                     }
                 }
@@ -227,6 +261,9 @@ final class QrLoginViewModel {
             } else if response.code == 0, response.status == 1 {
                 scanned = true
                 statusText = "QR отсканирован, подтвердите вход на устройстве"
+            } else if response.code == 1 {
+                statusText = "Сервер отклонил QR-сессию. Создайте новый код."
+                pollTask?.cancel()
             } else if response.code == 2 {
                 statusText = "Код истёк, создайте новый"
                 pollTask?.cancel()
@@ -262,7 +299,6 @@ final class QrLoginViewModel {
 
 private struct QrLoginView: View {
     @Bindable var model: QrLoginViewModel
-    let session: SessionStore
     let onSuccess: () -> Void
 
     var body: some View {
@@ -300,15 +336,15 @@ private struct QrLoginView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+                Text("Код действует 10 минут. Если истёк — нажмите «Обновить».")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                LabeledContent("Статус", value: model.statusText)
             } else {
                 Text(model.statusText)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button("Создать QR-код ещё раз") { Task { await model.create() } }
-            }
-            LabeledContent("Статус", value: model.statusText)
-            if let key = model.deviceKey {
-                LabeledContent("Ключ", value: key)
             }
             if model.qrImage != nil, !model.isConfirmed {
                 Button("Обновить QR-код") {

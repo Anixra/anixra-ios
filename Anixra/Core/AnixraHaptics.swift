@@ -8,34 +8,39 @@ import UIKit
 /// (automatically respects Settings → Sounds & Haptics → System Haptics).
 @MainActor
 enum AnixraHaptics {
+    /// Controlled by `AppSettingsStore.hapticsEnabled` (defaults to `true`).
+    static var isEnabled: Bool = true
+
     private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
     private static let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
     private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
     private static let lightGenerator = UIImpactFeedbackGenerator(style: .light)
     private static let notificationGenerator = UINotificationFeedbackGenerator()
 
+    private static func fire(_ generator: UIImpactFeedbackGenerator, intensity: CGFloat) {
+        guard isEnabled else { return }
+        generator.impactOccurred(intensity: intensity)
+        generator.prepare()
+    }
+
     // MARK: - Dock & Navigation
 
     /// Subtle touch-down cushion when placing a finger on the Liquid Glass dock.
     static func dockTouchDown() {
-        softGenerator.impactOccurred(intensity: 0.48)
-        softGenerator.prepare()
+        fire(softGenerator, intensity: 0.48)
     }
 
     /// Tactile detent tick each time the Liquid Glass lens slides over a new tab slot.
     static func dockBubbleSlide() {
-        rigidGenerator.impactOccurred(intensity: 0.66)
-        rigidGenerator.prepare()
+        fire(rigidGenerator, intensity: 0.66)
     }
 
     /// Re-tapping the already-open tab in the dock (popping to root vs already at root).
     static func dockRetap(isAtRoot: Bool) {
         if isAtRoot {
-            softGenerator.impactOccurred(intensity: 0.54)
-            softGenerator.prepare()
+            fire(softGenerator, intensity: 0.54)
         } else {
-            mediumGenerator.impactOccurred(intensity: 0.72)
-            mediumGenerator.prepare()
+            fire(mediumGenerator, intensity: 0.72)
         }
     }
 
@@ -44,76 +49,64 @@ enum AnixraHaptics {
     /// - Search tab (expanding the glass search bar): deeper elastic press.
     static func dockTab(isSearch: Bool) {
         if isSearch {
-            mediumGenerator.impactOccurred(intensity: 0.88)
-            mediumGenerator.prepare()
+            fire(mediumGenerator, intensity: 0.88)
         } else {
-            rigidGenerator.impactOccurred(intensity: 0.76)
-            rigidGenerator.prepare()
+            fire(rigidGenerator, intensity: 0.76)
         }
     }
 
     /// Playful, confident click for the "Ещё случайный" dock accessory / Random tile.
     static func dockRandomRoll() {
-        rigidGenerator.impactOccurred(intensity: 0.92)
-        rigidGenerator.prepare()
+        fire(rigidGenerator, intensity: 0.92)
     }
 
     /// Sub-tab / glass segmented pill / filter chip switch (gentler than the main dock).
     static func tabSwitch() {
-        rigidGenerator.impactOccurred(intensity: 0.56)
-        rigidGenerator.prepare()
+        fire(rigidGenerator, intensity: 0.56)
     }
 
     // MARK: - Semantic Content Actions
 
     /// Upvote, add to favorites, subscribe.
     static func voteUp() {
-        mediumGenerator.impactOccurred(intensity: 0.76)
-        mediumGenerator.prepare()
+        fire(mediumGenerator, intensity: 0.76)
     }
 
     /// Downvote — physically softer and lower than upvote.
     static func voteDown() {
-        softGenerator.impactOccurred(intensity: 0.64)
-        softGenerator.prepare()
+        fire(softGenerator, intensity: 0.64)
     }
 
     /// Removing a vote, unfavoriting, unsubscribing — light release.
     static func voteClear() {
-        softGenerator.impactOccurred(intensity: 0.42)
-        softGenerator.prepare()
+        fire(softGenerator, intensity: 0.42)
     }
 
     /// Saving a release into a bookmark list.
     static func bookmark() {
-        mediumGenerator.impactOccurred(intensity: 0.78)
-        mediumGenerator.prepare()
+        fire(mediumGenerator, intensity: 0.78)
     }
 
     /// 1...5 star release rating: subtly scales reward feel with star count.
     static func starRating(_ stars: Int) {
         let clamped = min(max(stars, 1), 5)
         let intensity = 0.48 + Double(clamped) * 0.095
-        mediumGenerator.impactOccurred(intensity: intensity)
-        mediumGenerator.prepare()
+        fire(mediumGenerator, intensity: intensity)
     }
 
     /// Starting playback ("Смотреть" / "Продолжить просмотр").
     static func watchStart() {
-        mediumGenerator.impactOccurred(intensity: 0.85)
-        mediumGenerator.prepare()
+        fire(mediumGenerator, intensity: 0.85)
     }
 
     /// Discrete player gestures/buttons (±10s skip, skip opening, next/prev episode).
     static func playerAction() {
-        lightGenerator.impactOccurred(intensity: 0.72)
-        lightGenerator.prepare()
+        fire(lightGenerator, intensity: 0.72)
     }
 
     /// Crossing the swipe-down dismiss threshold in full-screen media viewer.
     static func lightboxThreshold() {
-        softGenerator.impactOccurred(intensity: 0.68)
-        softGenerator.prepare()
+        fire(softGenerator, intensity: 0.68)
     }
 
     // MARK: - General Primitives
@@ -123,21 +116,21 @@ enum AnixraHaptics {
     }
 
     static func light() {
-        lightGenerator.impactOccurred(intensity: 0.72)
-        lightGenerator.prepare()
+        fire(lightGenerator, intensity: 0.72)
     }
 
     static func medium() {
-        mediumGenerator.impactOccurred(intensity: 0.85)
-        mediumGenerator.prepare()
+        fire(mediumGenerator, intensity: 0.85)
     }
 
     static func success() {
+        guard isEnabled else { return }
         notificationGenerator.notificationOccurred(.success)
         notificationGenerator.prepare()
     }
 
     static func error() {
+        guard isEnabled else { return }
         notificationGenerator.notificationOccurred(.error)
         notificationGenerator.prepare()
     }

@@ -632,6 +632,7 @@ private struct InterestingCard: View {
     let item: DiscoverInteresting
     var isActive: Bool = false
     var progress: Double = 0
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -641,7 +642,7 @@ private struct InterestingCard: View {
                 PosterImage(url: item.imageURL)
             }
             .overlay {
-                if isActive, !reduceMotion, let videoURL = item.animationURL {
+                if isActive, !reduceMotion, !environment.settings.isPowerSavingActive, let videoURL = item.animationURL {
                     LoopingBannerVideoView(url: videoURL)
                         .allowsHitTesting(false)
                 }
