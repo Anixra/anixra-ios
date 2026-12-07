@@ -130,7 +130,7 @@ struct APIDiagnosticsTests {
         let failures = await client.recentFailures()
         #expect(failures.count == 1)
         #expect(failures.first?.path == "feed/latest")
-        #expect(failures.first?.host == "api-s.anixsekai.com")
+        #expect(failures.first?.host == AnixartAPIClient.defaultURL.host)
         #expect(failures.first?.reason == "Anixart 401")
 
         await client.clearFailures()
