@@ -171,8 +171,8 @@ private struct ReleaseListRow: View {
                         }
                     }
 
-                    if !release.genres.isEmpty {
-                        Text(release.genres)
+                    if let genres = release.genres, !genres.isEmpty {
+                        Text(genres)
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
