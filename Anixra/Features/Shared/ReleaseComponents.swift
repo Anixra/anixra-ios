@@ -157,8 +157,8 @@ private struct ReleaseListRow: View {
                         .multilineTextAlignment(.leading)
 
                     HStack(spacing: 8) {
-                        if let grade = release.grade, grade > 0 {
-                            Label(grade.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+                        if release.grade > 0 {
+                            Label(release.grade.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
                                 .font(.caption.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(.yellow)
                         }

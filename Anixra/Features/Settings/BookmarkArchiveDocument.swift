@@ -64,7 +64,7 @@ enum BookmarkExportFormat: String, CaseIterable, Identifiable, Sendable {
                 escapeCSV(r.titleOriginal ?? ""),
                 escapeCSV(item.status.title),
                 escapeCSV(r.year ?? ""),
-                r.grade.map { String(format: "%.1f", $0) } ?? ""
+                r.grade > 0 ? String(format: "%.1f", r.grade) : ""
             ]
             lines.append(fields.joined(separator: ","))
         }
