@@ -1411,7 +1411,6 @@ actor AnixartAPIClient {
         request.httpMethod = endpoint.method.rawValue
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(AnixartSigner.sign(), forHTTPHeaderField: "Sign")
         if endpoint.apiV2 { request.setValue("v2", forHTTPHeaderField: "API-Version") }
 
         switch endpoint.body {
