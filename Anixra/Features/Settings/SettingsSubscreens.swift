@@ -66,6 +66,25 @@ struct SettingsAppearanceView: View {
                         Text(style.title).tag(style)
                     }
                 }
+
+                NavigationLink {
+                    SettingsAppIconView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(environment.settings.appIcon.previewAssetName)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 34, height: 34)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Иконка приложения")
+                                .foregroundStyle(.primary)
+                            Text(environment.settings.appIcon.title)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
             } header: {
                 Text("Оформление")
             } footer: {
@@ -143,6 +162,111 @@ struct SettingsAppearanceView: View {
         }
         .navigationTitle("Оформление")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - App Icon Picker (Никсея Mascot Collection)
+
+struct SettingsAppIconView: View {
+    @Environment(AppEnvironment.self) private var environment
+    @State private var isChanging = false
+    @State private var errorMessage: String?
+
+    private let columns = [
+        GridItem(.adaptive(minimum: 94, maximum: 120), spacing: 14, alignment: .top)
+    ]
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 22) {
+                ForEach(AppIconOption.Category.allCases) { category in
+                    let items = AppIconOption.allCases.filter { $0.category == category }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(category.title)
+                            .font(.headline)
+                            .padding(.horizontal, 4)
+
+                        LazyVGrid(columns: columns, spacing: 16) {
+                            ForEach(items) { option in
+                                iconTile(option)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 16)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Иконка приложения")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Иконка приложения", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK") { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private func iconTile(_ option: AppIconOption) -> some View {
+        let isSelected = environment.settings.appIcon == option
+        return Button {
+            guard !isChanging, !isSelected else { return }
+            Task {
+                isChanging = true
+                defer { isChanging = false }
+                do {
+                    try await environment.settings.setAppIcon(option)
+                    AnixraHaptics.bookmark()
+                } catch {
+                    AnixraHaptics.error()
+                    errorMessage = error.localizedDescription
+                }
+            }
+        } label: {
+            VStack(spacing: 8) {
+                ZStack(alignment: .topTrailing) {
+                    Image(option.previewAssetName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 78, height: 78)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(
+                                    isSelected ? Color.accentColor : Color.primary.opacity(0.08),
+                                    lineWidth: isSelected ? 2.5 : 0.75
+                                )
+                        }
+                        .shadow(color: .black.opacity(isSelected ? 0.28 : 0.14), radius: isSelected ? 10 : 5, y: 4)
+
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.white, Color.accentColor)
+                            .offset(x: 6, y: -6)
+                    }
+                }
+
+                Text(option.title)
+                    .font(.caption.weight(isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Color.accentColor : .primary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 4)
+            .background(
+                isSelected ? Color.accentColor.opacity(0.10) : Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(isChanging)
     }
 }
 

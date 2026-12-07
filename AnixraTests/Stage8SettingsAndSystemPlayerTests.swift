@@ -127,4 +127,21 @@ struct Stage8SettingsAndSystemPlayerTests {
         #expect(txt.contains("=== Смотрю (1) ==="))
         #expect(txt.contains("https://anixart.tv/release/101"))
     }
+
+    @Test("AppIconOption exposes all 12 Никсея variants with unique assets and canonical Russian names")
+    func appIconCatalogIntegrity() {
+        #expect(AppIconOption.allCases.count == 12)
+        #expect(AppIconOption.nixea.title == "Никсея")
+        #expect(AppIconOption.nixea.alternateIconName == nil)
+        #expect(AppIconOption.from(alternateIconName: nil) == .nixea)
+        #expect(AppIconOption.from(alternateIconName: "AppIconSnowOrbit") == .snowOrbit)
+        #expect(AppIconOption.snowOrbit.title == "Снежная орбита")
+
+        let altNames = AppIconOption.allCases.compactMap(\.alternateIconName)
+        #expect(altNames.count == 11)
+        #expect(Set(altNames).count == 11)
+
+        let previewNames = Set(AppIconOption.allCases.map(\.previewAssetName))
+        #expect(previewNames.count == 12)
+    }
 }

@@ -220,6 +220,7 @@ struct SettingsNetworkView: View {
 // MARK: - About, Credits, Support & Open Source Licenses
 
 struct SettingsAboutView: View {
+    @Environment(AppEnvironment.self) private var environment
     @State private var isCheckingUpdate = false
     @State private var updateResult: AppUpdateCheckResult?
     @State private var updateError: String?
@@ -232,42 +233,16 @@ struct SettingsAboutView: View {
         (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "1"
     }
 
-    private var appIconImage: UIImage? {
-        if let icons = Bundle.main.infoDictionary?["CFBundleIcons"] as? [String: Any],
-           let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
-           let files = primary["CFBundleIconFiles"] as? [String],
-           let last = files.last,
-           let img = UIImage(named: last) {
-            return img
-        }
-        return UIImage(named: "AppIcon")
-    }
-
     var body: some View {
         Form {
             Section {
                 VStack(spacing: 12) {
-                    Group {
-                        if let icon = appIconImage {
-                            Image(uiImage: icon)
-                                .resizable()
-                                .scaledToFit()
-                        } else {
-                            ZStack {
-                                LinearGradient(
-                                    colors: [Color.accentColor, .purple],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                                Image(systemName: "play.fill")
-                                    .font(.largeTitle.weight(.bold))
-                                    .foregroundStyle(.white)
-                            }
-                        }
-                    }
-                    .frame(width: 82, height: 82)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .shadow(color: Color.accentColor.opacity(0.28), radius: 14, y: 6)
+                    Image(environment.settings.appIcon.previewAssetName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 82, height: 82)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .shadow(color: Color.accentColor.opacity(0.28), radius: 14, y: 6)
 
                     VStack(spacing: 4) {
                         Text("Anixra")

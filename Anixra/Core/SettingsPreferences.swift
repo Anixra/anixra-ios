@@ -3,6 +3,7 @@ import Network
 import Nuke
 import Observation
 import SwiftUI
+import UIKit
 import WebKit
 
 // MARK: - Appearance & Behavior Preferences
@@ -251,11 +252,109 @@ enum AppUpdateChecker {
     }
 }
 
+// MARK: - App Icon Options (Никсея Mascot Collection)
+
+enum AppIconOption: String, CaseIterable, Identifiable, Sendable {
+    enum Category: String, CaseIterable, Identifiable, Sendable {
+        case palette
+        case festive
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .palette: "Палитра Никсеи"
+            case .festive: "Праздничные"
+            }
+        }
+    }
+
+    case nixea
+    case aurora
+    case eclipse
+    case lunaria
+    case oceanis
+    case roseQuartz
+    case sakura
+    case supernova
+    case solarAmber
+    case snowOrbit
+    case starBirth
+    case heartUniverse
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .nixea: "Никсея"
+        case .aurora: "Аврора"
+        case .eclipse: "Затмение"
+        case .lunaria: "Лунария"
+        case .oceanis: "Океанис"
+        case .roseQuartz: "Розовый кварц"
+        case .sakura: "Сакура"
+        case .supernova: "Сверхновая"
+        case .solarAmber: "Солнечный янтарь"
+        case .snowOrbit: "Снежная орбита"
+        case .starBirth: "Рождение звезды"
+        case .heartUniverse: "Сердце Вселенной"
+        }
+    }
+
+    /// `nil` selects the primary `AppIcon` (`Никсея`).
+    var alternateIconName: String? {
+        switch self {
+        case .nixea: nil
+        case .aurora: "AppIconAurora"
+        case .eclipse: "AppIconEclipse"
+        case .lunaria: "AppIconLunaria"
+        case .oceanis: "AppIconOceanis"
+        case .roseQuartz: "AppIconRoseQuartz"
+        case .sakura: "AppIconSakura"
+        case .supernova: "AppIconSupernova"
+        case .solarAmber: "AppIconSolarAmber"
+        case .snowOrbit: "AppIconSnowOrbit"
+        case .starBirth: "AppIconStarBirth"
+        case .heartUniverse: "AppIconHeartUniverse"
+        }
+    }
+
+    var previewAssetName: String {
+        switch self {
+        case .nixea: "IconPreviewNixea"
+        case .aurora: "IconPreviewAurora"
+        case .eclipse: "IconPreviewEclipse"
+        case .lunaria: "IconPreviewLunaria"
+        case .oceanis: "IconPreviewOceanis"
+        case .roseQuartz: "IconPreviewRoseQuartz"
+        case .sakura: "IconPreviewSakura"
+        case .supernova: "IconPreviewSupernova"
+        case .solarAmber: "IconPreviewSolarAmber"
+        case .snowOrbit: "IconPreviewSnowOrbit"
+        case .starBirth: "IconPreviewStarBirth"
+        case .heartUniverse: "IconPreviewHeartUniverse"
+        }
+    }
+
+    var category: Category {
+        switch self {
+        case .snowOrbit, .starBirth, .heartUniverse: .festive
+        default: .palette
+        }
+    }
+
+    static func from(alternateIconName: String?) -> AppIconOption {
+        guard let alternateIconName else { return .nixea }
+        return allCases.first(where: { $0.alternateIconName == alternateIconName }) ?? .nixea
+    }
+}
+
 // MARK: - Unified AppSettingsStore
 
 @Observable
 @MainActor
 final class AppSettingsStore {
+    private(set) var appIcon: AppIconOption
     private(set) var hapticsEnabled: Bool
     private(set) var powerSavingMode: PowerSavingMode
     private(set) var isSystemLowPowerMode: Bool
@@ -291,6 +390,7 @@ final class AppSettingsStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        self.appIcon = AppIconOption.from(alternateIconName: UIApplication.shared.alternateIconName)
         let haptics = defaults.object(forKey: Key.haptics) as? Bool ?? true
         self.hapticsEnabled = haptics
         AnixraHaptics.isEnabled = haptics
@@ -320,6 +420,16 @@ final class AppSettingsStore {
 
     deinit {
         powerTask?.cancel()
+    }
+
+    func setAppIcon(_ option: AppIconOption) async throws {
+        guard UIApplication.shared.supportsAlternateIcons else { return }
+        if UIApplication.shared.alternateIconName == option.alternateIconName {
+            appIcon = option
+            return
+        }
+        try await UIApplication.shared.setAlternateIconName(option.alternateIconName)
+        appIcon = option
     }
 
     func setHapticsEnabled(_ value: Bool) {
