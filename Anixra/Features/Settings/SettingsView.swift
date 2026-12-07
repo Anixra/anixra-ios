@@ -145,6 +145,9 @@ struct SettingsView: View {
         }
         .navigationTitle("Настройки")
         .toolbarTitleDisplayMode(.inlineLarge)
+        .onAppear {
+            environment.settings.syncAppIconFromSystem()
+        }
     }
 
     private var downloadsCountSummary: String? {

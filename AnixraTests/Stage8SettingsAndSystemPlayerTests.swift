@@ -157,4 +157,28 @@ struct Stage8SettingsAndSystemPlayerTests {
         #expect(AccentColorPreset.migrated(from: "pink") == .sakura)
         #expect(AccentColorPreset.migrated(from: "orange") == .solarAmber)
     }
+
+    @Test("AppSettingsStore preserves persisted app icon when system returns nil after update")
+    @MainActor
+    func appIconPersistsAcrossUpdateWhenSystemReturnsNil() {
+        let suiteName = "anixra.test.appIcon.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // First launch with alternate icon reported by system -> persists to defaults
+        let initial = AppSettingsStore(defaults: defaults, systemAlternateIconName: "AppIconAurora")
+        #expect(initial.appIcon == .aurora)
+
+        // Relaunch after update when UIApplication.alternateIconName returns nil early
+        let relaunched = AppSettingsStore(defaults: defaults, systemAlternateIconName: nil)
+        #expect(relaunched.appIcon == .aurora)
+
+        // Syncing from system with a non-nil icon updates and persists it
+        relaunched.syncAppIconFromSystem(systemAlternateIconName: "AppIconSakura")
+        #expect(relaunched.appIcon == .sakura)
+
+        // Syncing with nil does not clobber the persisted selection
+        relaunched.syncAppIconFromSystem(systemAlternateIconName: nil)
+        #expect(relaunched.appIcon == .sakura)
+    }
 }

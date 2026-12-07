@@ -623,9 +623,7 @@ struct HomeView: View {
                                     if section == .schedule {
                                         environment.router.push(.schedule, on: .home)
                                     } else {
-                                        withAnimation(.snappy(duration: 0.28)) {
-                                            select(section)
-                                        }
+                                        select(section)
                                     }
                                 } label: {
                                     Text(section == .custom ? environment.home.resolvedCustomTitle : section.title)
@@ -649,6 +647,7 @@ struct HomeView: View {
                             }
                         }
                         .padding(3)
+                        .animation(.snappy(duration: 0.24), value: model?.section)
                     }
                     .frame(height: 40)
                     .clipShape(Capsule())
@@ -713,6 +712,7 @@ struct HomeView: View {
             }
         } else {
             ReleaseGrid(releases: releases)
+                .transaction { $0.animation = nil }
             feedFooter(model, section: section)
         }
     }

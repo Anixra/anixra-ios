@@ -376,6 +376,7 @@ final class AppSettingsStore {
     @ObservationIgnored private var powerTask: Task<Void, Never>?
 
     private enum Key {
+        static let appIcon = "settings.appIcon.v1"
         static let haptics = "settings.haptics.v1"
         static let powerSaving = "settings.powerSaving.v1"
         static let displayStyle = "settings.releaseDisplayStyle.v1"
@@ -395,9 +396,21 @@ final class AppSettingsStore {
         }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        systemAlternateIconName: String? = UIApplication.shared.alternateIconName
+    ) {
         self.defaults = defaults
-        self.appIcon = AppIconOption.from(alternateIconName: UIApplication.shared.alternateIconName)
+        if let systemAlternateIconName {
+            let resolved = AppIconOption.from(alternateIconName: systemAlternateIconName)
+            self.appIcon = resolved
+            defaults.set(resolved.rawValue, forKey: Key.appIcon)
+        } else if let savedRaw = defaults.string(forKey: Key.appIcon),
+                  let saved = AppIconOption(rawValue: savedRaw) {
+            self.appIcon = saved
+        } else {
+            self.appIcon = .nixea
+        }
         let haptics = defaults.object(forKey: Key.haptics) as? Bool ?? true
         self.hapticsEnabled = haptics
         AnixraHaptics.isEnabled = haptics
@@ -429,14 +442,24 @@ final class AppSettingsStore {
         powerTask?.cancel()
     }
 
+    func syncAppIconFromSystem(systemAlternateIconName: String? = UIApplication.shared.alternateIconName) {
+        guard let systemAlternateIconName else { return }
+        let resolved = AppIconOption.from(alternateIconName: systemAlternateIconName)
+        if appIcon != resolved {
+            appIcon = resolved
+        }
+        defaults.set(resolved.rawValue, forKey: Key.appIcon)
+    }
+
     func setAppIcon(_ option: AppIconOption) async throws {
         guard UIApplication.shared.supportsAlternateIcons else { return }
-        if UIApplication.shared.alternateIconName == option.alternateIconName {
-            appIcon = option
+        if UIApplication.shared.alternateIconName == option.alternateIconName, appIcon == option {
+            defaults.set(option.rawValue, forKey: Key.appIcon)
             return
         }
         try await UIApplication.shared.setAlternateIconName(option.alternateIconName)
         appIcon = option
+        defaults.set(option.rawValue, forKey: Key.appIcon)
     }
 
     func setHapticsEnabled(_ value: Bool) {

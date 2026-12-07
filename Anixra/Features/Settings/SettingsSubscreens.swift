@@ -139,6 +139,9 @@ struct SettingsAppIconView: View {
         }
         .navigationTitle("Иконка")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            environment.settings.syncAppIconFromSystem()
+        }
         .alert("Иконка приложения", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
