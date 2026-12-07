@@ -1,24 +1,15 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Network, Mirrors & Proxy
+// MARK: - 1. API Mirrors
 
-struct SettingsNetworkView: View {
+struct SettingsMirrorsView: View {
     @Environment(AppEnvironment.self) private var environment
 
     @State private var mirrors: [URL] = []
     @State private var selectedMirror: URL?
     @State private var isRefreshingMirrors = false
     @State private var mirrorStatus: String?
-
-    @State private var proxyType: NetworkProxyType = .none
-    @State private var proxyHost: String = ""
-    @State private var proxyPortText: String = "8080"
-    @State private var proxyUsername: String = ""
-    @State private var proxyPassword: String = ""
-    @State private var isTestingConnection = false
-    @State private var proxyStatus: String?
-    @State private var proxyStatusIsError = false
 
     var body: some View {
         Form {
@@ -41,9 +32,8 @@ struct SettingsNetworkView: View {
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(mirror.host ?? mirror.absoluteString)
-                                        .font(.subheadline.weight(.medium))
                                         .foregroundStyle(.primary)
-                                    Text(index == 0 ? "Основной (приоритетный)" : "Резервный #\(index)")
+                                    Text(index == 0 ? "Основной узел" : "Резервный #\(index)")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -58,23 +48,9 @@ struct SettingsNetworkView: View {
                         }
                         .buttonStyle(.plain)
                     }
-
-                    Button {
-                        Task { await refreshMirrors() }
-                    } label: {
-                        if isRefreshingMirrors {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                Text("Обновление списка…")
-                            }
-                        } else {
-                            Label("Обновить список зеркал", systemImage: "arrow.clockwise")
-                        }
-                    }
-                    .disabled(isRefreshingMirrors)
                 }
             } header: {
-                Text("Зеркала API")
+                Text("Доступные узлы")
             } footer: {
                 if let mirrorStatus {
                     Text(mirrorStatus)
@@ -84,13 +60,89 @@ struct SettingsNetworkView: View {
             }
 
             Section {
-                Picker("Тип прокси", selection: $proxyType) {
-                    ForEach(NetworkProxyType.allCases) { item in
-                        Text(item.title).tag(item)
+                Button {
+                    Task { await refreshMirrors() }
+                } label: {
+                    if isRefreshingMirrors {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Обновление…")
+                        }
+                    } else {
+                        Text("Обновить список зеркал")
                     }
                 }
+                .disabled(isRefreshingMirrors)
+            }
+        }
+        .navigationTitle("Зеркала API")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await loadMirrors() }
+    }
 
-                if proxyType != .none {
+    private func loadMirrors() async {
+        let config = await environment.api.configuration()
+        mirrors = config.mirrors
+        selectedMirror = config.selected
+        await refreshMirrors()
+    }
+
+    private func refreshMirrors() async {
+        isRefreshingMirrors = true
+        defer { isRefreshingMirrors = false }
+        do {
+            try await environment.api.refreshMirrors()
+            let config = await environment.api.configuration()
+            mirrors = config.mirrors
+            selectedMirror = config.selected
+            mirrorStatus = "Список зеркал обновлён"
+        } catch {
+            mirrorStatus = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - 2. Proxy Server
+
+struct SettingsProxyView: View {
+    @Environment(AppEnvironment.self) private var environment
+
+    @State private var proxyType: NetworkProxyType = .none
+    @State private var proxyHost: String = ""
+    @State private var proxyPortText: String = "8080"
+    @State private var proxyUsername: String = ""
+    @State private var proxyPassword: String = ""
+    @State private var isTestingConnection = false
+    @State private var proxyStatus: String?
+    @State private var proxyStatusIsError = false
+
+    var body: some View {
+        Form {
+            Section("Режим подключения") {
+                ForEach(NetworkProxyType.allCases) { item in
+                    let isSelected = proxyType == item
+                    Button {
+                        AnixraHaptics.selection()
+                        proxyType = item
+                    } label: {
+                        HStack {
+                            Text(item.title)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if proxyType != .none {
+                Section("Сервер") {
                     TextField("Хост (IP или домен)", text: $proxyHost)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -98,15 +150,19 @@ struct SettingsNetworkView: View {
 
                     TextField("Порт", text: $proxyPortText)
                         .keyboardType(.numberPad)
+                }
 
-                    TextField("Логин (необязательно)", text: $proxyUsername)
+                Section("Авторизация (необязательно)") {
+                    TextField("Логин", text: $proxyUsername)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
 
-                    SecureField("Пароль (необязательно)", text: $proxyPassword)
+                    SecureField("Пароль", text: $proxyPassword)
                 }
+            }
 
-                Button("Применить настройки прокси") {
+            Section {
+                Button("Применить настройки") {
                     applyProxySettings()
                 }
                 .disabled(proxyType != .none && !isProxyFormValid)
@@ -120,28 +176,23 @@ struct SettingsNetworkView: View {
                             Text("Проверка соединения…")
                         }
                     } else {
-                        Label("Проверить соединение", systemImage: "antenna.radiowaves.left.and.right")
+                        Text("Проверить соединение")
                     }
                 }
                 .disabled(isTestingConnection)
-            } header: {
-                Text("Прокси-сервер")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if let proxyStatus {
                         Text(proxyStatus)
                             .foregroundStyle(proxyStatusIsError ? .red : .green)
                     }
-                    Text("Полезно при проблемах с сетью или локальных ограничениях доступа. Пароль прокси хранится только в системном Keychain и никогда не попадает в диагностику.")
+                    Text("Пароль прокси хранится только в системном Keychain и никогда не попадает в диагностику.")
                 }
             }
         }
-        .navigationTitle("Сеть и прокси")
+        .navigationTitle("Прокси-сервер")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            loadSavedProxy()
-            await loadMirrors()
-        }
+        .onAppear { loadSavedProxy() }
     }
 
     private var parsedPort: Int {
@@ -192,27 +243,6 @@ struct SettingsNetworkView: View {
             AnixraHaptics.error()
             proxyStatusIsError = true
             proxyStatus = "Не удалось подключиться: \(error.localizedDescription)"
-        }
-    }
-
-    private func loadMirrors() async {
-        let config = await environment.api.configuration()
-        mirrors = config.mirrors
-        selectedMirror = config.selected
-        await refreshMirrors()
-    }
-
-    private func refreshMirrors() async {
-        isRefreshingMirrors = true
-        defer { isRefreshingMirrors = false }
-        do {
-            try await environment.api.refreshMirrors()
-            let config = await environment.api.configuration()
-            mirrors = config.mirrors
-            selectedMirror = config.selected
-            mirrorStatus = "Список зеркал обновлён"
-        } catch {
-            mirrorStatus = error.localizedDescription
         }
     }
 }

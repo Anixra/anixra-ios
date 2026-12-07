@@ -125,6 +125,13 @@ enum PlayerEngineMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    var shortTitle: String {
+        switch self {
+        case .anixra: "Anixra"
+        case .system: "Системный"
+        }
+    }
+
     var subtitle: String {
         switch self {
         case .anixra:

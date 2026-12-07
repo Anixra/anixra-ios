@@ -18,17 +18,84 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Основные") {
+            if environment.session.isSignedIn, let profile = environment.session.profile {
+                Section("Аккаунт") {
+                    Button {
+                        showsProfileEdit = true
+                    } label: {
+                        HStack {
+                            Label("Профиль и приватность", systemImage: "person.crop.circle")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(profile.login)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+                .sheet(isPresented: $showsProfileEdit) {
+                    ProfileEditView(initialLogin: profile.login, initialStatus: "") {
+                        // Refreshed on return
+                    }
+                    .environment(environment)
+                }
+            }
+
+            Section("Интерфейс") {
                 NavigationLink {
-                    SettingsAppearanceView()
+                    SettingsThemeView()
                 } label: {
-                    Label("Оформление и интерфейс", systemImage: "paintbrush")
+                    settingsRow("Оформление", icon: "paintbrush", value: environment.appearance.theme.title)
                 }
 
                 NavigationLink {
+                    SettingsAppIconView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Label("Иконка", systemImage: "app.badge")
+                        Spacer()
+                        Text(environment.settings.appIcon.title)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Image(environment.settings.appIcon.previewAssetName)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 24, height: 24)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                }
+
+                NavigationLink {
+                    SettingsNavigationPreferencesView()
+                } label: {
+                    Label("Разделы и навигация", systemImage: "rectangle.grid.2x2")
+                }
+
+                NavigationLink {
+                    SettingsBehaviorView()
+                } label: {
+                    settingsRow(
+                        "Отклик и энергия",
+                        icon: "bolt.circle",
+                        value: environment.settings.isPowerSavingActive ? "Экономия" : nil
+                    )
+                }
+            }
+
+            Section("Воспроизведение и уведомления") {
+                NavigationLink {
                     SettingsPlaybackView()
                 } label: {
-                    Label("Плеер и загрузки", systemImage: "play.rectangle")
+                    settingsRow("Видеоплеер", icon: "play.rectangle", value: environment.playback.preferences.playerEngine.shortTitle)
+                }
+
+                NavigationLink {
+                    SettingsDownloadsView()
+                } label: {
+                    settingsRow("Офлайн-загрузки", icon: "arrow.down.circle", value: downloadsCountSummary)
                 }
 
                 NavigationLink {
@@ -36,48 +103,35 @@ struct SettingsView: View {
                 } label: {
                     Label("Уведомления", systemImage: "bell.badge")
                 }
-
-                NavigationLink(value: AppRoute.notifications) {
-                    Label("История уведомлений", systemImage: "bell")
-                }
-            }
-
-            if environment.session.isSignedIn, let profile = environment.session.profile {
-                Section("Аккаунт") {
-                    Button {
-                        showsProfileEdit = true
-                    } label: {
-                        Label("Профиль, соцсети и приватность", systemImage: "person.crop.circle")
-                    }
-                    .foregroundStyle(.primary)
-                }
-                .sheet(isPresented: $showsProfileEdit) {
-                    ProfileEditView(initialLogin: profile.login, initialStatus: "") {
-                        // Profile refreshed on next visit
-                    }
-                    .environment(environment)
-                }
             }
 
             Section("Данные и сеть") {
                 NavigationLink {
                     SettingsDataView()
                 } label: {
-                    Label("Данные и кэш", systemImage: "internaldrive")
+                    Label("Хранилище и кэш", systemImage: "internaldrive")
                 }
 
                 NavigationLink {
-                    SettingsNetworkView()
+                    SettingsBackupView()
                 } label: {
-                    LabeledContent {
-                        if environment.settings.proxy.isEnabled {
-                            Text(environment.settings.proxy.type.title)
-                                .font(.caption)
-                                .foregroundStyle(Color.accentColor)
-                        }
-                    } label: {
-                        Label("Сеть, зеркала и прокси", systemImage: "network")
-                    }
+                    Label("Резервная копия", systemImage: "externaldrive.badge.timemachine")
+                }
+
+                NavigationLink {
+                    SettingsMirrorsView()
+                } label: {
+                    Label("Зеркала API", systemImage: "server.rack")
+                }
+
+                NavigationLink {
+                    SettingsProxyView()
+                } label: {
+                    settingsRow(
+                        "Прокси-сервер",
+                        icon: "network.badge.shield.half.filled",
+                        value: environment.settings.proxy.isEnabled ? environment.settings.proxy.type.title : "Выкл"
+                    )
                 }
             }
 
@@ -85,17 +139,30 @@ struct SettingsView: View {
                 NavigationLink {
                     SettingsAboutView()
                 } label: {
-                    LabeledContent {
-                        Text(appVersion)
-                            .foregroundStyle(.secondary)
-                    } label: {
-                        Label("О приложении", systemImage: "info.circle")
-                    }
+                    settingsRow("О приложении", icon: "info.circle", value: appVersion)
                 }
             }
         }
         .navigationTitle("Настройки")
         .toolbarTitleDisplayMode(.inlineLarge)
+    }
+
+    private var downloadsCountSummary: String? {
+        let completed = environment.downloads.records.filter { $0.state == .completed }.count
+        return completed > 0 ? "\(completed)" : nil
+    }
+
+    private func settingsRow(_ title: String, icon: String, value: String?) -> some View {
+        HStack(spacing: 8) {
+            Label(title, systemImage: icon)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if let value, !value.isEmpty {
+                Text(value)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
     }
 
     private var appVersion: String {
