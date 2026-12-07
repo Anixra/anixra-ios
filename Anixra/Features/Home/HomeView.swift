@@ -352,6 +352,7 @@ struct HomeView: View {
     @State private var model: HomeViewModel?
     @State private var visibleRelease: Int?
     @State private var showCustomFilters = false
+    @Namespace private var sectionPillNamespace
 
     private var initialSection: HomeSection {
         ProcessInfo.processInfo.environment["ANIXRA_INITIAL_SECTION"]
@@ -596,54 +597,72 @@ struct HomeView: View {
     }
 
     private var sectionPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    Button {
-                        AnixraHaptics.light()
-                        showCustomFilters = true
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 36, height: 36)
-                            .contentShape(Circle())
-                            .glassEffect(.regular.interactive(), in: .circle)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Настроить Мою вкладку")
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                Button {
+                    AnixraHaptics.light()
+                    showCustomFilters = true
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Настроить Мою вкладку")
 
-                    ForEach(HomeSection.allCases) { section in
-                        let isSelected = model?.section == section
-                        Button {
-                            AnixraHaptics.tabSwitch()
-                            if section == .schedule {
-                                environment.router.push(.schedule, on: .home)
-                            } else {
-                                select(section)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 2) {
+                            ForEach(HomeSection.allCases) { section in
+                                let isSelected = model?.section == section
+                                Button {
+                                    AnixraHaptics.tabSwitch()
+                                    if section == .schedule {
+                                        environment.router.push(.schedule, on: .home)
+                                    } else {
+                                        withAnimation(.snappy(duration: 0.28)) {
+                                            select(section)
+                                        }
+                                    }
+                                } label: {
+                                    Text(section == .custom ? environment.home.resolvedCustomTitle : section.title)
+                                        .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                        .foregroundStyle(isSelected ? .primary : .secondary)
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 13)
+                                        .frame(height: 34)
+                                        .contentShape(Capsule())
+                                        .background {
+                                            if isSelected {
+                                                Capsule()
+                                                    .fill(Color.primary.opacity(0.14))
+                                                    .matchedGeometryEffect(id: "homeSectionPill", in: sectionPillNamespace)
+                                            }
+                                        }
+                                }
+                                .buttonStyle(.plain)
+                                .id(section)
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
                             }
-                        } label: {
-                            Text(section == .custom ? environment.home.resolvedCustomTitle : section.title)
-                                .font(.subheadline.weight(isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? Color.accentColor : .primary)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .contentShape(Capsule())
-                                .glassEffect(
-                                    isSelected
-                                        ? .regular.tint(Color.accentColor.opacity(0.24)).interactive()
-                                        : .regular.interactive(),
-                                    in: .capsule
-                                )
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .padding(3)
+                    }
+                    .frame(height: 40)
+                    .clipShape(Capsule())
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .onChange(of: model?.section) { _, newSection in
+                        guard let newSection else { return }
+                        withAnimation(.snappy(duration: 0.28)) {
+                            proxy.scrollTo(newSection, anchor: .center)
+                        }
                     }
                 }
-                .padding(.vertical, 2)
             }
         }
-        .contentMargins(.horizontal, 16, for: .scrollContent)
+        .padding(.horizontal, 16)
     }
 
     @ViewBuilder
