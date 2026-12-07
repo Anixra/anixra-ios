@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum HomeSection: String, CaseIterable, Identifiable {
     case custom, anime, donghua, latest, ongoing, announced, completed, movies, ova, schedule
@@ -361,15 +362,16 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 20) {
                 if environment.settings.showContinueWatchingOnHome, !resumeEntries.isEmpty {
                     continueRail(resumeEntries)
                 }
                 sectionPicker
                 if let model {
                     content(model)
+                        .transaction { $0.animation = nil }
                 } else {
-                    feedLoading
+                    feedSkeleton
                 }
             }
             .padding(.bottom, 20)
@@ -444,8 +446,8 @@ struct HomeView: View {
         // the first card; writing the first card's ID makes SwiftUI scroll it
         // to the top edge and push the header/chips off-screen.
         let saved = model.anchor(for: section)
-        let firstID = model.releases(for: section).first?.id
-        if let saved, saved != firstID {
+        let firstRowIDs = Set(model.releases(for: section).prefix(2).map(\.id))
+        if let saved, !firstRowIDs.contains(saved) {
             visibleRelease = saved
         } else {
             visibleRelease = nil
@@ -682,9 +684,10 @@ struct HomeView: View {
         if releases.isEmpty {
             switch phase {
             case .idle, .loading:
-                feedLoading
+                feedSkeleton
             case .failed(let message):
                 ErrorRetryView(message: message) { Task { await model.refresh() } }
+                    .frame(maxWidth: .infinity, minHeight: 520)
             case .empty:
                 if section == .custom, model.customFilter == nil {
                     ContentUnavailableView {
@@ -695,7 +698,7 @@ struct HomeView: View {
                         Button("Настроить") { showCustomFilters = true }
                             .buttonStyle(.borderedProminent)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 260)
+                    .frame(maxWidth: .infinity, minHeight: 520)
                 } else {
                     ContentUnavailableView {
                         Label("Ничего нет", systemImage: "tray")
@@ -705,14 +708,13 @@ struct HomeView: View {
                         Button("Обновить") { Task { await model.refresh() } }
                             .buttonStyle(.borderedProminent)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 260)
+                    .frame(maxWidth: .infinity, minHeight: 520)
                 }
             case .loaded:
                 EmptyView()
             }
         } else {
             ReleaseGrid(releases: releases)
-                .transaction { $0.animation = nil }
             feedFooter(model, section: section)
         }
     }
@@ -762,14 +764,50 @@ struct HomeView: View {
         }
     }
 
-    private var feedLoading: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-            Text("Загрузка каталога…")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+    private var feedSkeleton: some View {
+        Group {
+            if environment.settings.releaseDisplayStyle == .list {
+                LazyVStack(spacing: 10) {
+                    ForEach(0..<8, id: \.self) { _ in
+                        HStack(alignment: .top, spacing: 12) {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(uiColor: .tertiarySystemFill))
+                                .frame(width: 68, height: 98)
+                            VStack(alignment: .leading, spacing: 8) {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(Color(uiColor: .tertiarySystemFill))
+                                    .frame(maxWidth: 200, minHeight: 16, maxHeight: 16)
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(Color(uiColor: .quaternarySystemFill))
+                                    .frame(maxWidth: 130, minHeight: 12, maxHeight: 12)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                }
+            } else {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 14, alignment: .top)],
+                    alignment: .leading,
+                    spacing: 16
+                ) {
+                    ForEach(0..<8, id: \.self) { _ in
+                        Color.clear
+                            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                            .background(Color(uiColor: .tertiarySystemFill))
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .stroke(.white.opacity(0.06))
+                            }
+                    }
+                }
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 260)
+        .padding(.horizontal, 16)
+        .accessibilityLabel("Загрузка каталога")
     }
 
     @ViewBuilder
@@ -780,11 +818,12 @@ struct HomeView: View {
             switch model.schedulePhase {
             case .failed(let message):
                 ErrorRetryView(message: message) { Task { await model.refresh() } }
+                    .frame(maxWidth: .infinity, minHeight: 520)
             case .empty:
                 ContentUnavailableView("Расписание пусто", systemImage: "calendar")
-                    .frame(maxWidth: .infinity, minHeight: 260)
+                    .frame(maxWidth: .infinity, minHeight: 520)
             default:
-                feedLoading
+                feedSkeleton
             }
         }
     }
