@@ -267,7 +267,7 @@ final class AppSettingsStore {
     private(set) var proxy: NetworkProxySettings
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var powerObserver: NSObjectProtocol?
+    @ObservationIgnored private var powerTask: Task<Void, Never>?
 
     private enum Key {
         static let haptics = "settings.haptics.v1"
@@ -310,22 +310,16 @@ final class AppSettingsStore {
             self.proxy = NetworkProxySettings()
         }
 
-        powerObserver = NotificationCenter.default.addObserver(
-            forName: .NSProcessInfoPowerStateDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-            Task { @MainActor [weak self] in
-                self?.isSystemLowPowerMode = lowPower
+        powerTask = Task { @MainActor [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
+                guard let self, !Task.isCancelled else { break }
+                self.isSystemLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
             }
         }
     }
 
     deinit {
-        if let powerObserver {
-            NotificationCenter.default.removeObserver(powerObserver)
-        }
+        powerTask?.cancel()
     }
 
     func setHapticsEnabled(_ value: Bool) {
