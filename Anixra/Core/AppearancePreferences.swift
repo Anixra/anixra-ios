@@ -21,6 +21,14 @@ enum AppTheme: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    var shortTitle: String {
+        switch self {
+        case .system: "Системная"
+        case .light: "Светлая"
+        case .dark: "Тёмная"
+        }
+    }
+
     /// `nil` means «follow the system»: SwiftUI then reads the device setting
     /// on its own, including a change made while the app is open.
     var colorScheme: ColorScheme? {

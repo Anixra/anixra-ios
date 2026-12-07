@@ -48,7 +48,7 @@ struct SettingsView: View {
                 NavigationLink {
                     SettingsThemeView()
                 } label: {
-                    settingsRow("Оформление", icon: "paintbrush", value: environment.appearance.theme.title)
+                    settingsRow("Оформление", icon: "paintbrush", value: environment.appearance.theme.shortTitle)
                 }
 
                 NavigationLink {
@@ -56,7 +56,9 @@ struct SettingsView: View {
                 } label: {
                     HStack(spacing: 12) {
                         Label("Иконка", systemImage: "app.badge")
-                        Spacer()
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        Spacer(minLength: 8)
                         Text(environment.settings.appIcon.title)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -159,6 +161,7 @@ struct SettingsView: View {
         HStack(spacing: 8) {
             Label(title, systemImage: icon)
                 .lineLimit(1)
+                .layoutPriority(1)
             Spacer(minLength: 8)
             if let value, !value.isEmpty {
                 Text(value)
