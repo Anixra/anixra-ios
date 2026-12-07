@@ -210,7 +210,7 @@ struct BookmarksView: View {
             }
         }
         .navigationTitle("Моё")
-        .toolbarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             if let model {
                 if model.mode == .lists {

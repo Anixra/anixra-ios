@@ -465,7 +465,7 @@ struct CommunityView: View {
             }
         }
         .navigationTitle("Лента")
-        .toolbarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             if environment.session.isSignedIn, let model {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -1214,7 +1214,7 @@ struct CommunityView: View {
             }
             HStack(spacing: 10) {
                 Button { authMode = .password } label: { Text("Войти").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
-                Button { authMode = .qr } label: { Text("QR-код").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                Button { authMode = .password } label: { Text("QR-код").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
             }
             .controlSize(.large)
         }

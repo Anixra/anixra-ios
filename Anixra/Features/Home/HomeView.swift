@@ -352,8 +352,6 @@ struct HomeView: View {
     @State private var model: HomeViewModel?
     @State private var visibleRelease: Int?
     @State private var showCustomFilters = false
-    @State private var showRenameCustomTab = false
-    @State private var draftCustomTitle = ""
 
     private var initialSection: HomeSection {
         ProcessInfo.processInfo.environment["ANIXRA_INITIAL_SECTION"]
@@ -415,28 +413,23 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $showCustomFilters) {
-            FiltersView(model: environment.search, initialFilter: environment.home.customFilter ?? FilterRequest()) { filter in
-                showCustomFilters = false
-                environment.home.setCustomFilter(filter)
-                model?.setCustomFilter(filter)
-                if let model, model.section != .custom {
-                    select(.custom)
-                } else {
-                    Task { await model?.ensureLoaded() }
+            HomeCustomTabSheet(
+                searchModel: environment.search,
+                homePreferences: environment.home,
+                onApplied: { updatedFilter, defaultSectionChanged in
+                    model?.setCustomFilter(updatedFilter)
+                    if let defaultSectionChanged {
+                        select(defaultSectionChanged)
+                    } else if updatedFilter != nil, let model {
+                        if model.section != .custom {
+                            select(.custom)
+                        } else {
+                            Task { await model.ensureLoaded() }
+                        }
+                    }
                 }
-            }
-        }
-        .alert("Название вкладки", isPresented: $showRenameCustomTab) {
-            TextField("Моя вкладка", text: $draftCustomTitle)
-            Button("Сохранить") {
-                environment.home.setCustomTabTitle(draftCustomTitle)
-            }
-            Button("Сбросить", role: .destructive) {
-                environment.home.setCustomTabTitle(nil)
-            }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Отображается на панели разделов Главной.")
+            )
+            .environment(environment)
         }
     }
 
@@ -603,52 +596,25 @@ struct HomeView: View {
     }
 
     private var sectionPicker: some View {
-        HStack(spacing: 8) {
-            Menu {
-                Menu("Настроить мою вкладку", systemImage: "slider.horizontal.3") {
-                    Button("Фильтры вкладки…", systemImage: "line.3.horizontal.decrease.circle") {
-                        showCustomFilters = true
-                    }
-                    Button("Переименовать…", systemImage: "pencil") {
-                        draftCustomTitle = environment.home.customTabTitle ?? ""
-                        showRenameCustomTab = true
-                    }
-                    if environment.home.customFilter != nil || environment.home.customTabTitle != nil {
-                        Divider()
-                        Button("Очистить настройки вкладки", systemImage: "arrow.counterclockwise", role: .destructive) {
-                            environment.home.setCustomFilter(nil)
-                            environment.home.setCustomTabTitle(nil)
-                            model?.setCustomFilter(nil)
-                        }
-                    }
-                }
-                Menu("Вкладка по умолчанию", systemImage: "pin") {
-                    Picker(
-                        "Вкладка по умолчанию",
-                        selection: Binding(
-                            get: { environment.home.defaultSection },
-                            set: { newSection in
-                                environment.home.setDefaultSection(newSection)
-                                select(newSection)
-                            }
-                        )
-                    ) {
-                        ForEach(HomeSection.allCases) { section in
-                            Text(section == .custom ? environment.home.resolvedCustomTitle : section.title)
-                                .tag(section)
-                        }
-                    }
-                }
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityLabel("Настройка вкладок Главной")
-            .padding(.leading, 16)
-
-            ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal, showsIndicators: false) {
+            GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
+                    Button {
+                        AnixraHaptics.light()
+                        showCustomFilters = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Circle())
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Настроить Мою вкладку")
+
                     ForEach(HomeSection.allCases) { section in
+                        let isSelected = model?.section == section
                         Button {
                             AnixraHaptics.tabSwitch()
                             if section == .schedule {
@@ -658,17 +624,26 @@ struct HomeView: View {
                             }
                         } label: {
                             Text(section == .custom ? environment.home.resolvedCustomTitle : section.title)
-                                .anixraFilterChip(isSelected: model?.section == section)
+                                .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? Color.accentColor : .primary)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .contentShape(Capsule())
+                                .glassEffect(
+                                    isSelected
+                                        ? .regular.tint(Color.accentColor.opacity(0.24)).interactive()
+                                        : .regular.interactive(),
+                                    in: .capsule
+                                )
                         }
                         .buttonStyle(.plain)
-                        .accessibilityAddTraits(model?.section == section ? .isSelected : [])
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
+                .padding(.vertical, 2)
             }
-            // Inset the scrollable content instead of the ScrollView itself: the
-            // chips scroll edge-to-edge and keep the same 16pt gutter as the grid.
-            .contentMargins(.trailing, 16, for: .scrollContent)
         }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
     }
 
     @ViewBuilder
