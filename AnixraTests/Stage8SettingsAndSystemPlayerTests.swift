@@ -144,4 +144,17 @@ struct Stage8SettingsAndSystemPlayerTests {
         let previewNames = Set(AppIconOption.allCases.map(\.previewAssetName))
         #expect(previewNames.count == 12)
     }
+
+    @Test("AccentColorPreset matches the 9 Никсея palette icons and migrates legacy presets")
+    func accentPaletteMatchesIcons() {
+        #expect(AccentColorPreset.allCases.count == 9)
+        #expect(AccentColorPreset.nixea.title == "Никсея")
+        #expect(AccentColorPreset.aurora.title == "Аврора")
+        #expect(AccentColorPreset.solarAmber.title == "Солнечный янтарь")
+        #expect(AccentColorPreset.migrated(from: "indigo") == .nixea)
+        #expect(AccentColorPreset.migrated(from: "emerald") == .aurora)
+        #expect(AccentColorPreset.migrated(from: "blue") == .oceanis)
+        #expect(AccentColorPreset.migrated(from: "pink") == .sakura)
+        #expect(AccentColorPreset.migrated(from: "orange") == .solarAmber)
+    }
 }

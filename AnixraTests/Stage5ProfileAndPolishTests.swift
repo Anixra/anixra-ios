@@ -101,11 +101,11 @@ struct Stage5ProfileAndPolishTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let prefs = AppearancePreferences(defaults: defaults)
-        #expect(prefs.selectedPreset == .indigo)
+        #expect(prefs.selectedPreset == .nixea)
 
-        prefs.setAccentPreset(.emerald)
+        prefs.setAccentPreset(.aurora)
         let reloadedPreset = AppearancePreferences(defaults: defaults)
-        #expect(reloadedPreset.selectedPreset == .emerald)
+        #expect(reloadedPreset.selectedPreset == .aurora)
 
         prefs.setCustomAccentColor(.red)
         let reloadedCustom = AppearancePreferences(defaults: defaults)

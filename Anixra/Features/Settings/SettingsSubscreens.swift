@@ -21,29 +21,13 @@ struct SettingsAppearanceView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Акцентный цвет")
-                        .font(.subheadline)
-                    HStack(spacing: 12) {
-                        ForEach(AccentColorPreset.allCases) { preset in
-                            Button {
-                                AnixraHaptics.selection()
-                                environment.appearance.setAccentPreset(preset)
-                            } label: {
-                                Circle()
-                                    .fill(preset.color)
-                                    .frame(width: 28, height: 28)
-                                    .overlay {
-                                        if environment.appearance.selectedPreset == preset {
-                                            Image(systemName: "checkmark")
-                                                .font(.caption.weight(.bold))
-                                                .foregroundStyle(.white)
-                                        }
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(preset.title)
-                        }
+                    HStack {
+                        Text("Акцентный цвет")
+                            .font(.subheadline)
                         Spacer()
+                        Text(environment.appearance.selectedPreset?.title ?? "Свой")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         ColorPicker(
                             "",
                             selection: Binding(
@@ -54,6 +38,49 @@ struct SettingsAppearanceView: View {
                         )
                         .labelsHidden()
                         .accessibilityLabel("Свой цвет")
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(AccentColorPreset.allCases) { preset in
+                                let isSelected = environment.appearance.selectedPreset == preset
+                                Button {
+                                    AnixraHaptics.selection()
+                                    environment.appearance.setAccentPreset(preset)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Circle()
+                                            .fill(preset.color)
+                                            .frame(width: 18, height: 18)
+                                            .overlay {
+                                                if isSelected {
+                                                    Image(systemName: "checkmark")
+                                                        .font(.system(size: 9, weight: .bold))
+                                                        .foregroundStyle(.white)
+                                                }
+                                            }
+                                        Text(preset.title)
+                                            .font(.caption.weight(isSelected ? .semibold : .medium))
+                                            .foregroundStyle(isSelected ? preset.color : .primary)
+                                            .lineLimit(1)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        isSelected ? preset.color.opacity(0.16) : Color(uiColor: .tertiarySystemGroupedBackground),
+                                        in: Capsule()
+                                    )
+                                    .overlay {
+                                        if isSelected {
+                                            Capsule().stroke(preset.color.opacity(0.55), lineWidth: 1)
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(preset.title)
+                            }
+                        }
+                        .padding(.vertical, 2)
                     }
                 }
                 .padding(.vertical, 4)
