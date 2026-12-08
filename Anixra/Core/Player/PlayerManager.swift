@@ -276,7 +276,10 @@ final class PlayerManager: PlaybackEngine {
         }
         audioNotifications.removeAll()
         snapshot = PlaybackSnapshot()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        isAudioSessionConfigured = false
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        try? session.setCategory(.ambient, options: .mixWithOthers)
     }
 
     // MARK: - Observation

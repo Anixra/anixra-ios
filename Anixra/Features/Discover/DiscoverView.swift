@@ -806,6 +806,7 @@ private struct LoopingBannerVideoView: UIViewRepresentable {
         }
 
         func configure(url: URL) {
+            ensureNonInterruptingAudioSession()
             guard currentURL != url else {
                 queuePlayer?.play()
                 return
@@ -822,6 +823,8 @@ private struct LoopingBannerVideoView: UIViewRepresentable {
             player.allowsExternalPlayback = false
             player.preventsDisplaySleepDuringVideoPlayback = false
             player.automaticallyWaitsToMinimizeStalling = true
+            player.audiovisualBackgroundPlaybackPolicy = .pauses
+            player.appliesMediaSelectionCriteriaAutomatically = false
 
             let looper = AVPlayerLooper(player: player, templateItem: item)
             self.queuePlayer = player
@@ -851,6 +854,12 @@ private struct LoopingBannerVideoView: UIViewRepresentable {
             queuePlayer = nil
             playerLayer.player = nil
             currentURL = nil
+        }
+
+        private func ensureNonInterruptingAudioSession() {
+            let session = AVAudioSession.sharedInstance()
+            guard session.category != .playback else { return }
+            try? session.setCategory(.ambient, options: .mixWithOthers)
         }
 
         deinit {
