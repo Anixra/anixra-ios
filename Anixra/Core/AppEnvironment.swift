@@ -39,6 +39,39 @@ final class SessionStore {
         }
     }
 
+    /// Signs in with a session token copied from another Anixart client.
+    /// The token is valid only together with its profile id; `profile/{id}`
+    /// reports `is_my_profile` when the pair matches.
+    func signIn(token: String, profileID: Int) async {
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, profileID > 0 else {
+            errorMessage = "Укажите корректные ID профиля и токен."
+            return
+        }
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        await api.setToken(trimmed)
+        do {
+            let response = try await api.profileDetail(id: profileID)
+            guard response.isMyProfile, let detail = response.profile else {
+                await api.setToken(KeychainTokenStore.read())
+                errorMessage = "Токен недействителен или относится к другому профилю."
+                return
+            }
+            let profile = Profile(
+                id: detail.id,
+                login: detail.login,
+                avatar: detail.avatar,
+                status: detail.status
+            )
+            try await accept(profile: profile, token: trimmed)
+        } catch {
+            await api.setToken(KeychainTokenStore.read())
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func createQr() async throws -> QrAuthResponse {
         try await api.createQr(device: "\(UIDevice.current.model) Anixra")
     }

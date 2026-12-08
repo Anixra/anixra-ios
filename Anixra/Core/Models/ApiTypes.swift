@@ -34,6 +34,13 @@ struct Profile: Codable, Sendable, Hashable, Identifiable {
     var avatar: String
     var status: String?
 
+    init(id: Int, login: String, avatar: String, status: String?) {
+        self.id = id
+        self.login = login
+        self.avatar = avatar
+        self.status = status
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.decodeLossyInt(forKey: .id)

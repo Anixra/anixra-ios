@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 enum AuthMode: Int, Identifiable {
     case password
     case qr
+    case token
 
     var id: Int { rawValue }
 }
@@ -192,6 +193,8 @@ struct AuthView: View {
     @State private var mode: Int
     @State private var login = ""
     @State private var password = ""
+    @State private var tokenProfileID = ""
+    @State private var tokenValue = ""
     @State private var qr: QrLoginViewModel?
     @State private var isLoading = false
     @State private var error: String?
@@ -204,8 +207,9 @@ struct AuthView: View {
         NavigationStack {
             Form {
                 Picker("Способ входа", selection: $mode) {
-                    Text("Логин / пароль").tag(0)
+                    Text("Пароль").tag(0)
                     Text("QR-код").tag(1)
+                    Text("Токен").tag(2)
                 }
                 .pickerStyle(.segmented)
 
@@ -225,7 +229,7 @@ struct AuthView: View {
                         }
                         .disabled(login.isEmpty || password.isEmpty || isLoading || environment.session.isBusy)
                     }
-                } else {
+                } else if mode == 1 {
                     Section {
                         Text("Откройте Anixart на Android → Вход → Войти по QR-коду и отсканируйте этот код.")
                     } header: {
@@ -241,6 +245,41 @@ struct AuthView: View {
                             }
                         }
                     }
+                } else {
+                    Section {
+                        TextField("ID профиля", text: $tokenProfileID)
+                            .keyboardType(.numberPad)
+                        SecureField("Токен", text: $tokenValue)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(.footnote)
+                    } header: {
+                        Text("Временный вход по токену")
+                    } footer: {
+                        Text("Укажите ID профиля и токен из официального приложения. Токен хранится только в iOS Keychain на этом устройстве и даёт полный доступ к аккаунту — никому его не передавайте.")
+                    }
+
+                    Section {
+                        Button("Войти по токену") {
+                            let idText = tokenProfileID.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let token = tokenValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard let id = Int(idText) else {
+                                error = "ID профиля должен быть числом."
+                                return
+                            }
+                            error = nil
+                            Task {
+                                isLoading = true
+                                await environment.session.signIn(token: token, profileID: id)
+                                isLoading = false
+                                if environment.session.isSignedIn { dismiss() }
+                            }
+                        }
+                        .disabled(
+                            tokenProfileID.isEmpty || tokenValue.isEmpty || isLoading
+                                || environment.session.isBusy
+                        )
+                    }
                 }
 
                 if isLoading || environment.session.isBusy {
@@ -253,7 +292,11 @@ struct AuthView: View {
                     Text(error).foregroundStyle(.red)
                 }
             }
-            .navigationTitle(mode == 0 ? "Вход по логину" : "Вход по QR-коду")
+            .navigationTitle(
+                mode == 0 ? "Вход по логину"
+                    : mode == 1 ? "Вход по QR-коду"
+                    : "Вход по токену"
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
