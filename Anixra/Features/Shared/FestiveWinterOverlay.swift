@@ -28,7 +28,6 @@ struct FestiveWinterOverlay: View {
                 FestiveGarlandLayer(paused: isMotionPaused)
             }
         }
-        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -95,10 +94,11 @@ private struct FestiveSnowfallLayer: View {
                 }
             }
         }
+        .ignoresSafeArea()
     }
 }
 
-// MARK: - 2. Top Garland (Soft Glowing Bulbs along the top edge)
+// MARK: - 2. Top Garland (Soft Glowing Bulbs draped below the header & top buttons)
 
 private struct FestiveGarlandLayer: View {
     let paused: Bool
@@ -112,59 +112,65 @@ private struct FestiveGarlandLayer: View {
     ]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: paused)) { timeline in
-            let t = paused ? 0 : timeline.date.timeIntervalSinceReferenceDate
-            Canvas(rendersAsynchronously: true) { context, size in
-                guard size.width > 0 else { return }
-                let count = 13
-                let step = size.width / CGFloat(count + 1)
-                let baseY: CGFloat = 11
+        GeometryReader { proxy in
+            let topOffset = max(proxy.safeAreaInsets.top, 20) + 46
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: paused)) { timeline in
+                let t = paused ? 0 : timeline.date.timeIntervalSinceReferenceDate
+                Canvas(rendersAsynchronously: true) { context, size in
+                    guard size.width > 0 else { return }
+                    let count = 11
+                    let step = size.width / CGFloat(count + 1)
+                    let baseY = topOffset
 
-                var wire = Path()
-                wire.move(to: CGPoint(x: 0, y: baseY - 2))
-                for idx in 1...count {
-                    let x = step * CGFloat(idx)
-                    let sag = (idx % 2 == 0) ? 7.0 : 4.5
-                    let prevX = step * CGFloat(idx - 1)
-                    wire.addQuadCurve(
-                        to: CGPoint(x: x, y: baseY + sag),
-                        control: CGPoint(x: (prevX + x) * 0.5, y: baseY + sag + 3)
-                    )
-                }
-                wire.addLine(to: CGPoint(x: size.width, y: baseY - 2))
-                context.stroke(
-                    wire,
-                    with: .color(Color.primary.opacity(0.18)),
-                    lineWidth: 0.9
-                )
-
-                for idx in 1...count {
-                    let x = step * CGFloat(idx)
-                    let sag = (idx % 2 == 0) ? 7.0 : 4.5
-                    let y = baseY + sag + 3.2
-                    let color = Self.bulbColors[(idx - 1) % Self.bulbColors.count]
-                    let wave = paused ? 0.85 : (0.55 + 0.45 * sin(t * 2.1 + Double(idx) * 0.85))
-
-                    let haloRect = CGRect(x: x - 11, y: y - 11, width: 22, height: 22)
-                    context.opacity = 0.26 * wave
-                    context.fill(
-                        Path(ellipseIn: haloRect),
-                        with: .radialGradient(
-                            Gradient(colors: [color, color.opacity(0)]),
-                            center: CGPoint(x: x, y: y),
-                            startRadius: 0.5,
-                            endRadius: 11
+                    var wire = Path()
+                    wire.move(to: CGPoint(x: 0, y: baseY - 4))
+                    for idx in 1...count {
+                        let x = step * CGFloat(idx)
+                        let sag: CGFloat = (idx % 2 == 0) ? 9.0 : 5.5
+                        let prevX = step * CGFloat(idx - 1)
+                        let prevY = idx == 1 ? baseY - 4 : baseY + (((idx - 1) % 2 == 0) ? 9.0 : 5.5)
+                        wire.addQuadCurve(
+                            to: CGPoint(x: x, y: baseY + sag),
+                            control: CGPoint(x: (prevX + x) * 0.5, y: max(prevY, baseY + sag) + 4)
                         )
+                    }
+                    wire.addQuadCurve(
+                        to: CGPoint(x: size.width, y: baseY - 4),
+                        control: CGPoint(x: size.width - step * 0.5, y: baseY + 6)
+                    )
+                    context.stroke(
+                        wire,
+                        with: .color(Color.primary.opacity(0.24)),
+                        lineWidth: 1.0
                     )
 
-                    let bulbRect = CGRect(x: x - 2.3, y: y - 2.8, width: 4.6, height: 5.6)
-                    context.opacity = 0.62 + 0.38 * wave
-                    context.fill(Path(ellipseIn: bulbRect), with: .color(color))
+                    for idx in 1...count {
+                        let x = step * CGFloat(idx)
+                        let sag: CGFloat = (idx % 2 == 0) ? 9.0 : 5.5
+                        let y = baseY + sag + 4.0
+                        let color = Self.bulbColors[(idx - 1) % Self.bulbColors.count]
+                        let wave = paused ? 0.85 : (0.55 + 0.45 * sin(t * 2.1 + Double(idx) * 0.85))
+
+                        let haloRect = CGRect(x: x - 13, y: y - 13, width: 26, height: 26)
+                        context.opacity = 0.30 * wave
+                        context.fill(
+                            Path(ellipseIn: haloRect),
+                            with: .radialGradient(
+                                Gradient(colors: [color, color.opacity(0)]),
+                                center: CGPoint(x: x, y: y),
+                                startRadius: 0.5,
+                                endRadius: 13
+                            )
+                        )
+
+                        let bulbRect = CGRect(x: x - 2.6, y: y - 3.2, width: 5.2, height: 6.4)
+                        context.opacity = 0.68 + 0.32 * wave
+                        context.fill(Path(ellipseIn: bulbRect), with: .color(color))
+                    }
                 }
             }
+            .ignoresSafeArea()
         }
-        .frame(height: 36)
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -196,7 +202,7 @@ private struct FestiveFrostAndDriftsLayer: View {
                 }
             }
 
-            // Gentle snowdrifts hugging the very bottom corners under the floating dock.
+            // Visible layered snowdrifts framing the bottom corners around the Liquid Glass dock.
             VStack {
                 Spacer()
                 Canvas(rendersAsynchronously: true) { context, size in
@@ -204,37 +210,62 @@ private struct FestiveFrostAndDriftsLayer: View {
                     let h = size.height
                     let w = size.width
 
+                    // Back drift layer (soft blue-white shadow)
+                    var backDrift = Path()
+                    backDrift.move(to: CGPoint(x: 0, y: h))
+                    backDrift.addLine(to: CGPoint(x: 0, y: h - 54))
+                    backDrift.addCurve(
+                        to: CGPoint(x: w * 0.52, y: h - 14),
+                        control1: CGPoint(x: w * 0.16, y: h - 58),
+                        control2: CGPoint(x: w * 0.34, y: h - 18)
+                    )
+                    backDrift.addCurve(
+                        to: CGPoint(x: w, y: h - 48),
+                        control1: CGPoint(x: w * 0.72, y: h - 12),
+                        control2: CGPoint(x: w * 0.86, y: h - 52)
+                    )
+                    backDrift.addLine(to: CGPoint(x: w, y: h))
+                    backDrift.closeSubpath()
+
+                    // Front corner drifts (brighter snow caps)
                     var leftDrift = Path()
                     leftDrift.move(to: CGPoint(x: 0, y: h))
-                    leftDrift.addLine(to: CGPoint(x: 0, y: h - 22))
+                    leftDrift.addLine(to: CGPoint(x: 0, y: h - 66))
                     leftDrift.addCurve(
-                        to: CGPoint(x: w * 0.42, y: h),
-                        control1: CGPoint(x: w * 0.14, y: h - 24),
-                        control2: CGPoint(x: w * 0.26, y: h - 4)
+                        to: CGPoint(x: w * 0.44, y: h),
+                        control1: CGPoint(x: w * 0.14, y: h - 64),
+                        control2: CGPoint(x: w * 0.28, y: h - 12)
                     )
                     leftDrift.closeSubpath()
 
                     var rightDrift = Path()
                     rightDrift.move(to: CGPoint(x: w, y: h))
-                    rightDrift.addLine(to: CGPoint(x: w, y: h - 20))
+                    rightDrift.addLine(to: CGPoint(x: w, y: h - 60))
                     rightDrift.addCurve(
-                        to: CGPoint(x: w * 0.56, y: h),
-                        control1: CGPoint(x: w * 0.86, y: h - 22),
-                        control2: CGPoint(x: w * 0.72, y: h - 3)
+                        to: CGPoint(x: w * 0.54, y: h),
+                        control1: CGPoint(x: w * 0.86, y: h - 58),
+                        control2: CGPoint(x: w * 0.70, y: h - 10)
                     )
                     rightDrift.closeSubpath()
 
-                    let driftColor: Color = colorScheme == .dark
-                        ? Color(red: 0.84, green: 0.92, blue: 1.0)
-                        : Color(red: 0.78, green: 0.88, blue: 1.0)
+                    let backColor: Color = colorScheme == .dark
+                        ? Color(red: 0.68, green: 0.82, blue: 0.98)
+                        : Color(red: 0.74, green: 0.86, blue: 0.99)
+                    let frontColor: Color = colorScheme == .dark
+                        ? Color(red: 0.88, green: 0.94, blue: 1.0)
+                        : Color(red: 0.86, green: 0.93, blue: 1.0)
 
-                    context.opacity = colorScheme == .dark ? 0.16 : 0.22
-                    context.fill(leftDrift, with: .color(driftColor))
-                    context.fill(rightDrift, with: .color(driftColor))
+                    context.opacity = colorScheme == .dark ? 0.16 : 0.24
+                    context.fill(backDrift, with: .color(backColor))
+
+                    context.opacity = colorScheme == .dark ? 0.26 : 0.36
+                    context.fill(leftDrift, with: .color(frontColor))
+                    context.fill(rightDrift, with: .color(frontColor))
                 }
-                .frame(height: 36)
+                .frame(height: 92)
             }
         }
+        .ignoresSafeArea()
     }
 
     private func cornerFrostGlow(alignment: Alignment) -> some View {

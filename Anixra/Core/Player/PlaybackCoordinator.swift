@@ -114,7 +114,18 @@ final class PlaybackCoordinator {
     }
 
     func closePlayer() {
-        presentedRequest = nil
+        let wasLandscape = OrientationController.shared.isLandscape
+        OrientationController.shared.exitPlayer()
+        if wasLandscape {
+            Task { @MainActor [weak self] in
+                // Give the scene a brief moment to rotate back to portrait under
+                // the black player cover before revealing the portrait-only app.
+                try? await Task.sleep(for: .milliseconds(180))
+                self?.presentedRequest = nil
+            }
+        } else {
+            presentedRequest = nil
+        }
     }
 
     /// The live resolver: the API and extractor, plus the downloads index when

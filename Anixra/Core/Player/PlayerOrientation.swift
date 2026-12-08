@@ -26,6 +26,13 @@ final class OrientationController {
     func exitPlayer() {
         allowsLandscape = false
         request(.portrait)
+        Task { @MainActor in
+            for delay in [120, 320] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard !allowsLandscape, isLandscape else { return }
+                request(.portrait)
+            }
+        }
     }
 
     /// Screenshot hook only: the player is portrait-first, and this is how CI
@@ -56,8 +63,16 @@ final class OrientationController {
 
     private func request(_ mask: UIInterfaceOrientationMask) {
         guard let scene = activeScene else { return }
-        // The system reads the supported set before it honours the request.
-        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        // The system reads the supported set before it honours the request,
+        // including any presented full-screen cover (e.g. the video player).
+        for window in scene.windows {
+            window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            var presented = window.rootViewController?.presentedViewController
+            while let controller = presented {
+                controller.setNeedsUpdateOfSupportedInterfaceOrientations()
+                presented = controller.presentedViewController
+            }
+        }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
             AnixraLog.player.debug("orientation update failed: \(error.localizedDescription, privacy: .public)")
         }
