@@ -128,34 +128,47 @@ struct Stage8SettingsAndSystemPlayerTests {
         #expect(txt.contains("https://anixart.tv/release/101"))
     }
 
-    @Test("AppIconOption exposes all 12 Никсея variants with unique assets and canonical Russian names")
+    @Test("AppIconOption exposes all 13 Никсея variants with unique assets and canonical Russian names")
     func appIconCatalogIntegrity() {
-        #expect(AppIconOption.allCases.count == 12)
+        #expect(AppIconOption.allCases.count == 13)
         #expect(AppIconOption.nixea.title == "Никсея")
         #expect(AppIconOption.nixea.alternateIconName == nil)
         #expect(AppIconOption.from(alternateIconName: nil) == .nixea)
-        #expect(AppIconOption.from(alternateIconName: "AppIconSnowOrbit") == .snowOrbit)
-        #expect(AppIconOption.snowOrbit.title == "Снежная орбита")
+        #expect(AppIconOption.from(alternateIconName: "AppIconCrystalia") == .crystalia)
+        #expect(AppIconOption.crystalia.title == "Кристалия")
+        #expect(AppIconOption.pumpkelia.title == "Пампкелия")
+        #expect(AppIconOption.sakura2.title == "Сакура 2")
+        #expect(AppIconOption.rose2.title == "Розэ 2")
+        #expect(AppIconOption.migrated(from: "supernova") == .nova)
+        #expect(AppIconOption.migrated(from: "eclipse") == .noir)
+        #expect(AppIconOption.migrated(from: "roseQuartz") == .rose)
+        #expect(AppIconOption.migrated(from: "solarAmber") == .solaria)
 
         let altNames = AppIconOption.allCases.compactMap(\.alternateIconName)
-        #expect(altNames.count == 11)
-        #expect(Set(altNames).count == 11)
+        #expect(altNames.count == 12)
+        #expect(Set(altNames).count == 12)
 
         let previewNames = Set(AppIconOption.allCases.map(\.previewAssetName))
-        #expect(previewNames.count == 12)
+        #expect(previewNames.count == 13)
     }
 
-    @Test("AccentColorPreset matches the 9 Никсея palette icons and migrates legacy presets")
+    @Test("AccentColorPreset matches the 11 Никсея palette & thematic icons and migrates legacy presets")
     func accentPaletteMatchesIcons() {
-        #expect(AccentColorPreset.allCases.count == 9)
+        #expect(AccentColorPreset.allCases.count == 11)
         #expect(AccentColorPreset.nixea.title == "Никсея")
         #expect(AccentColorPreset.aurora.title == "Аврора")
-        #expect(AccentColorPreset.solarAmber.title == "Солнечный янтарь")
+        #expect(AccentColorPreset.solaria.title == "Солария")
+        #expect(AccentColorPreset.crystalia.title == "Кристалия")
+        #expect(AccentColorPreset.pumpkelia.title == "Пампкелия")
         #expect(AccentColorPreset.migrated(from: "indigo") == .nixea)
         #expect(AccentColorPreset.migrated(from: "emerald") == .aurora)
         #expect(AccentColorPreset.migrated(from: "blue") == .oceanis)
         #expect(AccentColorPreset.migrated(from: "pink") == .sakura)
-        #expect(AccentColorPreset.migrated(from: "orange") == .solarAmber)
+        #expect(AccentColorPreset.migrated(from: "orange") == .solaria)
+        #expect(AccentColorPreset.migrated(from: "supernova") == .nova)
+        #expect(AccentColorPreset.migrated(from: "eclipse") == .noir)
+        #expect(AccentColorPreset.migrated(from: "roseQuartz") == .rose)
+        #expect(AccentColorPreset.migrated(from: "solarAmber") == .solaria)
     }
 
     @Test("AppSettingsStore preserves persisted app icon when system returns nil after update")

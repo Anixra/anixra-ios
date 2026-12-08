@@ -45,11 +45,13 @@ enum AccentColorPreset: String, CaseIterable, Identifiable, Sendable {
     case aurora
     case oceanis
     case lunaria
-    case supernova
+    case nova
     case sakura
-    case roseQuartz
-    case solarAmber
-    case eclipse
+    case rose
+    case solaria
+    case noir
+    case crystalia
+    case pumpkelia
 
     var id: String { rawValue }
 
@@ -59,29 +61,33 @@ enum AccentColorPreset: String, CaseIterable, Identifiable, Sendable {
         case .aurora: "Аврора"
         case .oceanis: "Океанис"
         case .lunaria: "Лунария"
-        case .supernova: "Сверхновая"
+        case .nova: "Нова"
         case .sakura: "Сакура"
-        case .roseQuartz: "Розовый кварц"
-        case .solarAmber: "Солнечный янтарь"
-        case .eclipse: "Затмение"
+        case .rose: "Розэ"
+        case .solaria: "Солария"
+        case .noir: "Нуар"
+        case .crystalia: "Кристалия"
+        case .pumpkelia: "Пампкелия"
         }
     }
 
     var color: Color {
         switch self {
-        case .nixea: Color(red: 0.639, green: 0.443, blue: 0.961)
+        case .nixea: Color(red: 0.678, green: 0.471, blue: 0.976)
         case .aurora: Color(red: 0.173, green: 0.831, blue: 0.776)
-        case .oceanis: Color(red: 0.180, green: 0.737, blue: 0.890)
-        case .lunaria: Color(red: 0.424, green: 0.651, blue: 0.949)
-        case .supernova: Color(red: 0.451, green: 0.298, blue: 0.937)
-        case .sakura: Color(red: 0.957, green: 0.392, blue: 0.620)
-        case .roseQuartz: Color(red: 0.925, green: 0.471, blue: 0.682)
-        case .solarAmber: Color(red: 0.961, green: 0.620, blue: 0.157)
-        case .eclipse: Color(red: 0.486, green: 0.502, blue: 0.616)
+        case .oceanis: Color(red: 0.145, green: 0.765, blue: 0.902)
+        case .lunaria: Color(red: 0.451, green: 0.686, blue: 0.980)
+        case .nova: Color(red: 0.486, green: 0.251, blue: 0.965)
+        case .sakura: Color(red: 0.969, green: 0.439, blue: 0.690)
+        case .rose: Color(red: 0.957, green: 0.494, blue: 0.467)
+        case .solaria: Color(red: 0.980, green: 0.635, blue: 0.149)
+        case .noir: Color(red: 0.486, green: 0.502, blue: 0.616)
+        case .crystalia: Color(red: 0.447, green: 0.620, blue: 0.910)
+        case .pumpkelia: Color(red: 0.945, green: 0.388, blue: 0.275)
         }
     }
 
-    /// Migrates legacy preset identifiers seamlessly to the Никсея palette.
+    /// Migrates legacy preset identifiers seamlessly to the updated Никсея palette.
     static func migrated(from raw: String?) -> AccentColorPreset {
         guard let raw else { return .nixea }
         if let exact = AccentColorPreset(rawValue: raw) { return exact }
@@ -89,8 +95,11 @@ enum AccentColorPreset: String, CaseIterable, Identifiable, Sendable {
         case "indigo", "purple": return .nixea
         case "emerald": return .aurora
         case "blue": return .oceanis
+        case "supernova": return .nova
         case "pink": return .sakura
-        case "orange": return .solarAmber
+        case "roseQuartz": return .rose
+        case "orange", "solarAmber": return .solaria
+        case "eclipse": return .noir
         default: return .nixea
         }
     }

@@ -264,30 +264,33 @@ enum AppUpdateChecker {
 enum AppIconOption: String, CaseIterable, Identifiable, Sendable {
     enum Category: String, CaseIterable, Identifiable, Sendable {
         case palette
-        case festive
+        case extended
+        case thematic
 
         var id: String { rawValue }
 
         var title: String {
             switch self {
             case .palette: "Палитра Никсеи"
-            case .festive: "Праздничные"
+            case .extended: "Расширенные (эксперимент)"
+            case .thematic: "Тематические"
             }
         }
     }
 
     case nixea
     case aurora
-    case eclipse
-    case lunaria
     case oceanis
-    case roseQuartz
+    case lunaria
+    case nova
     case sakura
-    case supernova
-    case solarAmber
-    case snowOrbit
-    case starBirth
-    case heartUniverse
+    case rose
+    case solaria
+    case noir
+    case sakura2
+    case rose2
+    case crystalia
+    case pumpkelia
 
     var id: String { rawValue }
 
@@ -295,16 +298,17 @@ enum AppIconOption: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .nixea: "Никсея"
         case .aurora: "Аврора"
-        case .eclipse: "Затмение"
-        case .lunaria: "Лунария"
         case .oceanis: "Океанис"
-        case .roseQuartz: "Розовый кварц"
+        case .lunaria: "Лунария"
+        case .nova: "Нова"
         case .sakura: "Сакура"
-        case .supernova: "Сверхновая"
-        case .solarAmber: "Солнечный янтарь"
-        case .snowOrbit: "Снежная орбита"
-        case .starBirth: "Рождение звезды"
-        case .heartUniverse: "Сердце Вселенной"
+        case .rose: "Розэ"
+        case .solaria: "Солария"
+        case .noir: "Нуар"
+        case .sakura2: "Сакура 2"
+        case .rose2: "Розэ 2"
+        case .crystalia: "Кристалия"
+        case .pumpkelia: "Пампкелия"
         }
     }
 
@@ -313,16 +317,17 @@ enum AppIconOption: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .nixea: nil
         case .aurora: "AppIconAurora"
-        case .eclipse: "AppIconEclipse"
-        case .lunaria: "AppIconLunaria"
         case .oceanis: "AppIconOceanis"
-        case .roseQuartz: "AppIconRoseQuartz"
+        case .lunaria: "AppIconLunaria"
+        case .nova: "AppIconNova"
         case .sakura: "AppIconSakura"
-        case .supernova: "AppIconSupernova"
-        case .solarAmber: "AppIconSolarAmber"
-        case .snowOrbit: "AppIconSnowOrbit"
-        case .starBirth: "AppIconStarBirth"
-        case .heartUniverse: "AppIconHeartUniverse"
+        case .rose: "AppIconRose"
+        case .solaria: "AppIconSolaria"
+        case .noir: "AppIconNoir"
+        case .sakura2: "AppIconSakura2"
+        case .rose2: "AppIconRose2"
+        case .crystalia: "AppIconCrystalia"
+        case .pumpkelia: "AppIconPumpkelia"
         }
     }
 
@@ -330,22 +335,24 @@ enum AppIconOption: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .nixea: "IconPreviewNixea"
         case .aurora: "IconPreviewAurora"
-        case .eclipse: "IconPreviewEclipse"
-        case .lunaria: "IconPreviewLunaria"
         case .oceanis: "IconPreviewOceanis"
-        case .roseQuartz: "IconPreviewRoseQuartz"
+        case .lunaria: "IconPreviewLunaria"
+        case .nova: "IconPreviewNova"
         case .sakura: "IconPreviewSakura"
-        case .supernova: "IconPreviewSupernova"
-        case .solarAmber: "IconPreviewSolarAmber"
-        case .snowOrbit: "IconPreviewSnowOrbit"
-        case .starBirth: "IconPreviewStarBirth"
-        case .heartUniverse: "IconPreviewHeartUniverse"
+        case .rose: "IconPreviewRose"
+        case .solaria: "IconPreviewSolaria"
+        case .noir: "IconPreviewNoir"
+        case .sakura2: "IconPreviewSakura2"
+        case .rose2: "IconPreviewRose2"
+        case .crystalia: "IconPreviewCrystalia"
+        case .pumpkelia: "IconPreviewPumpkelia"
         }
     }
 
     var category: Category {
         switch self {
-        case .snowOrbit, .starBirth, .heartUniverse: .festive
+        case .sakura2, .rose2: .extended
+        case .crystalia, .pumpkelia: .thematic
         default: .palette
         }
     }
@@ -353,6 +360,19 @@ enum AppIconOption: String, CaseIterable, Identifiable, Sendable {
     static func from(alternateIconName: String?) -> AppIconOption {
         guard let alternateIconName else { return .nixea }
         return allCases.first(where: { $0.alternateIconName == alternateIconName }) ?? .nixea
+    }
+
+    static func migrated(from raw: String?) -> AppIconOption? {
+        guard let raw else { return nil }
+        if let exact = AppIconOption(rawValue: raw) { return exact }
+        switch raw {
+        case "supernova": return .nova
+        case "eclipse": return .noir
+        case "roseQuartz": return .rose
+        case "solarAmber": return .solaria
+        case "snowOrbit", "starBirth", "heartUniverse": return .nixea
+        default: return nil
+        }
     }
 }
 
@@ -405,8 +425,7 @@ final class AppSettingsStore {
             let resolved = AppIconOption.from(alternateIconName: systemAlternateIconName)
             self.appIcon = resolved
             defaults.set(resolved.rawValue, forKey: Key.appIcon)
-        } else if let savedRaw = defaults.string(forKey: Key.appIcon),
-                  let saved = AppIconOption(rawValue: savedRaw) {
+        } else if let saved = AppIconOption.migrated(from: defaults.string(forKey: Key.appIcon)) {
             self.appIcon = saved
         } else {
             self.appIcon = .nixea
