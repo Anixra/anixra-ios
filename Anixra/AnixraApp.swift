@@ -196,6 +196,16 @@ struct RootTabView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .overlay {
+            if environment.settings.isFestiveDecorActive {
+                FestiveWinterOverlay(
+                    snowfallEnabled: environment.settings.festiveSnowfallEnabled,
+                    garlandEnabled: environment.settings.festiveGarlandEnabled,
+                    frostEnabled: environment.settings.festiveFrostEnabled,
+                    pauseMotion: environment.settings.isPowerSavingActive
+                )
+            }
+        }
         .onChange(of: router.tab) { _, newTab in
             AnixraHaptics.dockTab(isSearch: newTab == .search)
         }

@@ -194,4 +194,34 @@ struct Stage8SettingsAndSystemPlayerTests {
         relaunched.syncAppIconFromSystem(systemAlternateIconName: nil)
         #expect(relaunched.appIcon == .sakura)
     }
+
+    @Test("FestiveDecorMode automatic window spans Dec 1 to Jan 15 and persists toggles")
+    @MainActor
+    func festiveDecorModeSeasonalWindowAndPersistence() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let dec8 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 8))!
+        let jan10 = calendar.date(from: DateComponents(year: 2027, month: 1, day: 10))!
+        let feb1 = calendar.date(from: DateComponents(year: 2027, month: 2, day: 1))!
+
+        #expect(FestiveDecorMode.automatic.isActive(on: dec8, calendar: calendar) == true)
+        #expect(FestiveDecorMode.automatic.isActive(on: jan10, calendar: calendar) == true)
+        #expect(FestiveDecorMode.automatic.isActive(on: feb1, calendar: calendar) == false)
+        #expect(FestiveDecorMode.enabled.isActive(on: feb1, calendar: calendar) == true)
+        #expect(FestiveDecorMode.disabled.isActive(on: dec8, calendar: calendar) == false)
+
+        let suiteName = "anixra.test.festive.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppSettingsStore(defaults: defaults, systemAlternateIconName: nil)
+        #expect(store.festiveDecorMode == .automatic)
+        store.setFestiveDecorMode(.enabled)
+        store.setFestiveSnowfallEnabled(false)
+        #expect(store.isFestiveDecorActive == true)
+        store.setFestiveGarlandEnabled(false)
+        store.setFestiveFrostEnabled(false)
+        #expect(store.isFestiveDecorActive == false)
+    }
 }

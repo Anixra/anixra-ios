@@ -8,6 +8,43 @@ import WebKit
 
 // MARK: - Appearance & Behavior Preferences
 
+enum FestiveDecorMode: String, CaseIterable, Identifiable, Sendable {
+    case automatic
+    case enabled
+    case disabled
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .automatic: "Авто (1 дек – 15 янв)"
+        case .enabled: "Включено"
+        case .disabled: "Выключено"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .automatic: "Авто"
+        case .enabled: "Вкл"
+        case .disabled: "Выкл"
+        }
+    }
+
+    func isActive(on date: Date = Date(), calendar: Calendar = .current) -> Bool {
+        switch self {
+        case .enabled:
+            return true
+        case .disabled:
+            return false
+        case .automatic:
+            let components = calendar.dateComponents([.month, .day], from: date)
+            guard let month = components.month, let day = components.day else { return false }
+            return month == 12 || (month == 1 && day <= 15)
+        }
+    }
+}
+
 enum PowerSavingMode: String, CaseIterable, Identifiable, Sendable {
     case automatic
     case enabled
@@ -391,6 +428,10 @@ final class AppSettingsStore {
     private(set) var watchedTimeFormat: WatchedTimeFormat
     private(set) var imageCacheLimit: ImageCacheLimitMB
     private(set) var proxy: NetworkProxySettings
+    private(set) var festiveDecorMode: FestiveDecorMode
+    private(set) var festiveSnowfallEnabled: Bool
+    private(set) var festiveGarlandEnabled: Bool
+    private(set) var festiveFrostEnabled: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var powerTask: Task<Void, Never>?
@@ -405,6 +446,16 @@ final class AppSettingsStore {
         static let watchedTimeFormat = "settings.watchedTimeFormat.v1"
         static let imageCacheLimitMB = "settings.imageCacheLimitMB.v1"
         static let proxy = "settings.networkProxy.v1"
+        static let festiveDecorMode = "settings.festiveDecorMode.v1"
+        static let festiveSnowfall = "settings.festiveSnowfall.v1"
+        static let festiveGarland = "settings.festiveGarland.v1"
+        static let festiveFrost = "settings.festiveFrost.v1"
+    }
+
+    /// True whenever the New Year decorative overlay should be shown.
+    var isFestiveDecorActive: Bool {
+        festiveDecorMode.isActive()
+            && (festiveSnowfallEnabled || festiveGarlandEnabled || festiveFrostEnabled)
     }
 
     /// True whenever animations and heavy background media should be reduced.
@@ -448,6 +499,11 @@ final class AppSettingsStore {
         } else {
             self.proxy = NetworkProxySettings()
         }
+
+        self.festiveDecorMode = FestiveDecorMode(rawValue: defaults.string(forKey: Key.festiveDecorMode) ?? "") ?? .automatic
+        self.festiveSnowfallEnabled = defaults.object(forKey: Key.festiveSnowfall) as? Bool ?? true
+        self.festiveGarlandEnabled = defaults.object(forKey: Key.festiveGarland) as? Bool ?? true
+        self.festiveFrostEnabled = defaults.object(forKey: Key.festiveFrost) as? Bool ?? true
 
         powerTask = Task { @MainActor [weak self] in
             for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
@@ -516,6 +572,26 @@ final class AppSettingsStore {
         imageCacheLimit = value
         defaults.set(value.rawValue, forKey: Key.imageCacheLimitMB)
         applyImageCacheLimit()
+    }
+
+    func setFestiveDecorMode(_ value: FestiveDecorMode) {
+        festiveDecorMode = value
+        defaults.set(value.rawValue, forKey: Key.festiveDecorMode)
+    }
+
+    func setFestiveSnowfallEnabled(_ value: Bool) {
+        festiveSnowfallEnabled = value
+        defaults.set(value, forKey: Key.festiveSnowfall)
+    }
+
+    func setFestiveGarlandEnabled(_ value: Bool) {
+        festiveGarlandEnabled = value
+        defaults.set(value, forKey: Key.festiveGarland)
+    }
+
+    func setFestiveFrostEnabled(_ value: Bool) {
+        festiveFrostEnabled = value
+        defaults.set(value, forKey: Key.festiveFrost)
     }
 
     func setProxy(_ value: NetworkProxySettings, password: String?) {

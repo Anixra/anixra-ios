@@ -64,8 +64,85 @@ struct SettingsThemeView: View {
                 }
                 .pickerStyle(.navigationLink)
             }
+
+            Section {
+                NavigationLink {
+                    SettingsFestiveDecorView()
+                } label: {
+                    HStack(spacing: 10) {
+                        Label("Новогоднее оформление", systemImage: "snowflake")
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        Spacer(minLength: 8)
+                        Text(environment.settings.festiveDecorMode.shortTitle)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            } header: {
+                Text("Сезонный декор")
+            } footer: {
+                Text("Лёгкий снег, гирлянда и морозная дымка по краям экрана. Анимация ставится на паузу в режиме энергосбережения.")
+            }
         }
         .navigationTitle("Оформление")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct SettingsFestiveDecorView: View {
+    @Environment(AppEnvironment.self) private var environment
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(FestiveDecorMode.allCases) { mode in
+                    let isSelected = environment.settings.festiveDecorMode == mode
+                    Button {
+                        guard !isSelected else { return }
+                        AnixraHaptics.selection()
+                        environment.settings.setFestiveDecorMode(mode)
+                    } label: {
+                        HStack {
+                            Text(mode.title)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            } header: {
+                Text("Режим")
+            }
+
+            if environment.settings.festiveDecorMode != .disabled {
+                Section {
+                    Toggle("Падающий снег", isOn: Binding(
+                        get: { environment.settings.festiveSnowfallEnabled },
+                        set: { environment.settings.setFestiveSnowfallEnabled($0) }
+                    ))
+                    Toggle("Гирлянда сверху", isOn: Binding(
+                        get: { environment.settings.festiveGarlandEnabled },
+                        set: { environment.settings.setFestiveGarlandEnabled($0) }
+                    ))
+                    Toggle("Иней и сугробики", isOn: Binding(
+                        get: { environment.settings.festiveFrostEnabled },
+                        set: { environment.settings.setFestiveFrostEnabled($0) }
+                    ))
+                } header: {
+                    Text("Элементы")
+                } footer: {
+                    Text("Декор не перекрывает нажатия и автоматически ставит анимацию на паузу при экономии энергии или «Уменьшении движения».")
+                }
+            }
+        }
+        .navigationTitle("Новогоднее оформление")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
