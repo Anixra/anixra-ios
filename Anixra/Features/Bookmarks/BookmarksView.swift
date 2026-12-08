@@ -370,6 +370,10 @@ struct BookmarksView: View {
             .padding(3)
             .frame(maxWidth: 312)
             .glassEffect(.regular.interactive(), in: .capsule)
+            .overlay(alignment: .bottom) {
+                FestiveAttachedGarland(bulbCount: 8)
+                    .offset(y: 12)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)

@@ -663,6 +663,10 @@ struct HomeView: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            FestiveAttachedGarland(bulbCount: 10)
+                .offset(y: 12)
+        }
         .padding(.horizontal, 16)
     }
 

@@ -118,9 +118,13 @@ final class PlaybackCoordinator {
         OrientationController.shared.exitPlayer()
         if wasLandscape {
             Task { @MainActor [weak self] in
-                // Give the scene a brief moment to rotate back to portrait under
-                // the black player cover before revealing the portrait-only app.
-                try? await Task.sleep(for: .milliseconds(180))
+                // Wait until the scene finishes rotating back to portrait under
+                // the black player cover so the portrait-only app never lays out
+                // at landscape width during dismissal.
+                for _ in 0..<12 {
+                    try? await Task.sleep(for: .milliseconds(40))
+                    if !OrientationController.shared.isLandscape { break }
+                }
                 self?.presentedRequest = nil
             }
         } else {

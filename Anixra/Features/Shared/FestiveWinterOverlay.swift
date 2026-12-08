@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Tasteful, non-interactive New Year / winter overlay (garland, snowfall,
-/// frost corners, and subtle bottom drifts). Strictly `allowsHitTesting(false)`
-/// and automatically pauses motion when Power Saving or Reduce Motion is active.
+/// Tasteful, non-interactive New Year / winter global overlay (snowfall,
+/// subtle corner frost, and compact bottom snowdrifts). Strictly
+/// `allowsHitTesting(false)` and automatically pauses motion when Power Saving
+/// or Reduce Motion is active.
 struct FestiveWinterOverlay: View {
     let snowfallEnabled: Bool
-    let garlandEnabled: Bool
     let frostEnabled: Bool
     let pauseMotion: Bool
 
@@ -24,12 +24,139 @@ struct FestiveWinterOverlay: View {
             if snowfallEnabled {
                 FestiveSnowfallLayer(paused: isMotionPaused, colorScheme: colorScheme)
             }
-            if garlandEnabled {
-                FestiveGarlandLayer(paused: isMotionPaused)
-            }
         }
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Compact glowing garland designed to hang directly beneath a pill bar or
+/// segmented switcher (e.g., Home section bar or Bookmarks switcher).
+struct FestiveAttachedGarland: View {
+    var bulbCount: Int = 9
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let bulbColors: [Color] = [
+        Color(red: 0.68, green: 0.47, blue: 0.98), // Никсея
+        Color(red: 0.98, green: 0.72, blue: 0.25), // Солария
+        Color(red: 0.24, green: 0.86, blue: 0.82), // Аврора
+        Color(red: 0.97, green: 0.44, blue: 0.69), // Сакура
+        Color(red: 0.45, green: 0.72, blue: 0.99), // Лунария
+    ]
+
+    var body: some View {
+        if environment.settings.isFestiveDecorActive, environment.settings.festiveGarlandEnabled {
+            let paused = environment.settings.isPowerSavingActive || reduceMotion
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: paused)) { timeline in
+                let t = paused ? 0 : timeline.date.timeIntervalSinceReferenceDate
+                Canvas(rendersAsynchronously: true) { context, size in
+                    guard size.width > 24 else { return }
+                    let inset: CGFloat = 14
+                    let usableWidth = size.width - inset * 2
+                    let step = usableWidth / CGFloat(max(bulbCount - 1, 1))
+                    let baseY: CGFloat = 2
+
+                    var wire = Path()
+                    wire.move(to: CGPoint(x: inset - 4, y: baseY))
+                    for idx in 0..<bulbCount {
+                        let x = inset + step * CGFloat(idx)
+                        let sag: CGFloat = (idx % 2 == 1) ? 5.5 : 3.2
+                        let prevX = idx == 0 ? inset - 4 : inset + step * CGFloat(idx - 1)
+                        wire.addQuadCurve(
+                            to: CGPoint(x: x, y: baseY + sag),
+                            control: CGPoint(x: (prevX + x) * 0.5, y: baseY + sag + 2.5)
+                        )
+                    }
+                    wire.addQuadCurve(
+                        to: CGPoint(x: size.width - inset + 4, y: baseY),
+                        control: CGPoint(x: size.width - inset, y: baseY + 4)
+                    )
+                    context.stroke(
+                        wire,
+                        with: .color(Color.primary.opacity(0.24)),
+                        lineWidth: 0.9
+                    )
+
+                    for idx in 0..<bulbCount {
+                        let x = inset + step * CGFloat(idx)
+                        let sag: CGFloat = (idx % 2 == 1) ? 5.5 : 3.2
+                        let y = baseY + sag + 3.2
+                        let color = Self.bulbColors[idx % Self.bulbColors.count]
+                        let wave = paused ? 0.85 : (0.55 + 0.45 * sin(t * 2.1 + Double(idx) * 0.85))
+
+                        let haloRect = CGRect(x: x - 9, y: y - 9, width: 18, height: 18)
+                        context.opacity = 0.30 * wave
+                        context.fill(
+                            Path(ellipseIn: haloRect),
+                            with: .radialGradient(
+                                Gradient(colors: [color, color.opacity(0)]),
+                                center: CGPoint(x: x, y: y),
+                                startRadius: 0.5,
+                                endRadius: 9
+                            )
+                        )
+
+                        let bulbRect = CGRect(x: x - 2.1, y: y - 2.6, width: 4.2, height: 5.2)
+                        context.opacity = 0.72 + 0.28 * wave
+                        context.fill(Path(ellipseIn: bulbRect), with: .color(color))
+                    }
+                }
+            }
+            .frame(height: 18)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Soft snow caps resting in the top corners of square cards (e.g., Discover quick tiles).
+struct FestiveCornerSnowCap: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if environment.settings.isFestiveDecorActive, environment.settings.festiveFrostEnabled {
+            Canvas(rendersAsynchronously: true) { context, size in
+                guard size.width > 0, size.height > 0 else { return }
+                let w = size.width
+
+                // Top-left cozy snow cap
+                var leftCap = Path()
+                leftCap.move(to: CGPoint(x: 0, y: 0))
+                leftCap.addLine(to: CGPoint(x: w * 0.46, y: 0))
+                leftCap.addCurve(
+                    to: CGPoint(x: 0, y: w * 0.30),
+                    control1: CGPoint(x: w * 0.30, y: w * 0.14),
+                    control2: CGPoint(x: w * 0.12, y: w * 0.24)
+                )
+                leftCap.closeSubpath()
+
+                // Top-right smaller snow drift
+                var rightCap = Path()
+                rightCap.move(to: CGPoint(x: w, y: 0))
+                rightCap.addLine(to: CGPoint(x: w * 0.64, y: 0))
+                rightCap.addCurve(
+                    to: CGPoint(x: w, y: w * 0.22),
+                    control1: CGPoint(x: w * 0.78, y: w * 0.10),
+                    control2: CGPoint(x: w * 0.90, y: w * 0.18)
+                )
+                rightCap.closeSubpath()
+
+                let snowColor: Color = colorScheme == .dark
+                    ? Color(red: 0.90, green: 0.96, blue: 1.0)
+                    : Color.white
+
+                context.opacity = colorScheme == .dark ? 0.32 : 0.72
+                context.fill(leftCap, with: .color(snowColor))
+                context.opacity = colorScheme == .dark ? 0.24 : 0.56
+                context.fill(rightCap, with: .color(snowColor))
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -50,7 +177,6 @@ private struct FestiveSnowfallLayer: View {
     }
 
     private static let flakes: [Flake] = (0..<36).map { index in
-        // Deterministic pseudo-random distribution so snowflakes never cluster or reset on re-render.
         let s1 = Double((index * 73 + 19) % 97) / 97.0
         let s2 = Double((index * 41 + 7) % 89) / 89.0
         let s3 = Double((index * 29 + 13) % 67) / 67.0
@@ -94,87 +220,10 @@ private struct FestiveSnowfallLayer: View {
                 }
             }
         }
-        .ignoresSafeArea()
     }
 }
 
-// MARK: - 2. Top Garland (Soft Glowing Bulbs draped below the header & top buttons)
-
-private struct FestiveGarlandLayer: View {
-    let paused: Bool
-
-    private static let bulbColors: [Color] = [
-        Color(red: 0.68, green: 0.47, blue: 0.98), // Никсея
-        Color(red: 0.98, green: 0.72, blue: 0.25), // Солария
-        Color(red: 0.24, green: 0.86, blue: 0.82), // Аврора
-        Color(red: 0.97, green: 0.44, blue: 0.69), // Сакура
-        Color(red: 0.45, green: 0.72, blue: 0.99), // Лунария
-    ]
-
-    var body: some View {
-        GeometryReader { proxy in
-            let topOffset = max(proxy.safeAreaInsets.top, 20) + 46
-            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: paused)) { timeline in
-                let t = paused ? 0 : timeline.date.timeIntervalSinceReferenceDate
-                Canvas(rendersAsynchronously: true) { context, size in
-                    guard size.width > 0 else { return }
-                    let count = 11
-                    let step = size.width / CGFloat(count + 1)
-                    let baseY = topOffset
-
-                    var wire = Path()
-                    wire.move(to: CGPoint(x: 0, y: baseY - 4))
-                    for idx in 1...count {
-                        let x = step * CGFloat(idx)
-                        let sag: CGFloat = (idx % 2 == 0) ? 9.0 : 5.5
-                        let prevX = step * CGFloat(idx - 1)
-                        let prevY = idx == 1 ? baseY - 4 : baseY + (((idx - 1) % 2 == 0) ? 9.0 : 5.5)
-                        wire.addQuadCurve(
-                            to: CGPoint(x: x, y: baseY + sag),
-                            control: CGPoint(x: (prevX + x) * 0.5, y: max(prevY, baseY + sag) + 4)
-                        )
-                    }
-                    wire.addQuadCurve(
-                        to: CGPoint(x: size.width, y: baseY - 4),
-                        control: CGPoint(x: size.width - step * 0.5, y: baseY + 6)
-                    )
-                    context.stroke(
-                        wire,
-                        with: .color(Color.primary.opacity(0.24)),
-                        lineWidth: 1.0
-                    )
-
-                    for idx in 1...count {
-                        let x = step * CGFloat(idx)
-                        let sag: CGFloat = (idx % 2 == 0) ? 9.0 : 5.5
-                        let y = baseY + sag + 4.0
-                        let color = Self.bulbColors[(idx - 1) % Self.bulbColors.count]
-                        let wave = paused ? 0.85 : (0.55 + 0.45 * sin(t * 2.1 + Double(idx) * 0.85))
-
-                        let haloRect = CGRect(x: x - 13, y: y - 13, width: 26, height: 26)
-                        context.opacity = 0.30 * wave
-                        context.fill(
-                            Path(ellipseIn: haloRect),
-                            with: .radialGradient(
-                                Gradient(colors: [color, color.opacity(0)]),
-                                center: CGPoint(x: x, y: y),
-                                startRadius: 0.5,
-                                endRadius: 13
-                            )
-                        )
-
-                        let bulbRect = CGRect(x: x - 2.6, y: y - 3.2, width: 5.2, height: 6.4)
-                        context.opacity = 0.68 + 0.32 * wave
-                        context.fill(Path(ellipseIn: bulbRect), with: .color(color))
-                    }
-                }
-            }
-            .ignoresSafeArea()
-        }
-    }
-}
-
-// MARK: - 3. Frost Vignette & Subtle Snow Drifts
+// MARK: - 2. Frost Vignette & Compact Snow Drifts
 
 private struct FestiveFrostAndDriftsLayer: View {
     let colorScheme: ColorScheme
@@ -187,7 +236,6 @@ private struct FestiveFrostAndDriftsLayer: View {
 
     var body: some View {
         ZStack {
-            // Soft frost glow in the top & bottom corners (never obscures center content).
             VStack {
                 HStack {
                     cornerFrostGlow(alignment: .topLeading)
@@ -202,7 +250,7 @@ private struct FestiveFrostAndDriftsLayer: View {
                 }
             }
 
-            // Visible layered snowdrifts framing the bottom corners around the Liquid Glass dock.
+            // Compact, clearly visible snowdrifts hugging the bottom corners.
             VStack {
                 Spacer()
                 Canvas(rendersAsynchronously: true) { context, size in
@@ -210,62 +258,37 @@ private struct FestiveFrostAndDriftsLayer: View {
                     let h = size.height
                     let w = size.width
 
-                    // Back drift layer (soft blue-white shadow)
-                    var backDrift = Path()
-                    backDrift.move(to: CGPoint(x: 0, y: h))
-                    backDrift.addLine(to: CGPoint(x: 0, y: h - 54))
-                    backDrift.addCurve(
-                        to: CGPoint(x: w * 0.52, y: h - 14),
-                        control1: CGPoint(x: w * 0.16, y: h - 58),
-                        control2: CGPoint(x: w * 0.34, y: h - 18)
-                    )
-                    backDrift.addCurve(
-                        to: CGPoint(x: w, y: h - 48),
-                        control1: CGPoint(x: w * 0.72, y: h - 12),
-                        control2: CGPoint(x: w * 0.86, y: h - 52)
-                    )
-                    backDrift.addLine(to: CGPoint(x: w, y: h))
-                    backDrift.closeSubpath()
-
-                    // Front corner drifts (brighter snow caps)
                     var leftDrift = Path()
                     leftDrift.move(to: CGPoint(x: 0, y: h))
-                    leftDrift.addLine(to: CGPoint(x: 0, y: h - 66))
+                    leftDrift.addLine(to: CGPoint(x: 0, y: h - 22))
                     leftDrift.addCurve(
-                        to: CGPoint(x: w * 0.44, y: h),
-                        control1: CGPoint(x: w * 0.14, y: h - 64),
-                        control2: CGPoint(x: w * 0.28, y: h - 12)
+                        to: CGPoint(x: w * 0.42, y: h),
+                        control1: CGPoint(x: w * 0.14, y: h - 24),
+                        control2: CGPoint(x: w * 0.26, y: h - 4)
                     )
                     leftDrift.closeSubpath()
 
                     var rightDrift = Path()
                     rightDrift.move(to: CGPoint(x: w, y: h))
-                    rightDrift.addLine(to: CGPoint(x: w, y: h - 60))
+                    rightDrift.addLine(to: CGPoint(x: w, y: h - 20))
                     rightDrift.addCurve(
-                        to: CGPoint(x: w * 0.54, y: h),
-                        control1: CGPoint(x: w * 0.86, y: h - 58),
-                        control2: CGPoint(x: w * 0.70, y: h - 10)
+                        to: CGPoint(x: w * 0.56, y: h),
+                        control1: CGPoint(x: w * 0.86, y: h - 22),
+                        control2: CGPoint(x: w * 0.72, y: h - 3)
                     )
                     rightDrift.closeSubpath()
 
-                    let backColor: Color = colorScheme == .dark
-                        ? Color(red: 0.68, green: 0.82, blue: 0.98)
-                        : Color(red: 0.74, green: 0.86, blue: 0.99)
-                    let frontColor: Color = colorScheme == .dark
+                    let driftColor: Color = colorScheme == .dark
                         ? Color(red: 0.88, green: 0.94, blue: 1.0)
-                        : Color(red: 0.86, green: 0.93, blue: 1.0)
+                        : Color(red: 0.82, green: 0.90, blue: 1.0)
 
-                    context.opacity = colorScheme == .dark ? 0.16 : 0.24
-                    context.fill(backDrift, with: .color(backColor))
-
-                    context.opacity = colorScheme == .dark ? 0.26 : 0.36
-                    context.fill(leftDrift, with: .color(frontColor))
-                    context.fill(rightDrift, with: .color(frontColor))
+                    context.opacity = colorScheme == .dark ? 0.36 : 0.48
+                    context.fill(leftDrift, with: .color(driftColor))
+                    context.fill(rightDrift, with: .color(driftColor))
                 }
-                .frame(height: 92)
+                .frame(height: 36)
             }
         }
-        .ignoresSafeArea()
     }
 
     private func cornerFrostGlow(alignment: Alignment) -> some View {
@@ -277,7 +300,7 @@ private struct FestiveFrostAndDriftsLayer: View {
         }
         return RadialGradient(
             colors: [
-                frostTint.opacity(colorScheme == .dark ? 0.18 : 0.22),
+                frostTint.opacity(colorScheme == .dark ? 0.16 : 0.20),
                 frostTint.opacity(0.05),
                 .clear
             ],

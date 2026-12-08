@@ -557,32 +557,34 @@ struct ReleaseDetailView: View {
 
     @ViewBuilder
     private func releaseContent(_ release: AnimeRelease) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 18) {
-                    hero(release)
-                    summaryFactsRow(release)
-                    watchAndActions(release) {
-                        withAnimation(.snappy) {
-                            proxy.scrollTo(commentsAnchorID, anchor: .top)
+        GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 18) {
+                        hero(release)
+                        summaryFactsRow(release)
+                        watchAndActions(release) {
+                            withAnimation(.snappy) {
+                                proxy.scrollTo(commentsAnchorID, anchor: .top)
+                            }
                         }
+                        descriptionAndGenres(release)
+                        screenshots(release)
+                        videosSection
+                        franchiseSection(release)
+                        ratingsAndListsCard(release)
+                        detailsCard(release)
+                        collectionsCard(release)
+                        platformsCard(release)
+                        recommendedSection(release)
+                        commentsPreviewSection(release)
+                            .id(commentsAnchorID)
                     }
-                    descriptionAndGenres(release)
-                    screenshots(release)
-                    videosSection
-                    franchiseSection(release)
-                    ratingsAndListsCard(release)
-                    detailsCard(release)
-                    collectionsCard(release)
-                    platformsCard(release)
-                    recommendedSection(release)
-                    commentsPreviewSection(release)
-                        .id(commentsAnchorID)
+                    .frame(width: geo.size.width)
+                    .padding(.bottom, 34)
                 }
-                .containerRelativeFrame(.horizontal)
-                .padding(.bottom, 34)
+                .refreshable { await model?.load() }
             }
-            .refreshable { await model?.load() }
         }
     }
 

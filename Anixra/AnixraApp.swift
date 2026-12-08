@@ -200,7 +200,6 @@ struct RootTabView: View {
             if environment.settings.isFestiveDecorActive {
                 FestiveWinterOverlay(
                     snowfallEnabled: environment.settings.festiveSnowfallEnabled,
-                    garlandEnabled: environment.settings.festiveGarlandEnabled,
                     frostEnabled: environment.settings.festiveFrostEnabled,
                     pauseMotion: environment.settings.isPowerSavingActive
                 )

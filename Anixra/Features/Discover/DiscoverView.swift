@@ -256,6 +256,10 @@ struct DiscoverView: View {
                             .foregroundStyle(tint)
                     }
                 }
+                .overlay {
+                    FestiveCornerSnowCap()
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
                 .anixraCardSurface(cornerRadius: 18)
 
             Text(title)
@@ -551,77 +555,83 @@ private struct InterestingCarouselView: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 12) {
-                ForEach(items) { item in
-                    let isActive = item.id == resolvedActiveID
-                    let cardProgress = (items.count > 1 && isActive) ? activeProgress : 0
+        ScrollViewReader { scrollProxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(items) { item in
+                        let isActive = item.id == resolvedActiveID
+                        let cardProgress = (items.count > 1 && isActive) ? activeProgress : 0
 
-                    Group {
-                        if let releaseID = item.releaseID {
-                            NavigationLink(value: AppRoute.release(releaseID)) {
-                                InterestingCard(item: item, isActive: isActive, progress: cardProgress)
+                        Group {
+                            if let releaseID = item.releaseID {
+                                NavigationLink(value: AppRoute.release(releaseID)) {
+                                    InterestingCard(item: item, isActive: isActive, progress: cardProgress)
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Button {
+                                    onTapBanner(item)
+                                } label: {
+                                    InterestingCard(item: item, isActive: isActive, progress: cardProgress)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                        } else {
-                            Button {
-                                onTapBanner(item)
-                            } label: {
-                                InterestingCard(item: item, isActive: isActive, progress: cardProgress)
-                            }
-                            .buttonStyle(.plain)
                         }
+                        // Symmetric 24pt margins + (width - 48) card guarantees every card
+                        // (first, middle, and last) snaps dead-center with equal side peeks.
+                        .containerRelativeFrame(.horizontal) { width, _ in
+                            items.count > 1 ? max(240, width - 48) : max(240, width - 32)
+                        }
+                        .id(item.id)
                     }
-                    // Symmetric 24pt margins + (width - 48) card guarantees every card
-                    // (first, middle, and last) snaps dead-center with equal side peeks.
-                    .containerRelativeFrame(.horizontal) { width, _ in
-                        items.count > 1 ? max(240, width - 48) : max(240, width - 32)
-                    }
-                    .id(item.id)
+                }
+                .scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, items.count > 1 ? 24 : 16, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+            .scrollPosition(id: $activeID, anchor: .center)
+            .onScrollPhaseChange { _, newPhase in
+                // Only treat active finger drag / flick deceleration as user interaction;
+                // programmatic `.animating` must not cancel or re-trigger the auto-advance timer.
+                isUserInteracting = (newPhase == .interacting || newPhase == .decelerating)
+            }
+            .onChange(of: activeID) { oldValue, newValue in
+                if oldValue != nil && newValue != nil && oldValue != newValue && !isAutoAdvancing {
+                    AnixraHaptics.tabSwitch()
+                }
+                isAutoAdvancing = false
+            }
+            .onAppear {
+                if activeID == nil {
+                    activeID = items.first?.id
                 }
             }
-            .scrollTargetLayout()
-        }
-        .contentMargins(.horizontal, items.count > 1 ? 24 : 16, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-        .scrollPosition(id: $activeID, anchor: .center)
-        .onScrollPhaseChange { _, newPhase in
-            isUserInteracting = (newPhase != .idle)
-        }
-        .onChange(of: activeID) { oldValue, newValue in
-            if oldValue != nil && newValue != nil && oldValue != newValue && !isAutoAdvancing {
-                AnixraHaptics.tabSwitch()
-            }
-            isAutoAdvancing = false
-        }
-        .onAppear {
-            if activeID == nil {
-                activeID = items.first?.id
-            }
-        }
-        .task(id: "\(resolvedActiveID ?? 0)-\(isUserInteracting)") {
-            activeProgress = 0
-            guard !isUserInteracting, items.count > 1, let currentID = resolvedActiveID else { return }
-            let startedAt = Date()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(35))
-                guard !Task.isCancelled else { return }
-                let elapsed = Date().timeIntervalSince(startedAt)
-                let fraction = min(1.0, max(0.0, elapsed / Self.slideDuration))
-                activeProgress = fraction
-                if fraction >= 1.0 {
-                    guard let idx = items.firstIndex(where: { $0.id == currentID }) else { return }
-                    let nextID = items[(idx + 1) % items.count].id
-                    activeProgress = 0
-                    isAutoAdvancing = true
-                    if reduceMotion {
-                        activeID = nextID
-                    } else {
-                        withAnimation(.snappy(duration: 0.44)) {
+            .task(id: "\(resolvedActiveID ?? 0)-\(isUserInteracting)") {
+                activeProgress = 0
+                guard !isUserInteracting, items.count > 1, let currentID = resolvedActiveID else { return }
+                let startedAt = Date()
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(35))
+                    guard !Task.isCancelled else { return }
+                    let elapsed = Date().timeIntervalSince(startedAt)
+                    let fraction = min(1.0, max(0.0, elapsed / Self.slideDuration))
+                    activeProgress = fraction
+                    if fraction >= 1.0 {
+                        guard let idx = items.firstIndex(where: { $0.id == currentID }) else { return }
+                        let nextID = items[(idx + 1) % items.count].id
+                        activeProgress = 0
+                        isAutoAdvancing = true
+                        if reduceMotion {
                             activeID = nextID
+                            scrollProxy.scrollTo(nextID, anchor: .center)
+                        } else {
+                            withAnimation(.easeInOut(duration: 0.42)) {
+                                activeID = nextID
+                                scrollProxy.scrollTo(nextID, anchor: .center)
+                            }
                         }
+                        return
                     }
-                    return
                 }
             }
         }

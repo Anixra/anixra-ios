@@ -127,7 +127,7 @@ struct SettingsFestiveDecorView: View {
                         get: { environment.settings.festiveSnowfallEnabled },
                         set: { environment.settings.setFestiveSnowfallEnabled($0) }
                     ))
-                    Toggle("Гирлянда сверху", isOn: Binding(
+                    Toggle("Гирлянда", isOn: Binding(
                         get: { environment.settings.festiveGarlandEnabled },
                         set: { environment.settings.setFestiveGarlandEnabled($0) }
                     ))
