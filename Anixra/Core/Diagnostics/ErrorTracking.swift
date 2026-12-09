@@ -126,9 +126,7 @@ enum ErrorTracking {
         }
         if let exceptions = event.exceptions {
             for exception in exceptions {
-                if let value = exception.value {
-                    exception.value = scrubSensitiveText(value)
-                }
+                exception.value = scrubSensitiveText(exception.value)
             }
         }
         if let breadcrumbs = event.breadcrumbs {
