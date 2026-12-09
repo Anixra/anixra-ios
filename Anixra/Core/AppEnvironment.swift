@@ -88,6 +88,23 @@ final class SessionStore {
         errorMessage = nil
     }
 
+    /// Updates cached own-profile metadata (e.g. after avatar or login edit)
+    /// so top-bar avatars across all tabs reflect the latest image immediately.
+    func syncProfile(from detail: ProfileDetail) {
+        guard isSignedIn, profile?.id == detail.id else { return }
+        let updated = Profile(
+            id: detail.id,
+            login: detail.login,
+            avatar: detail.avatar,
+            status: detail.status
+        )
+        guard updated != profile else { return }
+        self.profile = updated
+        if let encoded = try? JSONEncoder().encode(updated) {
+            defaults.set(encoded, forKey: profileKey)
+        }
+    }
+
     func logout() {
         profile = nil
         defaults.removeObject(forKey: profileKey)

@@ -498,6 +498,16 @@ struct ProfileView: View {
         .refreshable {
             await model?.load(refresh: true)
         }
+        .onChange(of: model?.detail?.avatar) { _, _ in
+            if isOwnProfile, let detail = model?.detail {
+                environment.session.syncProfile(from: detail)
+            }
+        }
+        .onChange(of: model?.detail?.login) { _, _ in
+            if isOwnProfile, let detail = model?.detail {
+                environment.session.syncProfile(from: detail)
+            }
+        }
     }
 
     private var profileWithDialogs: some View {
@@ -661,19 +671,12 @@ struct ProfileView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        if isOwnProfile {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: AppRoute.settings) {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel("Настройки")
-            }
-        }
         if let detail = model?.detail {
             ToolbarItem(placement: .topBarTrailing) {
                 profileMoreMenu(detail)
             }
-        } else if !environment.session.isSignedIn {
+        }
+        if isOwnProfile || !environment.session.isSignedIn {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: AppRoute.settings) {
                     Image(systemName: "gearshape")

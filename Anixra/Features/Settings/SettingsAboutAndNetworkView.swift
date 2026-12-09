@@ -574,6 +574,24 @@ struct SettingsDiagnosticsView: View {
                         Label("Очистить список ошибок", systemImage: "trash")
                     }
                     .disabled(diagnostics.failures.isEmpty)
+
+                    Button {
+                        AnixraHaptics.light()
+                        let testError = NSError(
+                            domain: "app.anixra.ios.diagnostics",
+                            code: 999,
+                            userInfo: [NSLocalizedDescriptionKey: "Тестовый отчёт об ошибке из Диагностики Anixra"]
+                        )
+                        ErrorTracking.capture(testError, category: "diagnostics_test", extra: [
+                            "source": "SettingsDiagnosticsView",
+                            "mirror": diagnostics.mirrorHost,
+                        ])
+                        diagnosticsMessage = ErrorTracking.resolvedDSN() != nil
+                            ? "Тестовый отчёт отправлен в Better Stack"
+                            : "Отправка пропущена: Better Stack DSN не задан в этой сборке"
+                    } label: {
+                        Label("Отправить тестовый отчёт", systemImage: "paperplane")
+                    }
                 } else {
                     HStack {
                         ProgressView()
