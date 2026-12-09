@@ -258,6 +258,9 @@ struct RootTabView: View {
         .onOpenURL { url in
             _ = environment.handleURL(url)
         }
+        .task {
+            await environment.session.refreshOwnProfileIfSignedIn()
+        }
         .alert(
             "Переход по внешней ссылке",
             isPresented: Binding(

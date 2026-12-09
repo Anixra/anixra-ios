@@ -21,8 +21,8 @@ struct FestiveWinterOverlay: View {
             if frostEnabled {
                 FestiveFrostAndDriftsLayer(colorScheme: colorScheme)
             }
-            if snowfallEnabled {
-                FestiveSnowfallLayer(paused: isMotionPaused, colorScheme: colorScheme)
+            if snowfallEnabled, !isMotionPaused {
+                FestiveSnowfallLayer(colorScheme: colorScheme)
             }
         }
         .ignoresSafeArea()
@@ -52,7 +52,7 @@ struct FestiveAttachedGarland: View {
             let paused = environment.settings.isPowerSavingActive || reduceMotion
             TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: paused)) { timeline in
                 let t = paused ? 0 : timeline.date.timeIntervalSinceReferenceDate
-                Canvas(rendersAsynchronously: true) { context, size in
+                Canvas { context, size in
                     guard size.width > 24 else { return }
                     let inset: CGFloat = 14
                     let usableWidth = size.width - inset * 2
@@ -163,11 +163,11 @@ struct FestiveCornerSnowCap: View {
 // MARK: - 1. Falling Snow (GPU Canvas + 30fps TimelineView)
 
 private struct FestiveSnowfallLayer: View {
-    let paused: Bool
     let colorScheme: ColorScheme
 
     private struct Flake {
         let xFraction: Double
+        let yFraction: Double
         let speed: Double
         let radius: Double
         let driftAmp: Double
@@ -183,6 +183,7 @@ private struct FestiveSnowfallLayer: View {
         let s4 = Double((index * 53 + 31) % 79) / 79.0
         return Flake(
             xFraction: s1,
+            yFraction: s4,
             speed: 18 + s2 * 26,
             radius: 1.4 + s3 * 2.4,
             driftAmp: 6 + s4 * 12,
@@ -193,9 +194,9 @@ private struct FestiveSnowfallLayer: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: paused)) { timeline in
-            let elapsed = paused ? 0 : timeline.date.timeIntervalSinceReferenceDate
-            Canvas(rendersAsynchronously: true) { context, size in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            let elapsed = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
                 guard size.width > 0, size.height > 0 else { return }
                 let baseColor: Color = colorScheme == .dark
                     ? Color(red: 0.88, green: 0.94, blue: 1.0)
@@ -203,7 +204,7 @@ private struct FestiveSnowfallLayer: View {
 
                 for flake in Self.flakes {
                     let travelHeight = size.height + 24
-                    let rawY = (flake.phase * 40 + elapsed * flake.speed)
+                    let rawY = (flake.yFraction * travelHeight + elapsed * flake.speed)
                         .truncatingRemainder(dividingBy: travelHeight)
                     let y = rawY - 12
                     let sway = sin(elapsed * flake.driftFreq + flake.phase) * flake.driftAmp

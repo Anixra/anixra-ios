@@ -105,6 +105,16 @@ final class SessionStore {
         }
     }
 
+    /// Lightweight startup refresh so top-bar avatar & login stay current even if
+    /// edited on another device without requiring the user to open Profile first.
+    func refreshOwnProfileIfSignedIn() async {
+        guard isSignedIn, let id = profile?.id else { return }
+        if let response = try? await api.profileDetail(id: id),
+           let detail = response.profile {
+            syncProfile(from: detail)
+        }
+    }
+
     func logout() {
         profile = nil
         defaults.removeObject(forKey: profileKey)
