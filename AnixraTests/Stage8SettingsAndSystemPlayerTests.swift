@@ -224,4 +224,23 @@ struct Stage8SettingsAndSystemPlayerTests {
         store.setFestiveFrostEnabled(false)
         #expect(store.isFestiveDecorActive == false)
     }
+
+    @Test("ErrorTracking scrubs tokens, signatures, and proxy credentials from URLs and logs")
+    func errorTrackingScrubsSecrets() {
+        let rawURL = "https://user:secretpass@api-s.anixsekai.com/profile/123?token=abc123xyz&sign=deadbeef&page=0"
+        let scrubbedURL = ErrorTracking.scrubSensitiveURL(rawURL)
+        #expect(!scrubbedURL.contains("abc123xyz"))
+        #expect(!scrubbedURL.contains("deadbeef"))
+        #expect(!scrubbedURL.contains("secretpass"))
+        #expect(scrubbedURL.contains("token=REDACTED"))
+        #expect(scrubbedURL.contains("sign=REDACTED"))
+        #expect(scrubbedURL.contains("page=0"))
+
+        let rawText = "Request failed for ?token=mySecretToken99&access_token=tok2"
+        let scrubbedText = ErrorTracking.scrubSensitiveText(rawText)
+        #expect(!scrubbedText.contains("mySecretToken99"))
+        #expect(!scrubbedText.contains("tok2"))
+        #expect(scrubbedText.contains("token=REDACTED"))
+        #expect(scrubbedText.contains("access_token=REDACTED"))
+    }
 }

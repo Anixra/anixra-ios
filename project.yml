@@ -8,6 +8,9 @@ packages:
   Nuke:
     url: https://github.com/kean/Nuke
     from: 12.0.0
+  Sentry:
+    url: https://github.com/getsentry/sentry-cocoa
+    from: 8.0.0
 targets:
   Anixra:
     type: application
@@ -20,6 +23,8 @@ targets:
     dependencies:
       - package: Nuke
         product: NukeUI
+      - package: Sentry
+        product: Sentry
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.anixra.ios
