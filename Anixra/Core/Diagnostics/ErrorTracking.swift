@@ -5,8 +5,6 @@ import Sentry
 /// Strictly scrubs Anixart session tokens and signed media URLs before any event or
 /// breadcrumb leaves the device.
 enum ErrorTracking {
-    static let dsn = "https://guZ4rSwQ7tGy2nWiyWsFtUrp@s2915723.us-west-2a.betterstackdata.com/2915723"
-
     private static let sensitiveQueryNames: Set<String> = [
         "token",
         "access_token",
@@ -17,11 +15,24 @@ enum ErrorTracking {
         "password",
     ]
 
+    nonisolated static func resolvedDSN(
+        from raw: String? = Bundle.main.object(forInfoDictionaryKey: "AnixraSentryDSN") as? String
+    ) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              !trimmed.hasPrefix("$(") else {
+            return nil
+        }
+        return trimmed
+    }
+
     static func start() {
-        // Never send events from unit tests or Xcode previews.
+        // Never send events from unit tests, Xcode previews, or local builds
+        // compiled without an injected Better Stack DSN secret.
         let env = ProcessInfo.processInfo.environment
         guard env["XCTestConfigurationFilePath"] == nil,
-              env["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else {
+              env["XCODE_RUNNING_FOR_PREVIEWS"] != "1",
+              let dsn = resolvedDSN() else {
             return
         }
 

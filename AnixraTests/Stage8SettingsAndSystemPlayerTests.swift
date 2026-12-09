@@ -243,4 +243,15 @@ struct Stage8SettingsAndSystemPlayerTests {
         #expect(scrubbedText.contains("token=REDACTED"))
         #expect(scrubbedText.contains("access_token=REDACTED"))
     }
+
+    @Test("ErrorTracking resolves injected DSN and ignores empty or unexpanded placeholders")
+    func errorTrackingDSNResolution() {
+        #expect(ErrorTracking.resolvedDSN(from: nil) == nil)
+        #expect(ErrorTracking.resolvedDSN(from: "   ") == nil)
+        #expect(ErrorTracking.resolvedDSN(from: "$(ANIXRA_SENTRY_DSN)") == nil)
+        #expect(
+            ErrorTracking.resolvedDSN(from: "https://key@example.betterstackdata.com/123")
+                == "https://key@example.betterstackdata.com/123"
+        )
+    }
 }

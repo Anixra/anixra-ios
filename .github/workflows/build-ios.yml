@@ -122,6 +122,7 @@ jobs:
             -derivedDataPath build \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_ID" \
+            ANIXRA_SENTRY_DSN="${{ secrets.BETTERSTACK_DSN }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
