@@ -379,7 +379,7 @@ struct ProfileEditView: View {
                         title: "Безопасность",
                         systemImage: "lock.fill",
                         tint: .orange,
-                        value: model.preferences?.emailHint.isEmpty == false ? model.preferences?.emailHint : nil
+                        value: model.preferences?.emailHint.flatMap { $0.isEmpty ? nil : $0 }
                     )
                 }
             }
