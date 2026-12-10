@@ -432,6 +432,7 @@ final class AppSettingsStore {
     private(set) var festiveSnowfallEnabled: Bool
     private(set) var festiveGarlandEnabled: Bool
     private(set) var festiveFrostEnabled: Bool
+    private(set) var minimizeTabBarOnScroll: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var powerTask: Task<Void, Never>?
@@ -450,6 +451,7 @@ final class AppSettingsStore {
         static let festiveSnowfall = "settings.festiveSnowfall.v1"
         static let festiveGarland = "settings.festiveGarland.v1"
         static let festiveFrost = "settings.festiveFrost.v1"
+        static let minimizeTabBarOnScroll = "settings.minimizeTabBarOnScroll.v1"
     }
 
     /// True whenever the New Year decorative overlay should be shown.
@@ -504,6 +506,7 @@ final class AppSettingsStore {
         self.festiveSnowfallEnabled = defaults.object(forKey: Key.festiveSnowfall) as? Bool ?? true
         self.festiveGarlandEnabled = defaults.object(forKey: Key.festiveGarland) as? Bool ?? true
         self.festiveFrostEnabled = defaults.object(forKey: Key.festiveFrost) as? Bool ?? true
+        self.minimizeTabBarOnScroll = defaults.object(forKey: Key.minimizeTabBarOnScroll) as? Bool ?? false
 
         powerTask = Task { @MainActor [weak self] in
             for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
@@ -592,6 +595,11 @@ final class AppSettingsStore {
     func setFestiveFrostEnabled(_ value: Bool) {
         festiveFrostEnabled = value
         defaults.set(value, forKey: Key.festiveFrost)
+    }
+
+    func setMinimizeTabBarOnScroll(_ value: Bool) {
+        minimizeTabBarOnScroll = value
+        defaults.set(value, forKey: Key.minimizeTabBarOnScroll)
     }
 
     func setProxy(_ value: NetworkProxySettings, password: String?) {

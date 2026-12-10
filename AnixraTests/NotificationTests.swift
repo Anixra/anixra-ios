@@ -199,6 +199,85 @@ struct NotificationDecodingTests {
         // sign-in card. This test pins that the body alone is never "empty".
         #expect(page == nil || page?.content.isEmpty == true)
     }
+
+    @Test("Endpoint paths match Android NotificationApi routes")
+    func endpointPaths() {
+        #expect(NotificationEndpoint.all.path == "all")
+        #expect(NotificationEndpoint.episodes.path == "episodes")
+        #expect(NotificationEndpoint.relatedReleases.path == "related/release")
+        #expect(NotificationEndpoint.articles.path == "articles")
+        #expect(NotificationEndpoint.friends.path == "friends")
+        #expect(NotificationEndpoint.releaseComments.path == "releaseComments")
+        #expect(NotificationEndpoint.collectionComments.path == "collectionComments")
+        #expect(NotificationEndpoint.articleComments.path == "article/comments")
+    }
+
+    @Test("Typed feed rows without `type` and Jackson `@id` back-references decode cleanly")
+    func typedFeedInferenceAndJacksonID() throws {
+        let json = #"""
+        {
+          "code": 0,
+          "content": [
+            {
+              "id": 101,
+              "timestamp": 1700000000,
+              "is_new": true,
+              "episode": {
+                "name": "Серия 1",
+                "release": {"id": 500, "title_ru": "Тайтл", "image": "p.jpg"},
+                "source": {"name": "AniLiberty", "type": {"name": "Дубляж"}}
+              }
+            },
+            {
+              "id": 102,
+              "timestamp": 1700000100,
+              "is_new": false,
+              "by_profile": 42,
+              "status": "ACCEPT"
+            },
+            {
+              "id": 103,
+              "timestamp": 1700000200,
+              "is_new": true,
+              "article_comment": {
+                "id": 900,
+                "profile": 15,
+                "message": "Ответ с Jackson id",
+                "is_spoiler": false,
+                "article": 77,
+                "embeddableId": 77,
+                "embeddableTitle": "Пост"
+              }
+            }
+          ]
+        }
+        """#
+
+        let page = try JSONDecoder().decode(NotificationPage.self, from: Data(json.utf8))
+        #expect(page.content.count == 3)
+        #expect(page.content[0].kind == .episode)
+        #expect(page.content[1].kind == .friend)
+        #expect(page.content[2].kind == .myArticle)
+
+        if case .friend(let id, _, _, let accepted) = page.content[1].payload {
+            #expect(id == 42)
+            #expect(accepted)
+        } else {
+            Issue.record("expected friend row")
+        }
+
+        if case .comment(let profileID, _, _, let message, _, _, let target) = page.content[2].payload {
+            #expect(profileID == 15)
+            #expect(message == "Ответ с Jackson id")
+            if case .article(let art)? = target {
+                #expect(art.id == 77)
+            } else {
+                Issue.record("expected article target")
+            }
+        } else {
+            Issue.record("expected comment row")
+        }
+    }
 }
 
 private actor StubNotificationsAPI: NotificationsAPI {

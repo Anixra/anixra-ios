@@ -158,6 +158,7 @@ extension View {
 
 struct RootTabView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.scenePhase) private var scenePhase
 
     /// CI aid: `ANIXRA_INITIAL_RELEASE=<id>` opens the Home tab with that
     /// release's detail page already pushed, so the screenshot job can verify
@@ -203,7 +204,11 @@ struct RootTabView: View {
                 SearchTabView()
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizeBehavior(
+            (environment.settings.minimizeTabBarOnScroll || router.isShowingRandomRelease)
+                ? .onScrollDown
+                : .never
+        )
         .overlay {
             if environment.settings.isFestiveDecorActive {
                 FestiveWinterOverlay(
@@ -260,6 +265,11 @@ struct RootTabView: View {
         }
         .task {
             await environment.session.refreshOwnProfileIfSignedIn()
+            await environment.notifications.refresh()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await environment.notifications.refresh() }
         }
         .alert(
             "Переход по внешней ссылке",

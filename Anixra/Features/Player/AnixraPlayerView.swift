@@ -120,24 +120,27 @@ private struct PlayerStage: View {
                 if !model.controlsVisible,
                    !model.controlsLocked,
                    let skip = model.skipKind {
-                    Button {
-                        model.skipCurrentMark()
-                    } label: {
-                        Label(skip.title, systemImage: skip.symbol)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(.black.opacity(0.65), in: Capsule())
-                            .overlay {
-                                Capsule().stroke(.white.opacity(0.22), lineWidth: 0.75)
+                    Color.clear
+                        .frame(width: metrics.videoRect.width, height: metrics.videoRect.height)
+                        .overlay(alignment: .bottomTrailing) {
+                            Button {
+                                model.skipCurrentMark()
+                            } label: {
+                                Label(skip.title, systemImage: skip.symbol)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .background(Color.accentColor.opacity(0.92), in: Capsule())
+                                    .overlay {
+                                        Capsule().stroke(.white.opacity(0.28), lineWidth: 0.75)
+                                    }
                             }
-                    }
-                    .buttonStyle(.plain)
-                    .position(
-                        x: metrics.videoRect.maxX - 96,
-                        y: metrics.videoRect.maxY - 28
-                    )
+                            .buttonStyle(.plain)
+                            .padding(.trailing, 24)
+                            .padding(.bottom, 32)
+                        }
+                        .position(x: metrics.videoRect.midX, y: metrics.videoRect.midY)
                 }
 
                 PlayerLoadingOverlay(model: model)

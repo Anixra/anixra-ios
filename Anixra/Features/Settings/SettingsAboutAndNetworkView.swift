@@ -3,12 +3,40 @@ import UIKit
 
 // MARK: - 1. API Mirrors
 
+enum MirrorPingStatus: Equatable, Sendable {
+    case checking
+    case reachable(Int)
+    case unreachable
+
+    enum Tier: Equatable, Sendable {
+        case fast
+        case moderate
+        case slow
+    }
+
+    static func tier(forMilliseconds ms: Int) -> Tier {
+        if ms < 300 { return .fast }
+        if ms < 800 { return .moderate }
+        return .slow
+    }
+
+    var formattedLabel: String {
+        switch self {
+        case .checking: "…"
+        case .reachable(let ms): "\(ms) мс"
+        case .unreachable: "Недоступно"
+        }
+    }
+}
+
 struct SettingsMirrorsView: View {
     @Environment(AppEnvironment.self) private var environment
 
     @State private var mirrors: [URL] = []
     @State private var selectedMirror: URL?
     @State private var isRefreshingMirrors = false
+    @State private var isPinging = false
+    @State private var pingResults: [URL: MirrorPingStatus] = [:]
     @State private var mirrorStatus: String?
 
     var body: some View {
@@ -38,6 +66,9 @@ struct SettingsMirrorsView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
+                                if let ping = pingResults[mirror] {
+                                    pingBadge(ping)
+                                }
                                 if isSelected {
                                     Image(systemName: "checkmark")
                                         .font(.subheadline.weight(.semibold))
@@ -77,7 +108,50 @@ struct SettingsMirrorsView: View {
         }
         .navigationTitle("Зеркала API")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await pingAllMirrors() }
+                } label: {
+                    if isPinging {
+                        ProgressView()
+                    } else {
+                        Label("Проверить", systemImage: "speedometer")
+                    }
+                }
+                .disabled(isPinging || mirrors.isEmpty)
+                .accessibilityLabel("Проверить задержку зеркал")
+            }
+        }
         .task { await loadMirrors() }
+    }
+
+    @ViewBuilder
+    private func pingBadge(_ status: MirrorPingStatus) -> some View {
+        switch status {
+        case .checking:
+            ProgressView()
+                .controlSize(.small)
+        case .reachable(let ms):
+            let color: Color = switch MirrorPingStatus.tier(forMilliseconds: ms) {
+            case .fast: .green
+            case .moderate: .orange
+            case .slow: .red
+            }
+            Text(status.formattedLabel)
+                .font(.caption.monospacedDigit().weight(.medium))
+                .foregroundStyle(color)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(color.opacity(0.14), in: Capsule())
+        case .unreachable:
+            Text(status.formattedLabel)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.red)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color.red.opacity(0.14), in: Capsule())
+        }
     }
 
     private func loadMirrors() async {
@@ -99,6 +173,65 @@ struct SettingsMirrorsView: View {
         } catch {
             mirrorStatus = error.localizedDescription
         }
+    }
+
+    private func pingAllMirrors() async {
+        let targets = mirrors
+        guard !targets.isEmpty, !isPinging else { return }
+        isPinging = true
+        defer { isPinging = false }
+
+        for url in targets {
+            pingResults[url] = .checking
+        }
+
+        let proxySettings = environment.settings.proxy
+        let proxyPassword = KeychainTokenStore.readProxyPassword()
+        let sessionConfig = proxySettings.makeURLSessionConfiguration(password: proxyPassword)
+        sessionConfig.timeoutIntervalForRequest = 6
+        sessionConfig.timeoutIntervalForResource = 6
+        sessionConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: sessionConfig)
+        defer { session.finishTasksAndInvalidate() }
+
+        var reachableCount = 0
+        await withTaskGroup(of: (URL, MirrorPingStatus).self) { group in
+            for baseURL in targets {
+                group.addTask {
+                    let probeURL = baseURL.appendingPathComponent("config/toggles")
+                    var request = URLRequest(url: probeURL)
+                    request.httpMethod = "GET"
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                    request.timeoutInterval = 6
+                    request.setValue("Anixra/1.0 iOS", forHTTPHeaderField: "User-Agent")
+
+                    let clock = ContinuousClock()
+                    let started = clock.now
+                    do {
+                        let (_, response) = try await session.data(for: request)
+                        let elapsed = started.duration(to: clock.now)
+                        let ms = Int(elapsed.components.seconds * 1_000)
+                            + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
+                        if let http = response as? HTTPURLResponse, http.statusCode < 500 {
+                            return (baseURL, .reachable(max(1, ms)))
+                        }
+                        return (baseURL, .unreachable)
+                    } catch {
+                        return (baseURL, .unreachable)
+                    }
+                }
+            }
+
+            for await (url, status) in group {
+                pingResults[url] = status
+                if case .reachable = status {
+                    reachableCount += 1
+                }
+            }
+        }
+
+        AnixraHaptics.selection()
+        mirrorStatus = "Доступно узлов: \(reachableCount) из \(targets.count)"
     }
 }
 

@@ -86,7 +86,14 @@ enum NotificationEndpoint: String, Sendable, Hashable, CaseIterable {
     case articleComments
 
     /// Path segment between `notification/` and the page number.
-    var path: String { rawValue }
+    /// Matches Anixart 11 BETA 3 `NotificationApi.java`.
+    var path: String {
+        switch self {
+        case .relatedReleases: "related/release"
+        case .articleComments: "article/comments"
+        default: rawValue
+        }
+    }
 }
 
 /// The filter of the inbox screen. Titles are the official app's menu labels.
@@ -189,7 +196,35 @@ struct NotificationEntry: Decodable, Sendable, Hashable, Identifiable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let rawType = c.decodeLossyString(forKey: .type)
-        guard let kind = NotificationKind(rawValue: rawType) else {
+        let resolvedKind: NotificationKind?
+        if rawType.isEmpty {
+            if c.contains(.episode) {
+                resolvedKind = .episode
+            } else if c.contains(.release) {
+                resolvedKind = .relatedRelease
+            } else if c.contains(.article) {
+                resolvedKind = .article
+            } else if c.contains(.collectionComment) {
+                resolvedKind = .myCollection
+            } else if c.contains(.articleComment) {
+                resolvedKind = .myArticle
+            } else if let preview = try? c.decodeIfPresent(NotificationCommentCompact.self, forKey: .comment) {
+                if preview.collection != nil {
+                    resolvedKind = .collectionComment
+                } else if preview.article != nil {
+                    resolvedKind = .articleComment
+                } else {
+                    resolvedKind = .releaseComment
+                }
+            } else if c.contains(.byProfile) || c.contains(.status) {
+                resolvedKind = .friend
+            } else {
+                resolvedKind = nil
+            }
+        } else {
+            resolvedKind = NotificationKind(rawValue: rawType)
+        }
+        guard let kind = resolvedKind else {
             throw DecodingError.dataCorruptedError(
                 forKey: .type,
                 in: c,
@@ -315,6 +350,10 @@ struct NotificationProfileSlim: Decodable, Sendable, Hashable {
     init() {}
 
     init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(), let value = try? single.decode(Int.self) {
+            id = value
+            return
+        }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.decodeLossyInt(forKey: .id)
         login = c.decodeLossyString(forKey: .login)
@@ -402,6 +441,10 @@ struct NotificationCollectionCompact: Decodable, Sendable, Hashable, Identifiabl
     init() {}
 
     init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(), let value = try? single.decode(Int.self) {
+            id = value
+            return
+        }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.decodeLossyInt(forKey: .id)
         title = c.decodeLossyString(forKey: .title)
@@ -419,6 +462,10 @@ struct NotificationArticleCompact: Decodable, Sendable, Hashable, Identifiable {
     init() {}
 
     init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(), let value = try? single.decode(Int.self) {
+            id = value
+            return
+        }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.decodeLossyInt(forKey: .id)
         channel = (try? c.decodeIfPresent(NotificationChannelCompact.self, forKey: .channel)) ?? NotificationChannelCompact()
@@ -436,6 +483,10 @@ struct NotificationChannelCompact: Decodable, Sendable, Hashable {
     init() {}
 
     init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(), let value = try? single.decode(Int.self) {
+            id = value
+            return
+        }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.decodeLossyInt(forKey: .id)
         title = c.decodeLossyString(forKey: .title)

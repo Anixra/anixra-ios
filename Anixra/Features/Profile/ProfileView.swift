@@ -630,7 +630,8 @@ struct ProfileView: View {
 
     @ViewBuilder
     private var ambientBackground: some View {
-        let backdropURL = model?.blogChannel?.coverURL ?? model?.detail?.avatarURL
+        let hasCover = model?.blogChannel?.coverURL != nil
+        let backdropURL = hasCover ? nil : model?.detail?.avatarURL
         ZStack(alignment: .top) {
             Color(uiColor: .systemBackground)
             if let backdropURL {
@@ -642,12 +643,13 @@ struct ProfileView: View {
                                 image
                                     .resizable()
                                     .scaledToFill()
-                                    .blur(radius: model?.blogChannel?.coverURL != nil ? 12 : 42)
+                                    .blur(radius: 42)
                                     .scaleEffect(1.18)
-                                    .opacity(model?.blogChannel?.coverURL != nil ? 0.42 : 0.34)
+                                    .opacity(0.34)
                             }
                         }
                     }
+                    .drawingGroup()
                     .mask(
                         LinearGradient(
                             stops: [
@@ -826,10 +828,36 @@ struct ProfileView: View {
                 lightboxIndex = 0
             } label: {
                 Color.clear
-                    .frame(height: 148)
+                    .frame(height: 210)
                     .frame(maxWidth: .infinity)
-                    .overlay { PosterImage(url: coverURL) }
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay {
+                        PosterImage(url: coverURL)
+                    }
+                    .overlay {
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color(uiColor: .systemBackground).opacity(0.22), location: 0.0),
+                                .init(color: .clear, location: 0.22),
+                                .init(color: Color(uiColor: .systemBackground).opacity(0.55), location: 0.72),
+                                .init(color: Color(uiColor: .systemBackground), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.0),
+                                .init(color: .white, location: 0.08),
+                                .init(color: .white, location: 0.85),
+                                .init(color: .clear, location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .clipped()
             }
             .buttonStyle(.plain)
 
@@ -848,10 +876,11 @@ struct ProfileView: View {
                         .frame(width: 32, height: 32)
                         .glassEffect(.regular.interactive(), in: .circle)
                 }
-                .padding(10)
+                .padding(.trailing, 16)
+                .padding(.bottom, 16)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.top, -16)
     }
 
     @ViewBuilder
@@ -883,7 +912,7 @@ struct ProfileView: View {
                 heroAvatarBadgeView(detail)
             }
             .buttonStyle(.plain)
-            .padding(.top, hasCover ? -44 : 8)
+            .padding(.top, hasCover ? -56 : 8)
         } else {
             Button {
                 AnixraHaptics.light()
@@ -895,7 +924,7 @@ struct ProfileView: View {
                 heroAvatarBadgeView(detail)
             }
             .buttonStyle(.plain)
-            .padding(.top, hasCover ? -44 : 8)
+            .padding(.top, hasCover ? -56 : 8)
         }
     }
 
@@ -1779,7 +1808,7 @@ struct ProfileView: View {
     @ViewBuilder
     private func blogSection(_ detail: ProfileDetail, model: ProfileViewModel) -> some View {
         if let blog = model.blogChannel {
-            VStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text("Записи блога")
                         .font(.title3.weight(.bold))

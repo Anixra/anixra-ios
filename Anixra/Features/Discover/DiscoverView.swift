@@ -194,17 +194,17 @@ struct DiscoverView: View {
                     popular.sort = 3
                     Task { await environment.openCatalogFilter(popular) }
                 } label: {
-                    discoverSquareTile(title: "Популярное", systemImage: "flame.fill", tint: .orange)
+                    discoverSquareTile(title: "Популярное", systemImage: "flame.fill", tint: .orange, snowSeed: 1)
                 }
                 .buttonStyle(.plain)
 
                 NavigationLink(value: AppRoute.schedule) {
-                    discoverSquareTile(title: "Расписание", systemImage: "calendar", tint: Color.accentColor)
+                    discoverSquareTile(title: "Расписание", systemImage: "calendar", tint: Color.accentColor, snowSeed: 2)
                 }
                 .buttonStyle(.plain)
 
                 NavigationLink(value: AppRoute.collectionsHub) {
-                    discoverSquareTile(title: "Коллекции", systemImage: "square.stack.3d.up.fill", tint: .pink)
+                    discoverSquareTile(title: "Коллекции", systemImage: "square.stack.3d.up.fill", tint: .pink, snowSeed: 3)
                 }
                 .buttonStyle(.plain)
 
@@ -221,7 +221,8 @@ struct DiscoverView: View {
                         title: model?.isLoadingRandom == true ? "Ищем…" : "Рандом",
                         systemImage: "dice.fill",
                         tint: .mint,
-                        isLoading: model?.isLoadingRandom == true
+                        isLoading: model?.isLoadingRandom == true,
+                        snowSeed: 4
                     )
                 }
                 .buttonStyle(.plain)
@@ -242,7 +243,8 @@ struct DiscoverView: View {
         title: String,
         systemImage: String,
         tint: Color,
-        isLoading: Bool = false
+        isLoading: Bool = false,
+        snowSeed: Int = 0
     ) -> some View {
         VStack(spacing: 8) {
             Color.clear
@@ -257,7 +259,7 @@ struct DiscoverView: View {
                     }
                 }
                 .overlay {
-                    FestiveCornerSnowCap()
+                    FestiveCornerSnowCap(seed: snowSeed)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .anixraCardSurface(cornerRadius: 18)
@@ -544,94 +546,167 @@ private struct InterestingCarouselView: View {
     let onTapBanner: (DiscoverInteresting) -> Void
 
     private static let slideDuration: TimeInterval = 8.0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var activeID: Int?
-    @State private var activeProgress: Double = 0
-    @State private var isUserInteracting = false
-    @State private var isAutoAdvancing = false
+    private static let cardAspectRatio: CGFloat = 16.0 / 9.2
+    private static let cardSpacing: CGFloat = 12
 
-    private var resolvedActiveID: Int? {
-        activeID ?? items.first?.id
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var containerWidth: CGFloat = 0
+    @State private var virtualIndex: Int = 0
+    @State private var dragOffset: CGFloat = 0
+    @State private var dragAxis: DragAxis = .undecided
+    @State private var activeProgress: Double = 0
+
+    private enum DragAxis: Equatable {
+        case undecided
+        case horizontal
+        case vertical
+    }
+
+    private var resolvedWidth: CGFloat {
+        containerWidth > 0 ? containerWidth : 390
+    }
+
+    private var cardWidth: CGFloat {
+        items.count > 1 ? max(240, resolvedWidth - 48) : max(240, resolvedWidth - 32)
+    }
+
+    private var cardHeight: CGFloat {
+        cardWidth / Self.cardAspectRatio
+    }
+
+    private var strideWidth: CGFloat {
+        cardWidth + Self.cardSpacing
+    }
+
+    private func normalizedIndex(for slot: Int) -> Int {
+        let count = items.count
+        return ((slot % count) + count) % count
+    }
+
+    private func handleTap(for item: DiscoverInteresting) {
+        guard dragAxis != .horizontal, abs(dragOffset) < 4 else { return }
+        if let releaseID = item.releaseID {
+            environment.router.push(.release(releaseID))
+        } else {
+            onTapBanner(item)
+        }
     }
 
     var body: some View {
-        ScrollViewReader { scrollProxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(items) { item in
-                        let isActive = item.id == resolvedActiveID
-                        let cardProgress = (items.count > 1 && isActive) ? activeProgress : 0
+        Group {
+            if items.count == 1, let single = items.first {
+                Button {
+                    handleTap(for: single)
+                } label: {
+                    InterestingCard(item: single, isActive: true, progress: 0)
+                        .frame(width: cardWidth, height: cardHeight)
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+            } else {
+                ZStack {
+                    ForEach((virtualIndex - 2)...(virtualIndex + 2), id: \.self) { slot in
+                        let idx = normalizedIndex(for: slot)
+                        let item = items[idx]
+                        let isActive = (slot == virtualIndex)
+                        let cardProgress = isActive ? activeProgress : 0
 
-                        Group {
-                            if let releaseID = item.releaseID {
-                                NavigationLink(value: AppRoute.release(releaseID)) {
-                                    InterestingCard(item: item, isActive: isActive, progress: cardProgress)
-                                }
-                                .buttonStyle(.plain)
+                        Button {
+                            handleTap(for: item)
+                        } label: {
+                            InterestingCard(item: item, isActive: isActive, progress: cardProgress)
+                                .frame(width: cardWidth, height: cardHeight)
+                        }
+                        .buttonStyle(.plain)
+                        .offset(x: CGFloat(slot - virtualIndex) * strideWidth + dragOffset)
+                        .transition(.identity)
+                        .id(slot)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: cardHeight)
+                .contentShape(Rectangle())
+                .clipped()
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { value in
+                            let dx = value.translation.width
+                            let dy = value.translation.height
+                            if dragAxis == .undecided {
+                                guard abs(dx) > 10 || abs(dy) > 10 else { return }
+                                dragAxis = abs(dx) > abs(dy) * 1.15 ? .horizontal : .vertical
+                            }
+                            if dragAxis == .horizontal {
+                                dragOffset = max(-strideWidth * 1.15, min(strideWidth * 1.15, dx))
+                            }
+                        }
+                        .onEnded { value in
+                            defer { dragAxis = .undecided }
+                            guard dragAxis == .horizontal else {
+                                dragOffset = 0
+                                return
+                            }
+                            let dx = value.translation.width
+                            let predicted = value.predictedEndTranslation.width
+                            let step: Int
+                            if dx < -cardWidth * 0.20 || predicted < -cardWidth * 0.42 {
+                                step = 1
+                            } else if dx > cardWidth * 0.20 || predicted > cardWidth * 0.42 {
+                                step = -1
                             } else {
-                                Button {
-                                    onTapBanner(item)
-                                } label: {
-                                    InterestingCard(item: item, isActive: isActive, progress: cardProgress)
+                                step = 0
+                            }
+                            if step != 0 {
+                                AnixraHaptics.tabSwitch()
+                            }
+                            if reduceMotion {
+                                virtualIndex += step
+                                dragOffset = 0
+                            } else {
+                                withAnimation(.interactiveSpring(response: 0.36, dampingFraction: 0.86)) {
+                                    virtualIndex += step
+                                    dragOffset = 0
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
-                        // Symmetric 24pt margins + (width - 48) card guarantees every card
-                        // (first, middle, and last) snaps dead-center with equal side peeks.
-                        .containerRelativeFrame(.horizontal) { width, _ in
-                            items.count > 1 ? max(240, width - 48) : max(240, width - 32)
+                )
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { newWidth in
+            if newWidth > 0, abs(containerWidth - newWidth) > 0.5 {
+                containerWidth = newWidth
+            }
+        }
+        .onChange(of: items.map(\.id)) { _, _ in
+            virtualIndex = 0
+            dragOffset = 0
+            dragAxis = .undecided
+            activeProgress = 0
+        }
+        .task(id: "\(virtualIndex)-\(dragAxis == .horizontal)-\(items.count)") {
+            activeProgress = 0
+            guard dragAxis != .horizontal, items.count > 1 else { return }
+            let startedAt = Date()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+                let elapsed = Date().timeIntervalSince(startedAt)
+                let fraction = min(1.0, max(0.0, elapsed / Self.slideDuration))
+                activeProgress = fraction
+                if fraction >= 1.0 {
+                    activeProgress = 0
+                    if reduceMotion {
+                        virtualIndex += 1
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.42)) {
+                            virtualIndex += 1
                         }
-                        .id(item.id)
                     }
-                }
-                .scrollTargetLayout()
-            }
-            .contentMargins(.horizontal, items.count > 1 ? 24 : 16, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-            .scrollPosition(id: $activeID, anchor: .center)
-            .onScrollPhaseChange { _, newPhase in
-                // Only treat active finger drag / flick deceleration as user interaction;
-                // programmatic `.animating` must not cancel or re-trigger the auto-advance timer.
-                isUserInteracting = (newPhase == .interacting || newPhase == .decelerating)
-            }
-            .onChange(of: activeID) { oldValue, newValue in
-                if oldValue != nil && newValue != nil && oldValue != newValue && !isAutoAdvancing {
-                    AnixraHaptics.tabSwitch()
-                }
-                isAutoAdvancing = false
-            }
-            .onAppear {
-                if activeID == nil {
-                    activeID = items.first?.id
-                }
-            }
-            .task(id: "\(resolvedActiveID ?? 0)-\(isUserInteracting)") {
-                activeProgress = 0
-                guard !isUserInteracting, items.count > 1, let currentID = resolvedActiveID else { return }
-                let startedAt = Date()
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(35))
-                    guard !Task.isCancelled else { return }
-                    let elapsed = Date().timeIntervalSince(startedAt)
-                    let fraction = min(1.0, max(0.0, elapsed / Self.slideDuration))
-                    activeProgress = fraction
-                    if fraction >= 1.0 {
-                        guard let idx = items.firstIndex(where: { $0.id == currentID }) else { return }
-                        let nextID = items[(idx + 1) % items.count].id
-                        activeProgress = 0
-                        isAutoAdvancing = true
-                        if reduceMotion {
-                            activeID = nextID
-                            scrollProxy.scrollTo(nextID, anchor: .center)
-                        } else {
-                            withAnimation(.easeInOut(duration: 0.42)) {
-                                activeID = nextID
-                                scrollProxy.scrollTo(nextID, anchor: .center)
-                            }
-                        }
-                        return
-                    }
+                    return
                 }
             }
         }

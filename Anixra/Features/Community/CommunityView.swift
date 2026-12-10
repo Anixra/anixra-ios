@@ -717,11 +717,15 @@ struct CommunityView: View {
             .padding(3)
             .frame(maxWidth: 304)
             .glassEffect(.regular.interactive(), in: .capsule)
+            .overlay(alignment: .bottom) {
+                FestiveAttachedGarland(bulbCount: 8)
+                    .offset(y: 12)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
         .padding(.top, 4)
-        .padding(.bottom, 6)
+        .padding(.bottom, 12)
     }
 
     // MARK: - Feed Content ("Моя лента" & "Свежее")

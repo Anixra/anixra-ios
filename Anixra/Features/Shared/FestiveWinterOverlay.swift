@@ -85,23 +85,43 @@ struct FestiveAttachedGarland: View {
                         let sag: CGFloat = (idx % 2 == 1) ? 5.5 : 3.2
                         let y = baseY + sag + 3.2
                         let color = Self.bulbColors[idx % Self.bulbColors.count]
-                        let wave = paused ? 0.85 : (0.55 + 0.45 * sin(t * 2.1 + Double(idx) * 0.85))
+                        let wave: Double
+                        if paused {
+                            wave = 0.85
+                        } else {
+                            let groupPhase = Double(idx % 3) * (.pi * 2.0 / 3.0)
+                            let pulse = pow(0.5 + 0.5 * sin(t * 3.4 + groupPhase), 1.8)
+                            let shimmer = 0.14 * sin(t * 7.2 + Double(idx) * 1.9)
+                            wave = min(1.0, max(0.18, 0.22 + 0.78 * pulse + shimmer))
+                        }
 
-                        let haloRect = CGRect(x: x - 9, y: y - 9, width: 18, height: 18)
-                        context.opacity = 0.30 * wave
+                        let haloRadius = 7.5 + 4.5 * wave
+                        let haloRect = CGRect(
+                            x: x - haloRadius,
+                            y: y - haloRadius,
+                            width: haloRadius * 2,
+                            height: haloRadius * 2
+                        )
+                        context.opacity = (paused ? 0.30 : 0.44) * wave
                         context.fill(
                             Path(ellipseIn: haloRect),
                             with: .radialGradient(
                                 Gradient(colors: [color, color.opacity(0)]),
                                 center: CGPoint(x: x, y: y),
                                 startRadius: 0.5,
-                                endRadius: 9
+                                endRadius: haloRadius
                             )
                         )
 
                         let bulbRect = CGRect(x: x - 2.1, y: y - 2.6, width: 4.2, height: 5.2)
-                        context.opacity = 0.72 + 0.28 * wave
+                        context.opacity = 0.35 + 0.65 * wave
                         context.fill(Path(ellipseIn: bulbRect), with: .color(color))
+
+                        if wave > 0.55 {
+                            let coreRect = CGRect(x: x - 0.9, y: y - 1.2, width: 1.8, height: 2.2)
+                            context.opacity = 0.55 * wave
+                            context.fill(Path(ellipseIn: coreRect), with: .color(.white))
+                        }
                     }
                 }
             }
@@ -112,47 +132,79 @@ struct FestiveAttachedGarland: View {
     }
 }
 
-/// Soft snow caps resting in the top corners of square cards (e.g., Discover quick tiles).
+/// Organic snowball and drift clusters resting in the top corners of square cards
+/// (e.g., Discover quick tiles). Varying `seed` randomizes pile sizes per tile.
 struct FestiveCornerSnowCap: View {
+    var seed: Int = 0
+
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.colorScheme) private var colorScheme
+
+    private func unit(_ salt: Int) -> CGFloat {
+        let mixed = abs((seed &* 131) &+ (salt &* 73) &+ 19) % 101
+        return CGFloat(mixed) / 100.0
+    }
 
     var body: some View {
         if environment.settings.isFestiveDecorActive, environment.settings.festiveFrostEnabled {
             Canvas(rendersAsynchronously: true) { context, size in
                 guard size.width > 0, size.height > 0 else { return }
                 let w = size.width
+                let swapMajorSide = (seed % 2 == 1)
 
-                // Top-left cozy snow cap
-                var leftCap = Path()
-                leftCap.move(to: CGPoint(x: 0, y: 0))
-                leftCap.addLine(to: CGPoint(x: w * 0.46, y: 0))
-                leftCap.addCurve(
-                    to: CGPoint(x: 0, y: w * 0.30),
-                    control1: CGPoint(x: w * 0.30, y: w * 0.14),
-                    control2: CGPoint(x: w * 0.12, y: w * 0.24)
-                )
-                leftCap.closeSubpath()
+                let leftScale: CGFloat = swapMajorSide ? 0.78 : 1.04
+                let rightScale: CGFloat = swapMajorSide ? 1.04 : 0.78
 
-                // Top-right smaller snow drift
-                var rightCap = Path()
-                rightCap.move(to: CGPoint(x: w, y: 0))
-                rightCap.addLine(to: CGPoint(x: w * 0.64, y: 0))
-                rightCap.addCurve(
-                    to: CGPoint(x: w, y: w * 0.22),
-                    control1: CGPoint(x: w * 0.78, y: w * 0.10),
-                    control2: CGPoint(x: w * 0.90, y: w * 0.18)
-                )
-                rightCap.closeSubpath()
+                // Cluster puffs hugging the top corners with irregular snowball contours.
+                let leftPuffs: [(x: CGFloat, y: CGFloat, rx: CGFloat, ry: CGFloat)] = [
+                    (w * 0.04, w * 0.02, w * 0.16 * leftScale, w * 0.14 * leftScale),
+                    (w * (0.14 + 0.04 * unit(1)), w * 0.01, w * (0.13 + 0.03 * unit(2)) * leftScale, w * 0.10 * leftScale),
+                    (w * (0.28 + 0.05 * unit(3)), -w * 0.01, w * 0.11 * leftScale, w * 0.075 * leftScale),
+                    (w * 0.02, w * (0.14 + 0.04 * unit(4)), w * (0.11 + 0.03 * unit(5)) * leftScale, w * 0.095 * leftScale),
+                    (w * (0.09 + 0.04 * unit(6)), w * (0.10 + 0.03 * unit(7)), w * 0.075 * leftScale, w * 0.065 * leftScale),
+                ]
+
+                let rightPuffs: [(x: CGFloat, y: CGFloat, rx: CGFloat, ry: CGFloat)] = [
+                    (w * 0.96, w * 0.02, w * 0.15 * rightScale, w * 0.13 * rightScale),
+                    (w * (0.83 - 0.04 * unit(8)), w * 0.01, w * (0.12 + 0.03 * unit(9)) * rightScale, w * 0.09 * rightScale),
+                    (w * (0.70 - 0.04 * unit(10)), -w * 0.01, w * 0.095 * rightScale, w * 0.065 * rightScale),
+                    (w * 0.98, w * (0.13 + 0.03 * unit(11)), w * 0.10 * rightScale, w * 0.085 * rightScale),
+                ]
+
+                let snowballs: [(x: CGFloat, y: CGFloat, r: CGFloat)] = [
+                    (w * (0.20 + 0.06 * unit(12)), w * (0.17 + 0.04 * unit(13)), max(2.2, w * (0.032 + 0.014 * unit(14)))),
+                    (w * (0.37 + 0.07 * unit(15)), w * (0.06 + 0.03 * unit(16)), max(1.8, w * (0.024 + 0.012 * unit(17)))),
+                    (w * (0.76 - 0.06 * unit(18)), w * (0.15 + 0.04 * unit(19)), max(2.0, w * (0.028 + 0.012 * unit(20)))),
+                ]
 
                 let snowColor: Color = colorScheme == .dark
                     ? Color(red: 0.90, green: 0.96, blue: 1.0)
                     : Color.white
+                let highlightColor: Color = colorScheme == .dark
+                    ? Color.white
+                    : Color(red: 0.86, green: 0.94, blue: 1.0)
 
-                context.opacity = colorScheme == .dark ? 0.32 : 0.72
-                context.fill(leftCap, with: .color(snowColor))
-                context.opacity = colorScheme == .dark ? 0.24 : 0.56
-                context.fill(rightCap, with: .color(snowColor))
+                context.opacity = colorScheme == .dark ? 0.34 : 0.78
+                for puff in leftPuffs + rightPuffs {
+                    let rect = CGRect(
+                        x: puff.x - puff.rx,
+                        y: puff.y - puff.ry,
+                        width: puff.rx * 2,
+                        height: puff.ry * 2
+                    )
+                    context.fill(Path(ellipseIn: rect), with: .color(snowColor))
+                }
+
+                context.opacity = colorScheme == .dark ? 0.42 : 0.84
+                for ball in snowballs {
+                    let rect = CGRect(
+                        x: ball.x - ball.r,
+                        y: ball.y - ball.r,
+                        width: ball.r * 2,
+                        height: ball.r * 2
+                    )
+                    context.fill(Path(ellipseIn: rect), with: .color(highlightColor))
+                }
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)

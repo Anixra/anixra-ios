@@ -332,6 +332,17 @@ struct SettingsNavigationPreferencesView: View {
                 }
                 .pickerStyle(.navigationLink)
             }
+
+            Section {
+                Toggle("Сворачивать при прокрутке", isOn: Binding(
+                    get: { environment.settings.minimizeTabBarOnScroll },
+                    set: { environment.settings.setMinimizeTabBarOnScroll($0) }
+                ))
+            } header: {
+                Text("Панель вкладок")
+            } footer: {
+                Text("При прокрутке вниз нижняя панель вкладок сворачивается в компактную кнопку. В «Случайном тайтле» сворачивание работает всегда для удобства кнопки броска.")
+            }
         }
         .navigationTitle("Разделы и навигация")
         .navigationBarTitleDisplayMode(.inline)

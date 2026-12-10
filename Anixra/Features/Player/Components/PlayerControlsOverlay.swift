@@ -163,33 +163,45 @@ struct PlayerBottomBar: View {
     var compact = false
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
             if !compact, let skip = model.skipKind {
-                Button {
-                    model.skipCurrentMark()
-                } label: {
-                    Label(skip.title, systemImage: skip.symbol)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Color.white.opacity(0.14), in: Capsule())
+                HStack {
+                    Spacer(minLength: 0)
+                    Button {
+                        model.skipCurrentMark()
+                    } label: {
+                        Label(skip.title, systemImage: skip.symbol)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(Color.accentColor.opacity(0.92), in: Capsule())
+                            .overlay {
+                                Capsule().stroke(.white.opacity(0.28), lineWidth: 0.75)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
-                .frame(minHeight: 44)
             } else if !compact, model.snapshot.duration == 0 || model.snapshot.currentTime < model.snapshot.duration - 20 {
-                Button {
-                    model.skipOpening()
-                } label: {
-                    Label("+\(model.preferences.openingSkipSeconds) с", systemImage: "forward.frame")
-                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Color.white.opacity(0.14), in: Capsule())
+                HStack {
+                    Spacer(minLength: 0)
+                    Button {
+                        model.skipOpening()
+                    } label: {
+                        Label("Пропустить +\(model.preferences.openingSkipSeconds) с", systemImage: "forward.fill")
+                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(Color.black.opacity(0.72), in: Capsule())
+                            .overlay {
+                                Capsule().stroke(.white.opacity(0.28), lineWidth: 1)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
-                .frame(minHeight: 44)
             }
 
             PlayerTimeline(model: model)

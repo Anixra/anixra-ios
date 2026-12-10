@@ -254,4 +254,31 @@ struct Stage8SettingsAndSystemPlayerTests {
                 == "https://key@example.betterstackdata.com/123"
         )
     }
+
+    @Test("AppSettingsStore defaults minimizeTabBarOnScroll to false and persists changes")
+    @MainActor
+    func minimizeTabBarOnScrollPersistence() {
+        let suiteName = "anixra.test.tabbarMinimize.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppSettingsStore(defaults: defaults, systemAlternateIconName: nil)
+        #expect(store.minimizeTabBarOnScroll == false)
+
+        store.setMinimizeTabBarOnScroll(true)
+        #expect(store.minimizeTabBarOnScroll == true)
+
+        let reloaded = AppSettingsStore(defaults: defaults, systemAlternateIconName: nil)
+        #expect(reloaded.minimizeTabBarOnScroll == true)
+    }
+
+    @Test("MirrorPingStatus classifies latency tiers and formats labels cleanly")
+    func mirrorPingLatencyFormatting() {
+        #expect(MirrorPingStatus.tier(forMilliseconds: 85) == .fast)
+        #expect(MirrorPingStatus.tier(forMilliseconds: 420) == .moderate)
+        #expect(MirrorPingStatus.tier(forMilliseconds: 950) == .slow)
+        #expect(MirrorPingStatus.reachable(120).formattedLabel == "120 мс")
+        #expect(MirrorPingStatus.unreachable.formattedLabel == "Недоступно")
+        #expect(MirrorPingStatus.checking.formattedLabel == "…")
+    }
 }
