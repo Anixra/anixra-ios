@@ -250,8 +250,7 @@ struct SettingsAppIconView: View {
     private func iconRow(_ option: AppIconOption) -> some View {
         let isSelected = environment.settings.appIcon == option
         return Button {
-            let needsSystemSync = UIApplication.shared.alternateIconName != option.alternateIconName
-            guard !isChanging, (!isSelected || needsSystemSync) else { return }
+            guard !isChanging, !isSelected else { return }
             Task {
                 isChanging = true
                 defer { isChanging = false }

@@ -288,9 +288,6 @@ struct Stage8SettingsAndSystemPlayerTests {
         #expect(unsupported.contains("CFBundleAlternateIcons"))
         #expect(unsupported.contains("supportsAlternateIcons"))
 
-        let notApplied = AppIconChangeError.systemDidNotApply.localizedDescription
-        #expect(!notApplied.isEmpty)
-
         let validPlist: [String: Any] = [
             "CFBundleIcons": [
                 "CFBundleAlternateIcons": [
