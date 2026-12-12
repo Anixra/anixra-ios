@@ -55,7 +55,57 @@ enum SearchScope: String, CaseIterable, Identifiable, Hashable, Sendable {
 @MainActor
 final class AppRouter {
     var tab: AppTab = .home
-    var paths: [AppTab: [AppRoute]] = [:]
+
+    var homePath: [AppRoute] = [] {
+        didSet {
+            let cleaned = Self.deduplicateConsecutive(homePath)
+            if cleaned != homePath { homePath = cleaned }
+        }
+    }
+    var discoverPath: [AppRoute] = [] {
+        didSet {
+            let cleaned = Self.deduplicateConsecutive(discoverPath)
+            if cleaned != discoverPath { discoverPath = cleaned }
+        }
+    }
+    var bookmarksPath: [AppRoute] = [] {
+        didSet {
+            let cleaned = Self.deduplicateConsecutive(bookmarksPath)
+            if cleaned != bookmarksPath { bookmarksPath = cleaned }
+        }
+    }
+    var communityPath: [AppRoute] = [] {
+        didSet {
+            let cleaned = Self.deduplicateConsecutive(communityPath)
+            if cleaned != communityPath { communityPath = cleaned }
+        }
+    }
+    var searchPath: [AppRoute] = [] {
+        didSet {
+            let cleaned = Self.deduplicateConsecutive(searchPath)
+            if cleaned != searchPath { searchPath = cleaned }
+        }
+    }
+
+    var paths: [AppTab: [AppRoute]] {
+        get {
+            [
+                .home: homePath,
+                .discover: discoverPath,
+                .bookmarks: bookmarksPath,
+                .community: communityPath,
+                .search: searchPath,
+            ]
+        }
+        set {
+            homePath = Self.deduplicateConsecutive(newValue[.home] ?? [])
+            discoverPath = Self.deduplicateConsecutive(newValue[.discover] ?? [])
+            bookmarksPath = Self.deduplicateConsecutive(newValue[.bookmarks] ?? [])
+            communityPath = Self.deduplicateConsecutive(newValue[.community] ?? [])
+            searchPath = Self.deduplicateConsecutive(newValue[.search] ?? [])
+        }
+    }
+
     var searchScope: SearchScope = .all
     var pendingExternalURL: URL?
     var pendingBookmarksMode: String?
@@ -64,10 +114,47 @@ final class AppRouter {
     @ObservationIgnored private var randomRollHandlerToken: UUID?
     @ObservationIgnored private var randomRollHandler: (@MainActor () async -> Void)?
 
+    /// Collapses immediate duplicate routes (for example double-tapping a NavigationLink)
+    /// without blocking deeper non-adjacent revisits such as profile -> release -> another profile.
+    static func deduplicateConsecutive(_ routes: [AppRoute]) -> [AppRoute] {
+        var result: [AppRoute] = []
+        result.reserveCapacity(routes.count)
+        for route in routes where result.last != route {
+            result.append(route)
+        }
+        return result
+    }
+
+    func path(for targetTab: AppTab) -> [AppRoute] {
+        switch targetTab {
+        case .home: homePath
+        case .discover: discoverPath
+        case .bookmarks: bookmarksPath
+        case .community: communityPath
+        case .search: searchPath
+        }
+    }
+
+    private func setPath(_ newPath: [AppRoute], for targetTab: AppTab) {
+        let cleaned = Self.deduplicateConsecutive(newPath)
+        switch targetTab {
+        case .home:
+            if homePath != cleaned { homePath = cleaned }
+        case .discover:
+            if discoverPath != cleaned { discoverPath = cleaned }
+        case .bookmarks:
+            if bookmarksPath != cleaned { bookmarksPath = cleaned }
+        case .community:
+            if communityPath != cleaned { communityPath = cleaned }
+        case .search:
+            if searchPath != cleaned { searchPath = cleaned }
+        }
+    }
+
     /// True when the active tab's topmost pushed route is `.randomRelease`,
     /// enabling the system Liquid Glass dock accessory on iOS 26.1+.
     var isShowingRandomRelease: Bool {
-        if case .randomRelease = paths[tab]?.last {
+        if case .randomRelease = path(for: tab).last {
             return true
         }
         return false
@@ -101,11 +188,19 @@ final class AppRouter {
         }
     }
 
-    func pathBinding(for tab: AppTab) -> Binding<[AppRoute]> {
-        Binding(
-            get: { self.paths[tab] ?? [] },
-            set: { self.paths[tab] = $0 }
-        )
+    func pathBinding(for targetTab: AppTab) -> Binding<[AppRoute]> {
+        switch targetTab {
+        case .home:
+            Binding(get: { self.homePath }, set: { self.homePath = $0 })
+        case .discover:
+            Binding(get: { self.discoverPath }, set: { self.discoverPath = $0 })
+        case .bookmarks:
+            Binding(get: { self.bookmarksPath }, set: { self.bookmarksPath = $0 })
+        case .community:
+            Binding(get: { self.communityPath }, set: { self.communityPath = $0 })
+        case .search:
+            Binding(get: { self.searchPath }, set: { self.searchPath = $0 })
+        }
     }
 
     func push(_ route: AppRoute, on targetTab: AppTab? = nil) {
@@ -113,14 +208,23 @@ final class AppRouter {
         if tab != resolvedTab {
             tab = resolvedTab
         }
-        var current = paths[resolvedTab] ?? []
+        var current = path(for: resolvedTab)
         if current.last != route {
             current.append(route)
-            paths[resolvedTab] = current
+            setPath(current, for: resolvedTab)
+        }
+    }
+
+    /// Waits for a modal sheet dismissal transition to settle before pushing a route
+    /// so UIKit does not collide sheet dismissal and navigation push animations.
+    func pushAfterDismiss(_ route: AppRoute, on targetTab: AppTab? = nil) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(320))
+            self.push(route, on: targetTab)
         }
     }
 
     func popToRoot(for targetTab: AppTab) {
-        paths[targetTab] = []
+        setPath([], for: targetTab)
     }
 }

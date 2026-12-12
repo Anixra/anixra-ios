@@ -534,9 +534,7 @@ struct SettingsAboutView: View {
             }
 
             Section("Ресурсы и диагностика") {
-                NavigationLink {
-                    SettingsLicensesView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.licenses)) {
                     Label("Лицензии открытого ПО", systemImage: "doc.text")
                 }
 
@@ -552,9 +550,7 @@ struct SettingsAboutView: View {
                     }
                 }
 
-                NavigationLink {
-                    SettingsDiagnosticsView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.diagnostics)) {
                     Label("Диагностика для поддержки", systemImage: "stethoscope")
                 }
             }

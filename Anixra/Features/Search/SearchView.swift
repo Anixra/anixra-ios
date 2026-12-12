@@ -420,7 +420,6 @@ struct SearchTabView: View {
     @Environment(\.dismissSearch) private var dismissSearch
     @Environment(AppEnvironment.self) private var environment
     @State private var showFilters = false
-    @State private var visibleRelease: Int?
 
     // Scoped results state
     @State private var scopedProfiles: [ProfileSnippet] = []
@@ -448,9 +447,8 @@ struct SearchTabView: View {
     var body: some View {
         @Bindable var search = environment.search
         @Bindable var router = environment.router
-        let pathBinding = router.pathBinding(for: .search)
 
-        NavigationStack(path: pathBinding) {
+        NavigationStack(path: $router.searchPath) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     scopePicker(router: router)
@@ -469,17 +467,6 @@ struct SearchTabView: View {
             .toolbarVisibility(.visible, for: .tabBar)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollDismissesKeyboard(.interactively)
-            .scrollPosition(id: $visibleRelease)
-            .onChange(of: visibleRelease) { _, id in
-                if router.searchScope == .releases || (router.searchScope == .all && search.trimmedQuery.isEmpty) {
-                    search.setAnchor(id)
-                }
-            }
-            .onChange(of: search.snapshotKey) { _, _ in
-                if router.searchScope == .releases || (router.searchScope == .all && search.trimmedQuery.isEmpty) {
-                    visibleRelease = search.anchor
-                }
-            }
             .refreshable {
                 await refreshCurrentScope(search: search, scope: router.searchScope)
             }
@@ -514,7 +501,6 @@ struct SearchTabView: View {
             }
             .appRouteDestinations()
         }
-        .animation(.smooth(duration: 0.28), value: pathBinding.wrappedValue.isEmpty)
         .sheet(isPresented: $showFilters) {
             FiltersView(model: environment.search) { filter in
                 showFilters = false
@@ -534,9 +520,6 @@ struct SearchTabView: View {
 
             if query.isEmpty {
                 if scope == .all || scope == .releases {
-                    if let anchor = search.anchor, search.snapshotKey == search.requestKey {
-                        visibleRelease = anchor
-                    }
                     if search.snapshotKey == search.requestKey,
                        search.phase != .idle, search.phase != .loading { return }
                     search.beginLoad()
@@ -546,9 +529,6 @@ struct SearchTabView: View {
 
             switch scope {
             case .releases:
-                if let anchor = search.anchor, search.snapshotKey == search.requestKey {
-                    visibleRelease = anchor
-                }
                 if search.snapshotKey == search.requestKey,
                    search.phase != .idle, search.phase != .loading { return }
                 try? await Task.sleep(for: .milliseconds(350))

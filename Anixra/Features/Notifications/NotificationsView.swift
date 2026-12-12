@@ -192,7 +192,6 @@ struct NotificationsView: View {
         }
         .navigationTitle("Уведомления")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar { toolbar }
         .task {
             if model == nil {
@@ -306,11 +305,18 @@ struct NotificationsView: View {
                 NotificationRow(entry: entry)
             }
             .buttonStyle(.plain)
-        case .article(_, _, _, _, _):
-            Button { article = entry.articleSheetModel } label: {
-                NotificationRow(entry: entry)
+        case .article(let id, _, _, _, _):
+            if id > 0 {
+                NavigationLink(value: AppRoute.article(id)) {
+                    NotificationRow(entry: entry)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button { article = entry.articleSheetModel } label: {
+                    NotificationRow(entry: entry)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         case .comment(_, _, _, _, _, _, let target):
             switch target {
             case .release(let id)?:
@@ -323,11 +329,18 @@ struct NotificationsView: View {
                     NotificationRow(entry: entry)
                 }
                 .buttonStyle(.plain)
-            case .article(_)?:
-                Button { article = entry.articleSheetModel } label: {
-                    NotificationRow(entry: entry)
+            case .article(let compact)?:
+                if compact.id > 0 {
+                    NavigationLink(value: AppRoute.article(compact.id)) {
+                        NotificationRow(entry: entry)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button { article = entry.articleSheetModel } label: {
+                        NotificationRow(entry: entry)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             case nil:
                 NotificationRow(entry: entry)
             }

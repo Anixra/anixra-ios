@@ -412,7 +412,6 @@ struct CommunityView: View {
     @State private var deleteCandidate: CommunityArticle?
     @State private var lightboxImages: [String] = []
     @State private var lightboxIndex: Int?
-    @State private var isSwipingSubscriptionsRail = false
 
     private enum EditorSheetRoute: Identifiable {
         case create(FeedChannel?)
@@ -449,7 +448,7 @@ struct CommunityView: View {
             .padding(.top, 6)
             .padding(.bottom, 28)
         }
-        .simultaneousGesture(tabSwipeGesture)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .refreshable {
             if let model {
                 if model.tab == .manage {
@@ -542,7 +541,7 @@ struct CommunityView: View {
                 if let model {
                     Task { await model.loadOwnChannels(refresh: true, profileID: environment.session.profile?.id) }
                 }
-                environment.router.push(.channel(created.id))
+                environment.router.pushAfterDismiss(.channel(created.id))
             }
             .environment(environment)
         }
@@ -640,25 +639,7 @@ struct CommunityView: View {
         }
     }
 
-    // MARK: - Floating Liquid Glass Top Bar & Smart Tab Swipe
-
-    private var tabSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .local)
-            .onEnded { value in
-                guard !isSwipingSubscriptionsRail, let model else { return }
-                let dx = value.translation.width
-                let dy = value.translation.height
-                // Ignore edge drags (NavigationStack pop) and diagonal/vertical scrolls.
-                guard value.startLocation.x > 32,
-                      abs(dx) > 68,
-                      abs(dx) > abs(dy) * 2.2 else { return }
-                let tabs = visibleTabs
-                guard let currentIdx = tabs.firstIndex(of: model.tab) else { return }
-                let nextIdx = dx < 0 ? currentIdx + 1 : currentIdx - 1
-                guard tabs.indices.contains(nextIdx) else { return }
-                selectTab(tabs[nextIdx], model: model)
-            }
-    }
+    // MARK: - Floating Liquid Glass Top Bar
 
     private func selectTab(_ tab: CommunityViewModel.Tab, model: CommunityViewModel) {
         guard model.tab != tab else { return }
@@ -895,9 +876,6 @@ struct CommunityView: View {
                     }
                 }
                 .padding(.vertical, 2)
-            }
-            .onScrollPhaseChange { _, newPhase in
-                isSwipingSubscriptionsRail = (newPhase != .idle)
             }
 
             if let filtered = model.selectedChannelFilter {

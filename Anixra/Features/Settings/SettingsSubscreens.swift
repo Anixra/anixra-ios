@@ -39,9 +39,7 @@ struct SettingsThemeView: View {
             }
 
             Section("Акцент и карточки") {
-                NavigationLink {
-                    SettingsAccentColorView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.accentColor)) {
                     HStack(spacing: 10) {
                         Text("Акцентный цвет")
                         Spacer()
@@ -54,21 +52,13 @@ struct SettingsThemeView: View {
                     }
                 }
 
-                Picker("Вид релизов", selection: Binding(
-                    get: { environment.settings.releaseDisplayStyle },
-                    set: { environment.settings.setReleaseDisplayStyle($0) }
-                )) {
-                    ForEach(ReleaseDisplayStyle.allCases) { style in
-                        Text(style.title).tag(style)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.releaseDisplayStyle)) {
+                    LabeledContent("Вид релизов", value: environment.settings.releaseDisplayStyle.title)
                 }
-                .pickerStyle(.navigationLink)
             }
 
             Section {
-                NavigationLink {
-                    SettingsFestiveDecorView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.festiveDecor)) {
                     HStack(spacing: 10) {
                         Label("Новогоднее оформление", systemImage: "snowflake")
                             .lineLimit(1)
@@ -301,15 +291,9 @@ struct SettingsNavigationPreferencesView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Раздел при запуске", selection: Binding(
-                    get: { environment.home.defaultSection },
-                    set: { environment.home.setDefaultSection($0) }
-                )) {
-                    ForEach(HomeSection.allCases) { section in
-                        Text(section.title).tag(section)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.homeDefaultSection)) {
+                    LabeledContent("Раздел при запуске", value: environment.home.defaultSection.title)
                 }
-                .pickerStyle(.navigationLink)
 
                 Toggle("Продолжить просмотр", isOn: Binding(
                     get: { environment.settings.showContinueWatchingOnHome },
@@ -329,25 +313,13 @@ struct SettingsNavigationPreferencesView: View {
             }
 
             Section("Библиотека и профиль") {
-                Picker("Раздел в «Моё»", selection: Binding(
-                    get: { environment.settings.bookmarksDefaultTab },
-                    set: { environment.settings.setBookmarksDefaultTab($0) }
-                )) {
-                    ForEach(BookmarksDefaultTab.allCases) { tab in
-                        Text(tab.title).tag(tab)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.bookmarksDefaultTab)) {
+                    LabeledContent("Раздел в «Моё»", value: environment.settings.bookmarksDefaultTab.title)
                 }
-                .pickerStyle(.navigationLink)
 
-                Picker("Время просмотра", selection: Binding(
-                    get: { environment.settings.watchedTimeFormat },
-                    set: { environment.settings.setWatchedTimeFormat($0) }
-                )) {
-                    ForEach(WatchedTimeFormat.allCases) { format in
-                        Text(format.title).tag(format)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.watchedTimeFormat)) {
+                    LabeledContent("Время просмотра", value: environment.settings.watchedTimeFormat.title)
                 }
-                .pickerStyle(.navigationLink)
             }
 
             Section {
@@ -465,46 +437,21 @@ struct SettingsPlaybackView: View {
             }
 
             Section("Параметры по умолчанию") {
-                Picker("Качество", selection: Binding(
-                    get: { preferences.preferredQuality ?? "auto" },
-                    set: { preferences.setPreferredQuality($0 == "auto" ? nil : $0) }
-                )) {
-                    Text("Авто (макс.)").tag("auto")
-                    ForEach(PlaybackPreferences.qualityOptions, id: \.self) { quality in
-                        Text(quality).tag(quality)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.playbackQuality)) {
+                    LabeledContent("Качество", value: preferences.preferredQuality ?? "Авто (макс.)")
                 }
-                .pickerStyle(.navigationLink)
 
-                Picker("Скорость", selection: Binding(
-                    get: { preferences.rate },
-                    set: { environment.playback.setRate($0) }
-                )) {
-                    ForEach(PlaybackPreferences.rates, id: \.self) { rate in
-                        Text(rateLabel(rate)).tag(rate)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.playbackRate)) {
+                    LabeledContent("Скорость", value: rateLabel(preferences.rate))
                 }
-                .pickerStyle(.navigationLink)
 
-                Picker("Перемотка", selection: Binding(
-                    get: { preferences.seekStepSeconds },
-                    set: { preferences.setSeekStepSeconds($0) }
-                )) {
-                    ForEach(PlaybackPreferences.seekSteps, id: \.self) { step in
-                        Text("\(step) с").tag(step)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.playbackSeekStep)) {
+                    LabeledContent("Перемотка", value: "\(preferences.seekStepSeconds) с")
                 }
-                .pickerStyle(.navigationLink)
 
-                Picker("Пропуск заставки", selection: Binding(
-                    get: { preferences.openingSkipSeconds },
-                    set: { preferences.setOpeningSkipSeconds($0) }
-                )) {
-                    ForEach(PlaybackPreferences.openingSkipOptions, id: \.self) { step in
-                        Text("+\(step) с").tag(step)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.playbackOpeningSkip)) {
+                    LabeledContent("Пропуск заставки", value: "+\(preferences.openingSkipSeconds) с")
                 }
-                .pickerStyle(.navigationLink)
             }
 
             Section("Поведение") {
@@ -574,22 +521,13 @@ struct SettingsDownloadsView: View {
                     set: { preferences.setWifiOnlyDownloads($0) }
                 ))
 
-                Picker("Качество", selection: Binding(
-                    get: { preferences.downloadQuality ?? "auto" },
-                    set: { preferences.setDownloadQuality($0 == "auto" ? nil : $0) }
-                )) {
-                    Text("Авто (макс.)").tag("auto")
-                    ForEach(PlaybackPreferences.qualityOptions, id: \.self) { quality in
-                        Text(quality).tag(quality)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.downloadQuality)) {
+                    LabeledContent("Качество", value: preferences.downloadQuality ?? "Авто (макс.)")
                 }
-                .pickerStyle(.navigationLink)
             }
 
             Section("Хранилище загрузок") {
-                NavigationLink {
-                    DownloadsView(releaseID: nil)
-                } label: {
+                NavigationLink(value: AppRoute.downloads(nil)) {
                     LabeledContent("Скачанные серии") {
                         Text(downloadsSummary)
                             .foregroundStyle(.secondary)
@@ -677,15 +615,9 @@ struct SettingsDataView: View {
                     Text(ByteCountFormatter.string(fromByteCount: diskCacheBytes, countStyle: .file))
                 }
 
-                Picker("Лимит кэша", selection: Binding(
-                    get: { environment.settings.imageCacheLimit },
-                    set: { environment.settings.setImageCacheLimit($0) }
-                )) {
-                    ForEach(ImageCacheLimitMB.allCases) { limit in
-                        Text(limit.title).tag(limit)
-                    }
+                NavigationLink(value: AppRoute.settingsPicker(.imageCacheLimit)) {
+                    LabeledContent("Лимит кэша", value: environment.settings.imageCacheLimit.title)
                 }
-                .pickerStyle(.navigationLink)
             }
 
             Section {
@@ -1004,5 +936,144 @@ struct SettingsNotificationPreferencesView: View {
                 errorMessage = descriptiveMessage(for: error)
             }
         }
+    }
+}
+
+// MARK: - 10. Typed Settings Picker Destinations
+
+struct SettingsPickerDestinationView: View {
+    let kind: SettingsPickerKind
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            Section {
+                optionsList
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var title: String {
+        switch kind {
+        case .releaseDisplayStyle: "Вид релизов"
+        case .homeDefaultSection: "Раздел при запуске"
+        case .bookmarksDefaultTab: "Раздел в «Моё»"
+        case .watchedTimeFormat: "Время просмотра"
+        case .playbackQuality: "Качество"
+        case .playbackRate: "Скорость"
+        case .playbackSeekStep: "Перемотка"
+        case .playbackOpeningSkip: "Пропуск заставки"
+        case .downloadQuality: "Качество загрузок"
+        case .imageCacheLimit: "Лимит кэша"
+        }
+    }
+
+    @ViewBuilder
+    private var optionsList: some View {
+        switch kind {
+        case .releaseDisplayStyle:
+            ForEach(ReleaseDisplayStyle.allCases) { style in
+                optionRow(style.title, isSelected: environment.settings.releaseDisplayStyle == style) {
+                    environment.settings.setReleaseDisplayStyle(style)
+                }
+            }
+
+        case .homeDefaultSection:
+            ForEach(HomeSection.allCases) { section in
+                optionRow(section.title, isSelected: environment.home.defaultSection == section) {
+                    environment.home.setDefaultSection(section)
+                }
+            }
+
+        case .bookmarksDefaultTab:
+            ForEach(BookmarksDefaultTab.allCases) { tab in
+                optionRow(tab.title, isSelected: environment.settings.bookmarksDefaultTab == tab) {
+                    environment.settings.setBookmarksDefaultTab(tab)
+                }
+            }
+
+        case .watchedTimeFormat:
+            ForEach(WatchedTimeFormat.allCases) { format in
+                optionRow(format.title, isSelected: environment.settings.watchedTimeFormat == format) {
+                    environment.settings.setWatchedTimeFormat(format)
+                }
+            }
+
+        case .playbackQuality:
+            optionRow("Авто (макс.)", isSelected: environment.playback.preferences.preferredQuality == nil) {
+                environment.playback.preferences.setPreferredQuality(nil)
+            }
+            ForEach(PlaybackPreferences.qualityOptions, id: \.self) { quality in
+                optionRow(quality, isSelected: environment.playback.preferences.preferredQuality == quality) {
+                    environment.playback.preferences.setPreferredQuality(quality)
+                }
+            }
+
+        case .playbackRate:
+            ForEach(PlaybackPreferences.rates, id: \.self) { rate in
+                let label = "\(rate.formatted(.number.precision(.fractionLength(0...2))))×"
+                optionRow(label, isSelected: environment.playback.preferences.rate == rate) {
+                    environment.playback.setRate(rate)
+                }
+            }
+
+        case .playbackSeekStep:
+            ForEach(PlaybackPreferences.seekSteps, id: \.self) { step in
+                optionRow("\(step) с", isSelected: environment.playback.preferences.seekStepSeconds == step) {
+                    environment.playback.preferences.setSeekStepSeconds(step)
+                }
+            }
+
+        case .playbackOpeningSkip:
+            ForEach(PlaybackPreferences.openingSkipOptions, id: \.self) { step in
+                optionRow("+\(step) с", isSelected: environment.playback.preferences.openingSkipSeconds == step) {
+                    environment.playback.preferences.setOpeningSkipSeconds(step)
+                }
+            }
+
+        case .downloadQuality:
+            optionRow("Авто (макс.)", isSelected: environment.playback.preferences.downloadQuality == nil) {
+                environment.playback.preferences.setDownloadQuality(nil)
+            }
+            ForEach(PlaybackPreferences.qualityOptions, id: \.self) { quality in
+                optionRow(quality, isSelected: environment.playback.preferences.downloadQuality == quality) {
+                    environment.playback.preferences.setDownloadQuality(quality)
+                }
+            }
+
+        case .imageCacheLimit:
+            ForEach(ImageCacheLimitMB.allCases) { limit in
+                optionRow(limit.title, isSelected: environment.settings.imageCacheLimit == limit) {
+                    environment.settings.setImageCacheLimit(limit)
+                }
+            }
+        }
+    }
+
+    private func optionRow(_ label: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            if !isSelected {
+                AnixraHaptics.selection()
+                action()
+            }
+            dismiss()
+        } label: {
+            HStack {
+                Text(label)
+                    .foregroundStyle(.primary)
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

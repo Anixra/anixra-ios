@@ -193,7 +193,7 @@ struct ProfileBadgeDetailSheet: View {
                             if let releaseID = award.releaseId {
                                 Button {
                                     dismiss()
-                                    environment.router.push(.release(releaseID))
+                                    environment.router.pushAfterDismiss(.release(releaseID))
                                 } label: {
                                     Label("Открыть связанный релиз", systemImage: "arrow.up.right.circle.fill")
                                         .font(.caption.weight(.semibold))
@@ -726,7 +726,7 @@ struct ProfileRoleMembersSheet: View {
                     ForEach(members) { member in
                         Button {
                             dismiss()
-                            environment.router.push(.profile(member.id))
+                            environment.router.pushAfterDismiss(.profile(member.id))
                         } label: {
                             HStack(spacing: 12) {
                                 ProfileAvatar(url: member.avatarURL, size: 42)

@@ -46,15 +46,11 @@ struct SettingsView: View {
             }
 
             Section("Интерфейс") {
-                NavigationLink {
-                    SettingsThemeView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.theme)) {
                     settingsRow("Оформление", icon: "paintbrush", value: environment.appearance.theme.shortTitle)
                 }
 
-                NavigationLink {
-                    SettingsAppIconView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.appIcon)) {
                     HStack(spacing: 12) {
                         Label("Иконка", systemImage: "app.badge")
                             .lineLimit(1)
@@ -71,15 +67,11 @@ struct SettingsView: View {
                     }
                 }
 
-                NavigationLink {
-                    SettingsNavigationPreferencesView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.navigation)) {
                     Label("Разделы и навигация", systemImage: "rectangle.grid.2x2")
                 }
 
-                NavigationLink {
-                    SettingsBehaviorView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.behavior)) {
                     settingsRow(
                         "Отклик и энергия",
                         icon: "bolt.circle",
@@ -89,47 +81,33 @@ struct SettingsView: View {
             }
 
             Section("Воспроизведение и уведомления") {
-                NavigationLink {
-                    SettingsPlaybackView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.playback)) {
                     settingsRow("Видеоплеер", icon: "play.rectangle", value: environment.playback.preferences.playerEngine.shortTitle)
                 }
 
-                NavigationLink {
-                    SettingsDownloadsView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.downloads)) {
                     settingsRow("Офлайн-загрузки", icon: "arrow.down.circle", value: downloadsCountSummary)
                 }
 
-                NavigationLink {
-                    SettingsNotificationPreferencesView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.notifications)) {
                     Label("Уведомления", systemImage: "bell.badge")
                 }
             }
 
             Section("Данные и сеть") {
-                NavigationLink {
-                    SettingsDataView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.storage)) {
                     Label("Хранилище и кэш", systemImage: "internaldrive")
                 }
 
-                NavigationLink {
-                    SettingsBackupView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.backup)) {
                     Label("Резервная копия", systemImage: "externaldrive.badge.timemachine")
                 }
 
-                NavigationLink {
-                    SettingsMirrorsView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.mirrors)) {
                     Label("Зеркала API", systemImage: "server.rack")
                 }
 
-                NavigationLink {
-                    SettingsProxyView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.proxy)) {
                     settingsRow(
                         "Прокси-сервер",
                         icon: "network.badge.shield.half.filled",
@@ -139,9 +117,7 @@ struct SettingsView: View {
             }
 
             Section {
-                NavigationLink {
-                    SettingsAboutView()
-                } label: {
+                NavigationLink(value: AppRoute.settingsSubroute(.about)) {
                     settingsRow("О приложении", icon: "info.circle", value: appVersion)
                 }
             }

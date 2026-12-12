@@ -1298,7 +1298,7 @@ struct ArticleVotesSheet: View {
                     ForEach(profiles) { profile in
                         Button {
                             dismiss()
-                            environment.router.push(.profile(profile.id))
+                            environment.router.pushAfterDismiss(.profile(profile.id))
                         } label: {
                             HStack(spacing: 12) {
                                 ProfileAvatar(url: profile.avatarURL, size: 38)
@@ -1406,7 +1406,7 @@ struct ArticleRepostsSheet: View {
                     ForEach(reposts) { item in
                         Button {
                             dismiss()
-                            environment.router.push(.article(item.id))
+                            environment.router.pushAfterDismiss(.article(item.id))
                         } label: {
                             HStack(spacing: 12) {
                                 ProfileAvatar(url: item.channel?.avatarURL ?? item.author?.avatarURL, size: 38)

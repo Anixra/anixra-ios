@@ -98,4 +98,22 @@ struct Stage7Module1NavigationSearchTests {
         router.popToRoot(for: .community)
         #expect(router.paths[.community] == [])
     }
+
+    @Test("AppRouter deduplicates consecutive identical routes while preserving deeper non-adjacent revisits")
+    @MainActor
+    func routerDeduplicatesConsecutiveRoutesAndSupportsSettingsRoutes() {
+        let router = AppRouter()
+        router.homePath = [.release(10), .release(10), .profile(1), .release(10), .profile(2)]
+        #expect(router.homePath == [.release(10), .profile(1), .release(10), .profile(2)])
+
+        let subroute = AppRoute.settingsSubroute(.notifications)
+        let picker = AppRoute.settingsPicker(.playbackRate)
+        #expect(subroute.keepsTabBarVisible == false)
+        #expect(picker.keepsTabBarVisible == false)
+
+        router.push(subroute, on: .home)
+        router.push(picker, on: .home)
+        router.push(picker, on: .home)
+        #expect(router.homePath.suffix(2) == [subroute, picker])
+    }
 }

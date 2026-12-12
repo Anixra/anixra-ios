@@ -37,6 +37,38 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+enum SettingsSubroute: Hashable, Sendable {
+    case theme
+    case accentColor
+    case festiveDecor
+    case appIcon
+    case navigation
+    case behavior
+    case playback
+    case downloads
+    case notifications
+    case storage
+    case backup
+    case mirrors
+    case proxy
+    case about
+    case licenses
+    case diagnostics
+}
+
+enum SettingsPickerKind: Hashable, Sendable {
+    case releaseDisplayStyle
+    case homeDefaultSection
+    case bookmarksDefaultTab
+    case watchedTimeFormat
+    case playbackQuality
+    case playbackRate
+    case playbackSeekStep
+    case playbackOpeningSkip
+    case downloadQuality
+    case imageCacheLimit
+}
+
 /// Every push in the app goes through one typed route, so a release, a profile
 /// and Settings can share a stack. Value links (`NavigationLink(value:)`) carry
 /// `AppRoute` instead of a bare release id for that reason.
@@ -47,6 +79,8 @@ enum AppRoute: Hashable, Sendable {
     /// the guest card.
     case profile(Int?)
     case settings
+    case settingsSubroute(SettingsSubroute)
+    case settingsPicker(SettingsPickerKind)
     /// Full collection by id: the screen loads its own metadata and paged
     /// releases, never the preview it was opened from.
     case collection(Int)
@@ -99,59 +133,91 @@ extension View {
     /// so a detail page gets the full height instead of a bar over its content.
     func appRouteDestinations() -> some View {
         navigationDestination(for: AppRoute.self) { route in
-            Group {
-                switch route {
-                case .release(let id):
-                    ReleaseDetailView(releaseID: id)
-                case .randomRelease(let id):
-                    ReleaseDetailView(releaseID: id, allowsRandomRoll: true)
-                case .profile(let id):
-                    ProfileView(profileID: id)
-                case .settings:
-                    SettingsView()
-                case .collection(let id):
-                    CollectionDetailView(collectionID: id)
-                case .comments(let id):
-                    ReleaseCommentsView(releaseID: id)
-                case .profileFriends(let id):
-                    ProfileFriendsView(profileID: id)
-                case .profileBadges(let id):
-                    ProfileBadgesView(profileID: id)
-                case .profileList(let id, let status, let title):
-                    ProfileListView(profileID: id, status: status, title: title)
-                case .profileCollections(let id):
-                    ProfileCollectionsView(profileID: id)
-                case .profileVideos(let id):
-                    ProfileVideosView(profileID: id)
-                case .profileVotes(let id):
-                    ProfileVotesView(profileID: id)
-                case .profileComments(let id):
-                    ProfileCommentsView(profileID: id)
-                case .notifications:
-                    NotificationsView()
-                case .downloads(let releaseID):
-                    DownloadsView(releaseID: releaseID)
-                case .channel(let id):
-                    ChannelDetailView(channelID: id)
-                case .article(let id):
-                    ArticleDetailView(articleID: id)
-                case .schedule:
-                    ScheduleScreenView()
-                case .collectionsHub:
-                    CollectionsHubView()
-                case .bookmarkList(let status):
-                    BookmarkListDetailView(status: status)
-                case .favoriteReleases:
-                    FavoriteReleasesDetailView()
-                case .discoverWatching:
-                    DiscoverPagedFeedView(kind: .watching)
-                case .discoverRecommendations:
-                    DiscoverPagedFeedView(kind: .recommendations)
-                case .channelsDirectory:
-                    ChannelsDirectoryView()
-                }
-            }
-            .toolbarVisibility(route.keepsTabBarVisible ? .visible : .hidden, for: .tabBar)
+            AppRouteDestinationView(route: route)
+                .toolbarVisibility(route.keepsTabBarVisible ? .visible : .hidden, for: .tabBar)
+        }
+    }
+}
+
+private struct AppRouteDestinationView: View {
+    let route: AppRoute
+
+    var body: some View {
+        switch route {
+        case .release(let id):
+            ReleaseDetailView(releaseID: id)
+        case .randomRelease(let id):
+            ReleaseDetailView(releaseID: id, allowsRandomRoll: true)
+        case .profile(let id):
+            ProfileView(profileID: id)
+        case .settings:
+            SettingsView()
+        case .settingsSubroute(let subroute):
+            settingsSubrouteView(subroute)
+        case .settingsPicker(let kind):
+            SettingsPickerDestinationView(kind: kind)
+        case .collection(let id):
+            CollectionDetailView(collectionID: id)
+        case .comments(let id):
+            ReleaseCommentsView(releaseID: id)
+        case .profileFriends(let id):
+            ProfileFriendsView(profileID: id)
+        case .profileBadges(let id):
+            ProfileBadgesView(profileID: id)
+        case .profileList(let id, let status, let title):
+            ProfileListView(profileID: id, status: status, title: title)
+        case .profileCollections(let id):
+            ProfileCollectionsView(profileID: id)
+        case .profileVideos(let id):
+            ProfileVideosView(profileID: id)
+        case .profileVotes(let id):
+            ProfileVotesView(profileID: id)
+        case .profileComments(let id):
+            ProfileCommentsView(profileID: id)
+        case .notifications:
+            NotificationsView()
+        case .downloads(let releaseID):
+            DownloadsView(releaseID: releaseID)
+        case .channel(let id):
+            ChannelDetailView(channelID: id)
+        case .article(let id):
+            ArticleDetailView(articleID: id)
+        case .schedule:
+            ScheduleScreenView()
+        case .collectionsHub:
+            CollectionsHubView()
+        case .bookmarkList(let status):
+            BookmarkListDetailView(status: status)
+        case .favoriteReleases:
+            FavoriteReleasesDetailView()
+        case .discoverWatching:
+            DiscoverPagedFeedView(kind: .watching)
+        case .discoverRecommendations:
+            DiscoverPagedFeedView(kind: .recommendations)
+        case .channelsDirectory:
+            ChannelsDirectoryView()
+        }
+    }
+
+    @ViewBuilder
+    private func settingsSubrouteView(_ subroute: SettingsSubroute) -> some View {
+        switch subroute {
+        case .theme: SettingsThemeView()
+        case .accentColor: SettingsAccentColorView()
+        case .festiveDecor: SettingsFestiveDecorView()
+        case .appIcon: SettingsAppIconView()
+        case .navigation: SettingsNavigationPreferencesView()
+        case .behavior: SettingsBehaviorView()
+        case .playback: SettingsPlaybackView()
+        case .downloads: SettingsDownloadsView()
+        case .notifications: SettingsNotificationPreferencesView()
+        case .storage: SettingsDataView()
+        case .backup: SettingsBackupView()
+        case .mirrors: SettingsMirrorsView()
+        case .proxy: SettingsProxyView()
+        case .about: SettingsAboutView()
+        case .licenses: SettingsLicensesView()
+        case .diagnostics: SettingsDiagnosticsView()
         }
     }
 }
@@ -220,16 +286,6 @@ struct RootTabView: View {
         }
         .onChange(of: router.tab) { _, newTab in
             AnixraHaptics.dockTab(isSearch: newTab == .search)
-        }
-        .background {
-            DockHapticsBridge(
-                selectedTabIndex: AppTab.allCases.firstIndex(of: router.tab) ?? 0,
-                isAtRoot: (router.paths[router.tab] ?? []).isEmpty
-            ) {
-                if !(router.paths[router.tab] ?? []).isEmpty {
-                    router.popToRoot(for: router.tab)
-                }
-            }
         }
         .anixraRandomDockAccessory(
             isEnabled: router.isShowingRandomRelease,
@@ -315,13 +371,13 @@ struct AppNavigation<Content: View>: View {
     @Environment(AppEnvironment.self) private var appEnvironment
 
     var body: some View {
-        let pathBinding = appEnvironment.router.pathBinding(for: tab)
+        @Bindable var router = appEnvironment.router
+        let pathBinding = pathBinding(for: $router)
         NavigationStack(path: pathBinding) {
             content
                 .toolbarVisibility(.visible, for: .tabBar)
                 .appRouteDestinations()
         }
-        .animation(.smooth(duration: 0.28), value: pathBinding.wrappedValue.isEmpty)
         .task {
             guard automation, pathBinding.wrappedValue.isEmpty else { return }
             var routes: [AppRoute] = []
@@ -342,6 +398,16 @@ struct AppNavigation<Content: View>: View {
             guard !routes.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(400))
             pathBinding.wrappedValue = routes
+        }
+    }
+
+    private func pathBinding(for router: Bindable<AppRouter>) -> Binding<[AppRoute]> {
+        switch tab {
+        case .home: router.homePath
+        case .discover: router.discoverPath
+        case .bookmarks: router.bookmarksPath
+        case .community: router.communityPath
+        case .search: router.searchPath
         }
     }
 }
@@ -413,177 +479,5 @@ private struct RandomReleaseDockAccessoryView: View {
             }
         }
         .accessibilityLabel(isRolling ? "Подбираем случайный релиз" : "Ещё случайный релиз")
-    }
-}
-
-/// Passive touch observer on the system `UITabBarController.tabBar` (standard
-/// public UIKit — zero private APIs, zero appearance overrides) that adds
-/// nuanced Taptic Engine feedback for:
-/// - finger touch-down on the Liquid Glass dock
-/// - sliding the Liquid Glass bubble across tab slots
-/// - re-tapping the already-active tab (plus pop-to-root when deep in a stack).
-private struct DockHapticsBridge: UIViewRepresentable {
-    let selectedTabIndex: Int
-    let isAtRoot: Bool
-    let onRetapActiveTab: () -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(
-            selectedTabIndex: selectedTabIndex,
-            isAtRoot: isAtRoot,
-            onRetapActiveTab: onRetapActiveTab
-        )
-    }
-
-    func makeUIView(context: Context) -> ObserverView {
-        let view = ObserverView()
-        view.backgroundColor = .clear
-        view.isUserInteractionEnabled = false
-        view.coordinator = context.coordinator
-        return view
-    }
-
-    func updateUIView(_ uiView: ObserverView, context: Context) {
-        context.coordinator.selectedTabIndex = selectedTabIndex
-        context.coordinator.isAtRoot = isAtRoot
-        context.coordinator.onRetapActiveTab = onRetapActiveTab
-        uiView.attachIfNeeded()
-    }
-
-    final class ObserverView: UIView {
-        weak var coordinator: Coordinator?
-        private weak var attachedTabBar: UITabBar?
-        private var touchObserver: UILongPressGestureRecognizer?
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            if window == nil {
-                detach()
-            } else {
-                attachIfNeeded()
-            }
-        }
-
-        func attachIfNeeded() {
-            guard window != nil else { return }
-            guard let tabBar = findTabBar(), attachedTabBar !== tabBar else { return }
-            detach()
-            let gesture = UILongPressGestureRecognizer(
-                target: coordinator,
-                action: #selector(Coordinator.handleDockTouch(_:))
-            )
-            gesture.minimumPressDuration = 0
-            gesture.allowableMovement = .greatestFiniteMagnitude
-            gesture.cancelsTouchesInView = false
-            gesture.delaysTouchesBegan = false
-            gesture.delaysTouchesEnded = false
-            gesture.delegate = coordinator
-            tabBar.addGestureRecognizer(gesture)
-            attachedTabBar = tabBar
-            touchObserver = gesture
-        }
-
-        private func detach() {
-            if let bar = attachedTabBar, let gesture = touchObserver {
-                bar.removeGestureRecognizer(gesture)
-            }
-            attachedTabBar = nil
-            touchObserver = nil
-        }
-
-        private func findTabBar() -> UITabBar? {
-            if let root = window?.rootViewController, let found = searchTabBar(in: root) {
-                return found
-            }
-            var responder: UIResponder? = self
-            while let current = responder {
-                if let tbc = current as? UITabBarController {
-                    return tbc.tabBar
-                }
-                responder = current.next
-            }
-            return nil
-        }
-
-        private func searchTabBar(in vc: UIViewController) -> UITabBar? {
-            if let tbc = vc as? UITabBarController {
-                return tbc.tabBar
-            }
-            for child in vc.children {
-                if let found = searchTabBar(in: child) {
-                    return found
-                }
-            }
-            return nil
-        }
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var selectedTabIndex: Int
-        var isAtRoot: Bool
-        var onRetapActiveTab: () -> Void
-
-        private var initialSlot: Int?
-        private var lastSlot: Int?
-        private var didSlideAcrossSlots = false
-
-        init(selectedTabIndex: Int, isAtRoot: Bool, onRetapActiveTab: @escaping () -> Void) {
-            self.selectedTabIndex = selectedTabIndex
-            self.isAtRoot = isAtRoot
-            self.onRetapActiveTab = onRetapActiveTab
-        }
-
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-        ) -> Bool {
-            true
-        }
-
-        @objc func handleDockTouch(_ gesture: UILongPressGestureRecognizer) {
-            guard let tabBar = gesture.view as? UITabBar else { return }
-            let count = max(tabBar.items?.count ?? AppTab.allCases.count, 1)
-            let location = gesture.location(in: tabBar)
-            let width = max(tabBar.bounds.width, 1)
-            let slot = min(max(Int((location.x / width) * CGFloat(count)), 0), count - 1)
-
-            switch gesture.state {
-            case .began:
-                initialSlot = slot
-                lastSlot = slot
-                didSlideAcrossSlots = false
-                AnixraHaptics.dockTouchDown()
-
-            case .changed:
-                guard tabBar.bounds.insetBy(dx: -12, dy: -24).contains(location) else { return }
-                if let previous = lastSlot, previous != slot {
-                    lastSlot = slot
-                    didSlideAcrossSlots = true
-                    AnixraHaptics.dockBubbleSlide()
-                }
-
-            case .ended:
-                let endedSlot = slot
-                let wasRetap = !didSlideAcrossSlots
-                    && initialSlot == endedSlot
-                    && endedSlot == selectedTabIndex
-                if wasRetap {
-                    AnixraHaptics.dockRetap(isAtRoot: isAtRoot)
-                    onRetapActiveTab()
-                }
-                initialSlot = nil
-                lastSlot = nil
-                didSlideAcrossSlots = false
-
-            case .cancelled, .failed:
-                initialSlot = nil
-                lastSlot = nil
-                didSlideAcrossSlots = false
-
-            default:
-                break
-            }
-        }
     }
 }

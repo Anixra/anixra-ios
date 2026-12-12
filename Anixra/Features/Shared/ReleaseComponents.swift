@@ -131,9 +131,6 @@ struct ReleaseGrid: View {
                 }
             }
         }
-        // Lets `scrollPosition(id:)` and ScrollViewReader restore a feed's
-        // last visible release when the user switches between sub-feeds.
-        .scrollTargetLayout()
         .padding(.horizontal, 16)
     }
 }

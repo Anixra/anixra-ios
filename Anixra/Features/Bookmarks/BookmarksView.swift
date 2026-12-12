@@ -168,7 +168,6 @@ struct BookmarksView: View {
     @State private var showsCreateCollection = false
     @State private var isReorderingLists = false
     @State private var showsClearHistoryConfirm = false
-    @State private var isSwipingHorizontalRail = false
     @Namespace private var glassTabNamespace
 
     var body: some View {
@@ -200,7 +199,7 @@ struct BookmarksView: View {
                     .padding(.top, 6)
                     .padding(.bottom, 28)
                 }
-                .simultaneousGesture(tabSwipeGesture)
+                .scrollEdgeEffectStyle(.soft, for: .top)
                 .refreshable { await model?.synchronize(environment) }
             }
         }
@@ -315,24 +314,7 @@ struct BookmarksView: View {
         }
     }
 
-    // MARK: - Floating Liquid Glass Top Bar & Smart Tab Swipe
-
-    private var tabSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .local)
-            .onEnded { value in
-                guard !isSwipingHorizontalRail, !isReorderingLists, let model else { return }
-                let dx = value.translation.width
-                let dy = value.translation.height
-                guard value.startLocation.x > 32,
-                      abs(dx) > 68,
-                      abs(dx) > abs(dy) * 2.2 else { return }
-                let modes = BookmarksViewModel.Mode.allCases
-                guard let currentIdx = modes.firstIndex(of: model.mode) else { return }
-                let nextIdx = dx < 0 ? currentIdx + 1 : currentIdx - 1
-                guard modes.indices.contains(nextIdx) else { return }
-                selectMode(modes[nextIdx], model: model)
-            }
-    }
+    // MARK: - Floating Liquid Glass Top Bar
 
     private func selectMode(_ mode: BookmarksViewModel.Mode, model: BookmarksViewModel) {
         guard model.mode != mode else { return }
@@ -461,9 +443,6 @@ struct BookmarksView: View {
                     BookmarkCarouselSection(
                         status: status,
                         records: environment.library.bookmarks.filter { $0.status == status },
-                        onHorizontalScrollActive: { active in
-                            isSwipingHorizontalRail = active
-                        },
                         onMove: { release, target in
                             AnixraHaptics.bookmark()
                             Task { try? await environment.setBookmark(release, status: target) }
@@ -557,9 +536,6 @@ struct BookmarksView: View {
                     }
                 }
                 .contentMargins(.horizontal, 16, for: .scrollContent)
-                .onScrollPhaseChange { _, newPhase in
-                    isSwipingHorizontalRail = (newPhase != .idle)
-                }
             }
         }
     }
