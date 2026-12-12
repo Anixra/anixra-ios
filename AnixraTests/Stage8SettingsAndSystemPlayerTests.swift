@@ -281,4 +281,39 @@ struct Stage8SettingsAndSystemPlayerTests {
         #expect(MirrorPingStatus.unreachable.formattedLabel == "Недоступно")
         #expect(MirrorPingStatus.checking.formattedLabel == "…")
     }
+
+    @Test("AppIconChangeError descriptions and alternate icon Info.plist check work as expected")
+    func appIconDiagnosticsAndPlistDeclaration() {
+        let unsupported = AppIconChangeError.alternateIconsUnsupported.localizedDescription
+        #expect(unsupported.contains("CFBundleAlternateIcons"))
+        #expect(unsupported.contains("supportsAlternateIcons"))
+
+        let notApplied = AppIconChangeError.systemDidNotApply.localizedDescription
+        #expect(!notApplied.isEmpty)
+
+        let validPlist: [String: Any] = [
+            "CFBundleIcons": [
+                "CFBundleAlternateIcons": [
+                    "AppIconAurora": ["CFBundleIconName": "AppIconAurora"]
+                ]
+            ]
+        ]
+        #expect(AppSettingsStore.hasDeclaredAlternateIcons(in: validPlist) == true)
+
+        let strippedPlist: [String: Any] = [
+            "CFBundleIcons": [
+                "CFBundlePrimaryIcon": ["CFBundleIconName": "AppIcon"]
+            ]
+        ]
+        #expect(AppSettingsStore.hasDeclaredAlternateIcons(in: strippedPlist) == false)
+        #expect(AppSettingsStore.hasDeclaredAlternateIcons(in: nil) == false)
+
+        if Bundle.main.bundlePath.hasSuffix("Anixra.app") {
+            #expect(AppSettingsStore.hasDeclaredAlternateIcons(in: Bundle.main.infoDictionary) == true)
+            for alt in AppIconOption.allCases.compactMap(\.alternateIconName) {
+                let path = Bundle.main.bundleURL.appendingPathComponent("\(alt)60x60@2x.png").path
+                #expect(FileManager.default.fileExists(atPath: path))
+            }
+        }
+    }
 }

@@ -205,6 +205,24 @@ struct SettingsAppIconView: View {
 
     var body: some View {
         Form {
+            if !UIApplication.shared.supportsAlternateIcons {
+                Section {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Смена иконки отключена при подписи")
+                                .font(.subheadline.weight(.semibold))
+                            Text("При подписи IPA своим сертификатом отключите в инструменте (Feather, ESign, Sideloadly) замену иконки приложения или модификацию Info.plist, затем переустановите IPA.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
             ForEach(AppIconOption.Category.allCases) { category in
                 let items = AppIconOption.allCases.filter { $0.category == category }
                 Section(category.title) {

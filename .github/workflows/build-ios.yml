@@ -133,9 +133,35 @@ jobs:
           test -n "$APP"
           mkdir -p Payload
           cp -R "$APP" Payload/
+          python3 - <<'PY'
+          import os, plistlib
+          plist_path = "Payload/Anixra.app/Info.plist"
+          names = [
+              "AppIconAurora", "AppIconCrystalia", "AppIconLunaria", "AppIconNoir",
+              "AppIconNova", "AppIconOceanis", "AppIconPumpkelia", "AppIconRose",
+              "AppIconRose2", "AppIconSakura", "AppIconSakura2", "AppIconSolaria",
+          ]
+          with open(plist_path, "rb") as f:
+              pl = plistlib.load(f)
+          for key, is_ipad in [("CFBundleIcons", False), ("CFBundleIcons~ipad", True)]:
+              icons = pl.setdefault(key, {})
+              alt = icons.setdefault("CFBundleAlternateIcons", {})
+              for name in names:
+                  assert os.path.isfile(f"Payload/Anixra.app/{name}60x60@2x.png"), f"Missing {name}60x60@2x.png"
+                  assert os.path.isfile(f"Payload/Anixra.app/{name}60x60@3x.png"), f"Missing {name}60x60@3x.png"
+                  assert os.path.isfile(f"Payload/Anixra.app/{name}76x76@2x~ipad.png"), f"Missing {name}76x76@2x~ipad.png"
+                  entry = dict(alt.get(name, {}))
+                  entry["CFBundleIconName"] = name
+                  entry["CFBundleIconFiles"] = [f"{name}60x60", f"{name}76x76"] if is_ipad else [f"{name}60x60"]
+                  entry["UIPrerenderedIcon"] = False
+                  alt[name] = entry
+          with open(plist_path, "wb") as f:
+              plistlib.dump(pl, f, fmt=plistlib.FMT_BINARY)
+          print("Verified alternate icon PNGs and CFBundleIconFiles in Info.plist:", len(names))
+          PY
           zip -qr Anixra-unsigned.ipa Payload
           rm -rf Payload
-          unzip -l Anixra-unsigned.ipa | head -20
+          unzip -l Anixra-unsigned.ipa | head -30
 
       - uses: actions/upload-artifact@v4
         with:

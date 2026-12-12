@@ -413,6 +413,20 @@ enum AppIconOption: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum AppIconChangeError: LocalizedError, Equatable, Sendable {
+    case alternateIconsUnsupported
+    case systemDidNotApply
+
+    var errorDescription: String? {
+        switch self {
+        case .alternateIconsUnsupported:
+            "Смена иконки недоступна в этой сборке (supportsAlternateIcons = false). При подписи IPA сторонним сертификатом отключите в программе подписи (Feather, ESign, Sideloadly и др.) опцию подмены основной иконки или очистки CFBundleAlternateIcons и переустановите приложение."
+        case .systemDidNotApply:
+            "iOS не применила выбранную иконку. Перезагрузите устройство или переподпишите IPA без модификации иконок приложения."
+        }
+    }
+}
+
 // MARK: - Unified AppSettingsStore
 
 @Observable
@@ -529,13 +543,29 @@ final class AppSettingsStore {
         defaults.set(resolved.rawValue, forKey: Key.appIcon)
     }
 
+    nonisolated static func hasDeclaredAlternateIcons(in infoDictionary: [String: Any]?) -> Bool {
+        guard let icons = infoDictionary?["CFBundleIcons"] as? [String: Any],
+              let alternate = icons["CFBundleAlternateIcons"] as? [String: Any] else {
+            return false
+        }
+        return !alternate.isEmpty
+    }
+
     func setAppIcon(_ option: AppIconOption) async throws {
-        guard UIApplication.shared.supportsAlternateIcons else { return }
+        guard UIApplication.shared.supportsAlternateIcons else {
+            throw AppIconChangeError.alternateIconsUnsupported
+        }
         if UIApplication.shared.alternateIconName == option.alternateIconName, appIcon == option {
             defaults.set(option.rawValue, forKey: Key.appIcon)
             return
         }
         try await UIApplication.shared.setAlternateIconName(option.alternateIconName)
+        if UIApplication.shared.alternateIconName != option.alternateIconName {
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        guard UIApplication.shared.alternateIconName == option.alternateIconName else {
+            throw AppIconChangeError.systemDidNotApply
+        }
         appIcon = option
         defaults.set(option.rawValue, forKey: Key.appIcon)
     }

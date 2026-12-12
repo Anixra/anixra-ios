@@ -630,22 +630,23 @@ struct ProfileView: View {
 
     @ViewBuilder
     private var ambientBackground: some View {
-        let hasCover = model?.blogChannel?.coverURL != nil
-        let backdropURL = hasCover ? nil : model?.detail?.avatarURL
+        let coverURL = model?.blogChannel?.coverURL
+        let hasCover = coverURL != nil
+        let backdropURL = coverURL ?? model?.detail?.avatarURL
         ZStack(alignment: .top) {
             Color(uiColor: .systemBackground)
             if let backdropURL {
                 Color.clear
-                    .frame(height: 360)
+                    .frame(height: hasCover ? 620 : 400)
                     .overlay {
                         LazyImage(url: backdropURL) { state in
                             if let image = state.image {
                                 image
                                     .resizable()
                                     .scaledToFill()
-                                    .blur(radius: 42)
-                                    .scaleEffect(1.18)
-                                    .opacity(0.34)
+                                    .blur(radius: hasCover ? 64 : 44)
+                                    .scaleEffect(hasCover ? 1.32 : 1.20)
+                                    .opacity(hasCover ? 0.44 : 0.34)
                             }
                         }
                     }
@@ -654,8 +655,8 @@ struct ProfileView: View {
                         LinearGradient(
                             stops: [
                                 .init(color: .white, location: 0.0),
-                                .init(color: .white.opacity(0.85), location: 0.45),
-                                .init(color: .white.opacity(0.25), location: 0.78),
+                                .init(color: .white.opacity(0.86), location: 0.42),
+                                .init(color: .white.opacity(0.28), location: 0.76),
                                 .init(color: .clear, location: 1.0),
                             ],
                             startPoint: .top,
@@ -836,10 +837,8 @@ struct ProfileView: View {
                     .overlay {
                         LinearGradient(
                             stops: [
-                                .init(color: Color(uiColor: .systemBackground).opacity(0.22), location: 0.0),
-                                .init(color: .clear, location: 0.22),
-                                .init(color: Color(uiColor: .systemBackground).opacity(0.55), location: 0.72),
-                                .init(color: Color(uiColor: .systemBackground), location: 1.0),
+                                .init(color: Color.black.opacity(0.14), location: 0.0),
+                                .init(color: .clear, location: 0.24),
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -849,8 +848,8 @@ struct ProfileView: View {
                         LinearGradient(
                             stops: [
                                 .init(color: .clear, location: 0.0),
-                                .init(color: .white, location: 0.08),
-                                .init(color: .white, location: 0.85),
+                                .init(color: .white, location: 0.07),
+                                .init(color: .white, location: 0.62),
                                 .init(color: .clear, location: 1.0),
                             ],
                             startPoint: .top,

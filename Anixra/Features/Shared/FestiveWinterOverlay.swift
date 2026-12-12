@@ -132,8 +132,8 @@ struct FestiveAttachedGarland: View {
     }
 }
 
-/// Organic snowball and drift clusters resting in the top corners of square cards
-/// (e.g., Discover quick tiles). Varying `seed` randomizes pile sizes per tile.
+/// Realistic frosted corner mist, sculpted top snow ledge, and icy micro-crystals
+/// for Discover quick-action tiles. Varying `seed` organically varies the snow contour.
 struct FestiveCornerSnowCap: View {
     var seed: Int = 0
 
@@ -148,67 +148,126 @@ struct FestiveCornerSnowCap: View {
     var body: some View {
         if environment.settings.isFestiveDecorActive, environment.settings.festiveFrostEnabled {
             Canvas(rendersAsynchronously: true) { context, size in
-                guard size.width > 0, size.height > 0 else { return }
+                guard size.width > 8, size.height > 8 else { return }
                 let w = size.width
-                let swapMajorSide = (seed % 2 == 1)
+                let h = size.height
+                let dark = colorScheme == .dark
+                let swapMajor = (seed % 2 == 1)
 
-                let leftScale: CGFloat = swapMajorSide ? 0.78 : 1.04
-                let rightScale: CGFloat = swapMajorSide ? 1.04 : 0.78
+                let leftDepth = h * ((swapMajor ? 0.14 : 0.21) + 0.04 * unit(1))
+                let rightDepth = h * ((swapMajor ? 0.20 : 0.13) + 0.04 * unit(2))
+                let midDip = h * (0.045 + 0.025 * unit(3))
+                let peakX = w * ((swapMajor ? 0.66 : 0.32) + (unit(4) - 0.5) * 0.10)
+                let midSlope = h * (0.095 + 0.03 * unit(5))
 
-                // Cluster puffs hugging the top corners with irregular snowball contours.
-                let leftPuffs: [(x: CGFloat, y: CGFloat, rx: CGFloat, ry: CGFloat)] = [
-                    (w * 0.04, w * 0.02, w * 0.16 * leftScale, w * 0.14 * leftScale),
-                    (w * (0.14 + 0.04 * unit(1)), w * 0.01, w * (0.13 + 0.03 * unit(2)) * leftScale, w * 0.10 * leftScale),
-                    (w * (0.28 + 0.05 * unit(3)), -w * 0.01, w * 0.11 * leftScale, w * 0.075 * leftScale),
-                    (w * 0.02, w * (0.14 + 0.04 * unit(4)), w * (0.11 + 0.03 * unit(5)) * leftScale, w * 0.095 * leftScale),
-                    (w * (0.09 + 0.04 * unit(6)), w * (0.10 + 0.03 * unit(7)), w * 0.075 * leftScale, w * 0.065 * leftScale),
-                ]
-
-                let rightPuffs: [(x: CGFloat, y: CGFloat, rx: CGFloat, ry: CGFloat)] = [
-                    (w * 0.96, w * 0.02, w * 0.15 * rightScale, w * 0.13 * rightScale),
-                    (w * (0.83 - 0.04 * unit(8)), w * 0.01, w * (0.12 + 0.03 * unit(9)) * rightScale, w * 0.09 * rightScale),
-                    (w * (0.70 - 0.04 * unit(10)), -w * 0.01, w * 0.095 * rightScale, w * 0.065 * rightScale),
-                    (w * 0.98, w * (0.13 + 0.03 * unit(11)), w * 0.10 * rightScale, w * 0.085 * rightScale),
-                ]
-
-                let snowballs: [(x: CGFloat, y: CGFloat, r: CGFloat)] = [
-                    (w * (0.20 + 0.06 * unit(12)), w * (0.17 + 0.04 * unit(13)), max(2.2, w * (0.032 + 0.014 * unit(14)))),
-                    (w * (0.37 + 0.07 * unit(15)), w * (0.06 + 0.03 * unit(16)), max(1.8, w * (0.024 + 0.012 * unit(17)))),
-                    (w * (0.76 - 0.06 * unit(18)), w * (0.15 + 0.04 * unit(19)), max(2.0, w * (0.028 + 0.012 * unit(20)))),
-                ]
-
-                let snowColor: Color = colorScheme == .dark
-                    ? Color(red: 0.90, green: 0.96, blue: 1.0)
-                    : Color.white
-                let highlightColor: Color = colorScheme == .dark
-                    ? Color.white
-                    : Color(red: 0.86, green: 0.94, blue: 1.0)
-
-                context.opacity = colorScheme == .dark ? 0.34 : 0.78
-                for puff in leftPuffs + rightPuffs {
-                    let rect = CGRect(
-                        x: puff.x - puff.rx,
-                        y: puff.y - puff.ry,
-                        width: puff.rx * 2,
-                        height: puff.ry * 2
+                // 1. Subtle crystalline frost mist blooming from the top corners
+                let frostTint = dark
+                    ? Color(red: 0.72, green: 0.88, blue: 1.0)
+                    : Color(red: 0.82, green: 0.93, blue: 1.0)
+                context.fill(
+                    Path(ellipseIn: CGRect(x: -w * 0.25, y: -h * 0.25, width: w * 0.62, height: h * 0.55)),
+                    with: .radialGradient(
+                        Gradient(colors: [frostTint.opacity(dark ? 0.18 : 0.34), .clear]),
+                        center: .zero,
+                        startRadius: 1,
+                        endRadius: w * 0.36
                     )
-                    context.fill(Path(ellipseIn: rect), with: .color(snowColor))
+                )
+                context.fill(
+                    Path(ellipseIn: CGRect(x: w * 0.63, y: -h * 0.25, width: w * 0.62, height: h * 0.55)),
+                    with: .radialGradient(
+                        Gradient(colors: [frostTint.opacity(dark ? 0.16 : 0.30), .clear]),
+                        center: CGPoint(x: w, y: 0),
+                        startRadius: 1,
+                        endRadius: w * 0.34
+                    )
+                )
+
+                // 2. Unified sculpted snow ledge contour along the top rim (zero overlap seams)
+                let p0 = CGPoint(x: 0, y: leftDepth)
+                let p1 = CGPoint(x: peakX, y: midDip)
+                let p2 = CGPoint(x: w, y: rightDepth)
+
+                let c1 = CGPoint(x: w * 0.18, y: leftDepth + h * 0.025)
+                let c2 = CGPoint(x: peakX - w * 0.12, y: midSlope)
+                let c3 = CGPoint(x: peakX + w * 0.14, y: midDip + h * 0.03)
+                let c4 = CGPoint(x: w * 0.82, y: rightDepth + h * 0.025)
+
+                var snowBody = Path()
+                snowBody.move(to: .zero)
+                snowBody.addLine(to: CGPoint(x: w, y: 0))
+                snowBody.addLine(to: p2)
+                snowBody.addCurve(to: p1, control1: c4, control2: c3)
+                snowBody.addCurve(to: p0, control1: c2, control2: c1)
+                snowBody.closeSubpath()
+
+                var rimPath = Path()
+                rimPath.move(to: p0)
+                rimPath.addCurve(to: p1, control1: c1, control2: c2)
+                rimPath.addCurve(to: p2, control1: c3, control2: c4)
+
+                // Subtle contact shadow beneath the overhanging snow crest
+                var shadowTransform = CGAffineTransform(translationX: 0, y: 1.5)
+                if let shadowPath = snowBody.cgPath.copy(using: &shadowTransform) {
+                    context.fill(
+                        Path(shadowPath),
+                        with: .color(Color.black.opacity(dark ? 0.28 : 0.09))
+                    )
                 }
 
-                context.opacity = colorScheme == .dark ? 0.42 : 0.84
-                for ball in snowballs {
-                    let rect = CGRect(
-                        x: ball.x - ball.r,
-                        y: ball.y - ball.r,
-                        width: ball.r * 2,
-                        height: ball.r * 2
+                // Volumetric 3-stop icy snow gradient
+                let maxDepth = max(leftDepth, rightDepth) + 4
+                let snowGradient = Gradient(stops: [
+                    .init(color: Color.white.opacity(dark ? 0.86 : 0.96), location: 0.0),
+                    .init(color: Color(red: 0.84, green: 0.93, blue: 1.0).opacity(dark ? 0.66 : 0.86), location: 0.58),
+                    .init(color: Color(red: 0.65, green: 0.81, blue: 0.98).opacity(dark ? 0.44 : 0.70), location: 1.0),
+                ])
+                context.fill(
+                    snowBody,
+                    with: .linearGradient(
+                        snowGradient,
+                        startPoint: .zero,
+                        endPoint: CGPoint(x: 0, y: maxDepth)
                     )
-                    context.fill(Path(ellipseIn: rect), with: .color(highlightColor))
+                )
+
+                // Soft specular crest line on the lower wavy snow edge
+                context.stroke(
+                    rimPath,
+                    with: .color(Color.white.opacity(dark ? 0.50 : 0.88)),
+                    lineWidth: 0.8
+                )
+
+                // 3. Powdery frost specks & 2 micro ice crystals in the frosted corners
+                for i in 0..<24 {
+                    let fx = w * unit(20 + i * 3)
+                    let cornerBias = min(fx / w, 1.0 - fx / w)
+                    let fy = h * (0.04 + (0.28 - 0.14 * cornerBias) * unit(21 + i * 3))
+                    let radius = 0.5 + 0.85 * unit(22 + i * 3)
+                    let rect = CGRect(x: fx - radius, y: fy - radius, width: radius * 2, height: radius * 2)
+                    context.opacity = (dark ? 0.22 : 0.40) + 0.32 * unit(23 + i * 3)
+                    context.fill(Path(ellipseIn: rect), with: .color(.white))
                 }
+
+                context.opacity = dark ? 0.42 : 0.62
+                drawMicroCrystal(in: &context, center: CGPoint(x: w * 0.14, y: leftDepth + 5), radius: 2.4)
+                drawMicroCrystal(in: &context, center: CGPoint(x: w * 0.86, y: rightDepth + 5), radius: 2.0)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+
+    private func drawMicroCrystal(in context: inout GraphicsContext, center: CGPoint, radius: CGFloat) {
+        var star = Path()
+        for step in 0..<3 {
+            let angle = CGFloat(step) * (.pi / 3.0)
+            let dx = cos(angle) * radius
+            let dy = sin(angle) * radius
+            star.move(to: CGPoint(x: center.x - dx, y: center.y - dy))
+            star.addLine(to: CGPoint(x: center.x + dx, y: center.y + dy))
+        }
+        context.stroke(star, with: .color(.white), lineWidth: 0.7)
     }
 }
 
@@ -303,43 +362,132 @@ private struct FestiveFrostAndDriftsLayer: View {
                 }
             }
 
-            // Compact, clearly visible snowdrifts hugging the bottom corners.
+            // Multi-layered shaded winter snowbanks with soft mist & powdery frost sparkles.
             VStack {
                 Spacer()
                 Canvas(rendersAsynchronously: true) { context, size in
-                    guard size.width > 0, size.height > 0 else { return }
+                    guard size.width > 16, size.height > 16 else { return }
                     let h = size.height
                     let w = size.width
+                    let dark = colorScheme == .dark
 
-                    var leftDrift = Path()
-                    leftDrift.move(to: CGPoint(x: 0, y: h))
-                    leftDrift.addLine(to: CGPoint(x: 0, y: h - 22))
-                    leftDrift.addCurve(
-                        to: CGPoint(x: w * 0.42, y: h),
+                    // Soft atmospheric frost mist at bottom edge
+                    let mistGradient = Gradient(colors: [
+                        .clear,
+                        frostTint.opacity(dark ? 0.14 : 0.22),
+                    ])
+                    context.fill(
+                        Path(CGRect(origin: .zero, size: size)),
+                        with: .linearGradient(
+                            mistGradient,
+                            startPoint: .zero,
+                            endPoint: CGPoint(x: 0, y: h)
+                        )
+                    )
+
+                    // 1. Distant shaded snowbank horizon across full width
+                    var backBank = Path()
+                    backBank.move(to: CGPoint(x: 0, y: h))
+                    backBank.addLine(to: CGPoint(x: 0, y: h - 27))
+                    backBank.addCurve(
+                        to: CGPoint(x: w * 0.50, y: h - 7),
+                        control1: CGPoint(x: w * 0.18, y: h - 30),
+                        control2: CGPoint(x: w * 0.34, y: h - 9)
+                    )
+                    backBank.addCurve(
+                        to: CGPoint(x: w, y: h - 24),
+                        control1: CGPoint(x: w * 0.66, y: h - 5),
+                        control2: CGPoint(x: w * 0.83, y: h - 27)
+                    )
+                    backBank.addLine(to: CGPoint(x: w, y: h))
+                    backBank.closeSubpath()
+
+                    let backGradient = Gradient(stops: [
+                        .init(color: Color(red: 0.72, green: 0.86, blue: 1.0).opacity(dark ? 0.34 : 0.56), location: 0.0),
+                        .init(color: Color(red: 0.54, green: 0.72, blue: 0.94).opacity(dark ? 0.14 : 0.30), location: 1.0),
+                    ])
+                    context.fill(
+                        backBank,
+                        with: .linearGradient(
+                            backGradient,
+                            startPoint: CGPoint(x: 0, y: h - 30),
+                            endPoint: CGPoint(x: 0, y: h)
+                        )
+                    )
+
+                    // 2. Foreground sculpted snowdrifts with soft specular ridge
+                    let f0 = CGPoint(x: 0, y: h - 20)
+                    let f1 = CGPoint(x: w * 0.44, y: h - 3)
+                    let f2 = CGPoint(x: w * 0.58, y: h - 4)
+                    let f3 = CGPoint(x: w, y: h - 22)
+
+                    var frontDrift = Path()
+                    frontDrift.move(to: CGPoint(x: 0, y: h))
+                    frontDrift.addLine(to: f0)
+                    frontDrift.addCurve(
+                        to: f1,
                         control1: CGPoint(x: w * 0.14, y: h - 24),
-                        control2: CGPoint(x: w * 0.26, y: h - 4)
+                        control2: CGPoint(x: w * 0.28, y: h - 5)
                     )
-                    leftDrift.closeSubpath()
-
-                    var rightDrift = Path()
-                    rightDrift.move(to: CGPoint(x: w, y: h))
-                    rightDrift.addLine(to: CGPoint(x: w, y: h - 20))
-                    rightDrift.addCurve(
-                        to: CGPoint(x: w * 0.56, y: h),
-                        control1: CGPoint(x: w * 0.86, y: h - 22),
-                        control2: CGPoint(x: w * 0.72, y: h - 3)
+                    frontDrift.addLine(to: f2)
+                    frontDrift.addCurve(
+                        to: f3,
+                        control1: CGPoint(x: w * 0.73, y: h - 6),
+                        control2: CGPoint(x: w * 0.87, y: h - 24)
                     )
-                    rightDrift.closeSubpath()
+                    frontDrift.addLine(to: CGPoint(x: w, y: h))
+                    frontDrift.closeSubpath()
 
-                    let driftColor: Color = colorScheme == .dark
-                        ? Color(red: 0.88, green: 0.94, blue: 1.0)
-                        : Color(red: 0.82, green: 0.90, blue: 1.0)
+                    var frontCrest = Path()
+                    frontCrest.move(to: f0)
+                    frontCrest.addCurve(
+                        to: f1,
+                        control1: CGPoint(x: w * 0.14, y: h - 24),
+                        control2: CGPoint(x: w * 0.28, y: h - 5)
+                    )
+                    frontCrest.move(to: f2)
+                    frontCrest.addCurve(
+                        to: f3,
+                        control1: CGPoint(x: w * 0.73, y: h - 6),
+                        control2: CGPoint(x: w * 0.87, y: h - 24)
+                    )
 
-                    context.opacity = colorScheme == .dark ? 0.36 : 0.48
-                    context.fill(leftDrift, with: .color(driftColor))
-                    context.fill(rightDrift, with: .color(driftColor))
+                    let frontGradient = Gradient(stops: [
+                        .init(color: Color.white.opacity(dark ? 0.56 : 0.86), location: 0.0),
+                        .init(color: Color(red: 0.84, green: 0.92, blue: 1.0).opacity(dark ? 0.36 : 0.66), location: 0.55),
+                        .init(color: Color(red: 0.68, green: 0.82, blue: 0.98).opacity(dark ? 0.18 : 0.42), location: 1.0),
+                    ])
+                    context.fill(
+                        frontDrift,
+                        with: .linearGradient(
+                            frontGradient,
+                            startPoint: CGPoint(x: 0, y: h - 24),
+                            endPoint: CGPoint(x: 0, y: h)
+                        )
+                    )
+                    context.stroke(
+                        frontCrest,
+                        with: .color(Color.white.opacity(dark ? 0.46 : 0.88)),
+                        lineWidth: 0.9
+                    )
+
+                    // 3. Delicate powdery snow glints dusted along the drifts
+                    for i in 0..<34 {
+                        let s1 = CGFloat((i * 79 + 17) % 101) / 100.0
+                        let s2 = CGFloat((i * 43 + 29) % 89) / 89.0
+                        let s3 = CGFloat((i * 61 + 11) % 73) / 73.0
+                        let x = s1 * w
+                        let edgeBias = abs(s1 - 0.5) * 2.0
+                        let y = h - 3 - s2 * (6 + 18 * edgeBias)
+                        let r = 0.55 + 0.80 * s3
+                        context.opacity = (dark ? 0.24 : 0.44) + 0.32 * s3
+                        context.fill(
+                            Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                            with: .color(.white)
+                        )
+                    }
                 }
-                .frame(height: 36)
+                .frame(height: 54)
             }
         }
     }
