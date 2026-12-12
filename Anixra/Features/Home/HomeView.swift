@@ -351,7 +351,6 @@ final class HomeViewModel {
 struct HomeView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: HomeViewModel?
-    @State private var visibleRelease: Int?
     @State private var showCustomFilters = false
     @Namespace private var sectionPillNamespace
 
@@ -376,12 +375,6 @@ struct HomeView: View {
             }
             .padding(.bottom, 20)
         }
-        // Tracks the release at the top. Writing the bound id restores a
-        // visited section to its saved position once its cached items are
-        // laid out. A ScrollViewProxy is deliberately not used: it is not
-        // Sendable, so capturing it in the `Task` used for a delayed scroll
-        // is a Swift 6 strict-concurrency error.
-        .scrollPosition(id: $visibleRelease)
         .refreshable { await model?.refresh() }
         .task {
             if model == nil {
@@ -438,20 +431,7 @@ struct HomeView: View {
 
     private func select(_ section: HomeSection) {
         guard let model, model.section != section else { return }
-        // Save before the content changes; `visibleRelease` still belongs to the
-        // old section until the new list lays out.
-        model.setAnchor(visibleRelease, for: model.section)
         model.section = section
-        // Only restore `visibleRelease` when the user had actually scrolled past
-        // the first card; writing the first card's ID makes SwiftUI scroll it
-        // to the top edge and push the header/chips off-screen.
-        let saved = model.anchor(for: section)
-        let firstRowIDs = Set(model.releases(for: section).prefix(2).map(\.id))
-        if let saved, !firstRowIDs.contains(saved) {
-            visibleRelease = saved
-        } else {
-            visibleRelease = nil
-        }
         Task { await model.ensureLoaded() }
     }
 
