@@ -234,9 +234,8 @@ struct RootTabView: View {
         ProcessInfo.processInfo.environment["ANIXRA_INITIAL_RELEASE"].flatMap(Int.init)
     }
 
-    var body: some View {
+    private var tabRoot: some View {
         @Bindable var router = environment.router
-        @Bindable var playback = environment.playback
         // The system TabView owns the floating Liquid Glass bar on iOS 26:
         // its shape, refraction, selection capsule, animations and the bottom
         // safe area are all native. Never wrap it in a custom container or
@@ -301,6 +300,12 @@ struct RootTabView: View {
         ) {
             router.triggerRandomReleaseRoll()
         }
+    }
+
+    var body: some View {
+        @Bindable var router = environment.router
+        @Bindable var playback = environment.playback
+        tabRoot
         // The player lives at the root, not inside a detail screen: it survives
         // a dismissed detail stack and Picture in Picture can restore it.
         .fullScreenCover(item: $playback.presentedRequest) { request in
