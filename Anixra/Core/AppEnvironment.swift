@@ -63,6 +63,7 @@ final class SessionStore {
                 id: detail.id,
                 login: detail.login,
                 avatar: detail.avatar,
+                avatarAnimation: detail.avatarAnimation,
                 status: detail.status
             )
             try await accept(profile: profile, token: trimmed)
@@ -96,6 +97,7 @@ final class SessionStore {
             id: detail.id,
             login: detail.login,
             avatar: detail.avatar,
+            avatarAnimation: detail.avatarAnimation,
             status: detail.status
         )
         guard updated != profile else { return }
@@ -145,6 +147,8 @@ final class AppEnvironment {
     let notifications: NotificationBadgeStore
     /// Offline episodes: the queue, the index and the files on disk.
     let downloads: OfflineDownloadManager
+    /// Floating iOS 26 Liquid Glass capsule toast banners.
+    let toast = AnixraToastCenter()
     let router = AppRouter()
 
     init() {

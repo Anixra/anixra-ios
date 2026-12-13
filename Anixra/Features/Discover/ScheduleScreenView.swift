@@ -116,6 +116,7 @@ struct ScheduleScreenView: View {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
                     Button {
+                        AnixraHaptics.chipToggle(isSelected: false)
                         selectedWeekday = nil
                     } label: {
                         Text("Все дни")
@@ -125,6 +126,7 @@ struct ScheduleScreenView: View {
 
                     ForEach(Self.daysStartingToday(todayWeekday: todayWeekday)) { day in
                         Button {
+                            AnixraHaptics.chipToggle()
                             selectedWeekday = day.weekday
                         } label: {
                             HStack(spacing: 5) {

@@ -1,37 +1,35 @@
-# HANDOFF — Anixra 2.2 (Этап 7 завершён, готов к живой полировке и Этапу 8)
+# HANDOFF — Anixra (iOS 26+, Этап 9: Визуальная полировка, UIKit-карусель, анимированные аватары и уведомления)
 
-- **Дата / ветка / HEAD SHA:** 06.12.2026 / `main` / `411c9d7` (CI `47652547852` — 100% зелёный: `resolve`, `build`, `Test`, `Anixra-unsigned.ipa`, `release`).
-- **Агентная среда:** обновлены `AGENTS.md`, `docs/ENGINEERING_NOTES.md` и добавлены тематические workspace-скиллы в `.agents/skills/` (`anixra-ios26-ui`, `anixra-api-apk`, `anixra-ci-release`).
+- **Дата / ветка:** 13.12.2026 / `main` (после базового коммита `08d19c3`).
+- **Агентная среда:** `AGENTS.md`, `docs/ENGINEERING_NOTES.md`, `.agents/skills/*` (`anixra-ios26-ui`, `anixra-api-apk`, `anixra-ci-release`).
 
-## Что полностью реализовано на Этапе 7 (Модули 1–5 + полировка с устройства)
+## Что реализовано в текущей итерации (Этап 9)
 
-1. **Модуль 1 — Навигация, док, ссылки Anixart и Поиск 3.0 (`Stage7Module1NavigationSearchTests.swift`):**
-   - Живой поиск по ленте и `#хэштегам` через `POST search/feed/{page}`, режим **«Везде»** (`SearchScope.all`), постоянная панель чипов областей поиска, контекстный поиск в каналах/друзьях/коллекциях.
-   - `AnixartLinkRouter` для внутренних ссылок `anixart.tv` / `anixsekai.com` / `anixart://` + подтверждение сторонних ссылок.
-   - Плавное сворачивание дока (`.tabBarMinimizeBehavior(.onScrollDown)`) + настройка стартовой и «Моей» вкладки на Главной.
-2. **Модуль 2 — Обзор, карусель «Интересное», Расписание, Хаб коллекций и «Моё» (`Stage7Module2DiscoverBookmarksTests.swift`):**
-   - Центрированная карусель `Интересное` (`InterestingCarouselView` с симметричными `24pt` полями, `scrollPosition(anchor: .center)`, `.viewAligned(limitBehavior: .always)`, зацикленным MP4-видео `image_animation`, 8с таймером).
-   - Вкладка «Моё» с плавающим Liquid Glass баром `[Списки | История | Коллекции]`, drag-reorder списков с закреплённым «Избранным», богатыми карточками истории (тап по карточке сразу запускает плеер, удаление локальной и серверной истории, системный `.alert` очистки локальной истории).
-   - Подстраницы `ScheduleScreenView`, `CollectionsHubView`, избранное и комментарии в `CollectionDetailView`.
-3. **Модуль 3 — Карточка релиза, комментарии, озвучки/экстракторы и док случайного релиза (`Stage7Module3ReleaseCommentsExternalTests.swift`):**
-   - Редизайн `ReleaseDetailView` с сохранением ambient-градиента, возрастным рейтингом, 4 плитками действий, франшизой, звёздной оценкой, интерактивным превью комментариев, «Где посмотреть» (`ReleaseStreamingPlatformsSheet`).
-   - Исправлено декодирование Jackson `@JsonIdentityInfo` (`"type": 2`), добавлены нативные экстракторы `AllVideoExtractor` (CVH) и `VKVideoExtractor`, 5-состояний `WatchAccess`, новая неоновая иконка `AppIcon-1024.png`.
-   - Умный автовыбор плеера и озвучки (`PlaybackSelectionPolicy`: больше серий → выше приоритет; субтитры ниже озвучек и визуально отделены).
-   - Кнопка «Ещё случайный» встроена нативным Liquid Glass блоком в док через iOS 26.1+ `.tabViewBottomAccessory(isEnabled:)`.
-4. **Модуль 4 — Сообщество, лента, редактор Editor.js, каналы и блог (`Stage7Module4CommunityFeedTests.swift`):**
-   - Плавающий Liquid Glass бар `[Моя лента | Свежее | ☆+]`, свайпы между вкладками без `TabView(.page)`, фильтр периода `0..5`, коралловая точка непрочитанного (48ч), 5 вариантов фото-коллажа `ArticleMediaLayout`, вложенные репосты, популярный комментарий, полное меню `•••`.
-   - Детальный пост (`ArticleDetailView`) с листаемой адаптивной каруселью `ArticleInlineCarouselView`, выделением/копированием текста, сортировкой/ответами/модерацией комментариев.
-   - Полноценный редактор всех 7 блоков Editor.js (`ArticleEditorSheet`) с загрузкой медиа на `editor.anixsekai.com/content/upload` и embed-превью; управление каналами и блогом (`ChannelManagementViews.swift`).
-   - Обновлённый iOS 26 Liquid Glass `MediaLightboxView` (исходные пропорции, свайп между фото, свайп вниз для закрытия через responder-chain `UIViewController.view`, `nonisolated` `ImageDownloadHelper` для PhotoKit) и семантическая тактильная отдача `AnixraHaptics` (включая перетаскивание пузырька и ретап в доке).
-5. **Модуль 5 — Профиль 3.0, витрина, значки, друзья, роли и блог в профиле (`Stage7Module5Profile3Tests.swift`):**
-   - Ambient-градиент обложки блога (`GET channel/blog/{id}`) / размытого аватара, нативное `Menu` прямо на аватаре, интерактивные статус/репутация/роли/значки, точная APK-математика `friend_status` (`0/1/2`), 6-вкладочная тематическая витрина с закреплением секций и выбором темы, `ProfileVotesView`, `ProfileCommentsView`, `ProfileFriendsView` (входящие/исходящие/рекомендации + безопасный встроенный поиск без `.searchable`), `ProfileBadgesView` + промокоды достижений, лента личного блога прямо в профиле.
+1. **Кнопка профиля в шапке в стиле App Store (iOS 26) и анимированные аватары/обложки:**
+   - Новый компонент `ToolbarProfileButton` (`36pt`, `.sharedBackgroundVisibility(.hidden)` + `ToolbarSpacer(.fixed, placement: .topBarTrailing)`) применён на всех 5 корневых вкладках (`HomeView`, `DiscoverView`, `BookmarksView`, `CommunityView`, `SearchView`).
+   - `AnimatedMediaViews.swift` (`LoopingMediaVideoView` + `AnimatedImageDecoder` на `ImageIO` для GIF/WebP/APNG + `AnimatedOrStaticImage`) интегрирован в `ProfileAvatar`, обложки профиля/канала и посты с автоматической паузой при энергосбережении или `Reduce Motion`.
+   - Декодирование `avatar_animation` / `cover_animation` / `channel_badge_url` поддержано в `Profile`, `ProfileDetail`, `ProfileSnippet`, `FeedChannel`, `FeedChannelCompact`.
 
-## Среда проверки и известные ограничения
+2. **Полная пересборка карусели «Интересное» в UIKit и фикс повторного тапа в «Обзор»:**
+   - `InterestingCarouselView` (`DiscoverView.swift`) переведён с SwiftUI `ZStack` + `DragGesture` на нативный UIKit `UICollectionView` (`CenteredCarouselFlowLayout`, бесконечное виртуальное кольцо `×400` с тихой рецентрацией, единая клиппированная ячейка `InterestingCarouselCell` с прямой загрузкой `ImagePipeline.shared`, прогресс-баром на 8с и `LoopingMediaVideoView` только на активном слайде).
+   - Корневой контейнер `DiscoverView` переведён с `LazyVStack` на `VStack`, что устраняет дрейф оценки высоты при ретапе по вкладке «Обзор» в доке — скролл до самого верха и снятие размытия шапки происходят с первого нажатия.
 
-- На локальной машине (Windows) нет Xcode; сборка, Swift Testing и `.ipa` проверяются исключительно на macOS runner'е GitHub Actions (`gh run watch`).
-- Живые авторизованные мутации (создание поста/блога, заявки в друзья, значки, темы) проверяются владельцем на реальном iPhone с опубликованного GitHub Release.
+3. **Плавающие Liquid Glass капсульные уведомления (`AnixraGlassToast`) и полноразмерные информационные шиты:**
+   - Добавлен `AnixraToastCenter` в `AppEnvironment` и `AnixraGlassToastOverlay` в `RootTabView` (`.glassEffect(.regular.interactive(), in: .capsule)`, автоскрытие, свайп вверх, опциональная кнопка «Подробнее»).
+   - Краткие ошибки/успехи и предупреждения (копирование, сохранение в Фото, нехватка репутации, подписки, уведомления) переведены на стеклянные капсулы.
+   - Половинные `.medium` информационные шиты (`ReputationUpgradeSheet`, `ImproveReputationInfoSheet`, `ProfileReputationSheet`, `ProfileBadgeDetailSheet`, `ProfileHealthSheet` и др.) переведены на `.presentationDetents([.large])`; `ImproveReputationInfoSheet` оформлен карточками с иконками.
 
-## Что делать дальше
+4. **Посты «Ленты», спойлеры, профиль блога и семантический Taptic Engine:**
+   - В `ArticleMediaGridView` и `ArticleInlineCarouselView` убраны серые боковые поля (`.scaledToFit()` заменён на full-bleed `.scaledToFill()` с безопасным клампом пропорций), выровнены 50/50 коллажи `.threeBigLeft` и бейдж `GIF`.
+   - В `AnixartHTMLFormatter` и `ArticleBlockView` добавлены инлайн-спойлеры (`<spoiler>`, `<tg-spoiler>`, `<span class="spoiler">`, `||...||`) с раскрытием по тапу и тактильным откликом, карточные цитаты, полнокарточные ссылки-эмбеды, снят конфликт жеста `.onTapGesture` с ссылками/эмбедами, добавлена быстрая кнопка «Подписаться» в ленте «Свежее» и блоге чужого профиля (`ProfileView`), унифицирована `CommunityArticleRowCard` (поиск по постам).
+   - Расширен `AnixraHaptics` (навигационные пуши в `AppNavigation`, `chipToggle`, `carouselSnap`, `primaryCTA`, `favoriteToggle`, `bookmarkChange`, `sheetPresent`, `copyOrShare`, `spoilerReveal`, `warning`).
 
-- Продолжать живое тестирование свежих сборок на iPhone и дошлифовку по замечаниям владельца.
-- Перед любыми изменениями UI/API/CI сверяться с `AGENTS.md`, `.agents/skills/*` и `docs/ENGINEERING_NOTES.md`, чтобы не словить повторно уже решённые iOS 26 / Swift 6 / APK грабли.
+5. **Удаление и очистка уведомлений (`DOCS_API` §19 / `NotificationApi.java`):**
+   - Поддержаны `GET notification/delete/all` и все 9 одиночных эндпоинтов удаления по `NotificationKind.deletePath(id:)` с контекстным меню удаления на строке, кнопкой «Очистить все» в меню тулбара и подтверждением через системный `.alert`.
+
+## Что проверять на устройстве после зелёного CI
+
+- Размер и посадку круглой кнопки профиля `36pt` в верхнем правом углу всех 5 вкладок.
+- Плавность 120Hz и синхронность рамки/картинки в «Интересное» (включая бесконечное пролистывание вправо и влево), а также мгновенный подъём вверх с 1-го ретапа на вкладке «Обзор».
+- Работу анимированных GIF/MP4 аватаров, полноразмерных постов без серых полос, раскрытие спойлеров и стеклянных тостов с «Подробнее».
+- Удаление одиночных уведомлений и полную очистку в `NotificationsView`.

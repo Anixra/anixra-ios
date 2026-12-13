@@ -97,7 +97,7 @@ struct ProfileReputationSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 }
@@ -272,7 +272,7 @@ struct ProfileBadgeDetailSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 
@@ -429,7 +429,7 @@ struct ProfileBadgeClaimSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 
@@ -593,7 +593,7 @@ struct ProfileShowcaseSettingsSheet: View {
             }
             .task { await loadPreferences() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 
@@ -766,7 +766,7 @@ struct ProfileRoleMembersSheet: View {
             }
             .task { await load() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 

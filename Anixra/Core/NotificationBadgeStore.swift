@@ -44,6 +44,10 @@ final class NotificationBadgeStore {
         generation += 1
         unread = 0
     }
+
+    func decrementUnread() {
+        unread = max(0, unread - 1)
+    }
 }
 
 /// The only fact the badge store needs from the account, so the store is

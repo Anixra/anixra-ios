@@ -946,11 +946,22 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "notification/count"))
     }
 
-    /// Marks every notification read. The only mutation the inbox performs, and
-    /// only on an explicit tap: the count badge would otherwise never clear.
+    /// Marks every notification read.
     @discardableResult
     func markNotificationsRead() async throws -> APIResult {
         try await send(Endpoint(path: "notification/read"))
+    }
+
+    /// Deletes every notification (`GET notification/delete/all`, `NotificationApi.java:39`).
+    @discardableResult
+    func deleteAllNotifications() async throws -> APIResult {
+        try await send(Endpoint(path: "notification/delete/all"))
+    }
+
+    /// Deletes a single notification (`NotificationApi.java:42-67`).
+    @discardableResult
+    func deleteNotification(kind: NotificationKind, id: Int) async throws -> APIResult {
+        try await send(Endpoint(path: kind.deletePath(id: id)))
     }
 
     func notificationPreferences() async throws -> NotificationPreferencesResponse {

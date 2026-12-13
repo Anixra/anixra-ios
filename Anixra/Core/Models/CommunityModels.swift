@@ -202,24 +202,32 @@ extension FeedChannelCompact {
         details: String = "",
         cover: String? = nil,
         avatar: String? = nil,
+        coverAnimation: String? = nil,
+        avatarAnimation: String? = nil,
         isBlog: Bool = false,
         permission: Int = 0,
         isVerified: Bool = false,
         isCommentingEnabled: Bool = true,
         isArticleSuggestionEnabled: Bool = false,
-        blogProfileId: Int? = nil
+        blogProfileId: Int? = nil,
+        badgeName: String? = nil,
+        badgeUrl: String? = nil
     ) {
         self.id = id
         self.title = title
         self.details = details
         self.cover = cover
         self.avatar = avatar
+        self.coverAnimation = coverAnimation
+        self.avatarAnimation = avatarAnimation
         self.isBlog = isBlog
         self.permission = permission
         self.isVerified = isVerified
         self.isCommentingEnabled = isCommentingEnabled
         self.isArticleSuggestionEnabled = isArticleSuggestionEnabled
         self.blogProfileId = blogProfileId
+        self.badgeName = badgeName
+        self.badgeUrl = badgeUrl
     }
 }
 
@@ -611,25 +619,38 @@ struct FeedChannelCompact: Decodable, Sendable, Hashable, Identifiable {
     var details: String = ""
     var cover: String?
     var avatar: String?
+    var coverAnimation: String?
+    var avatarAnimation: String?
     var isBlog: Bool = false
     var permission: Int = 0
     var isVerified: Bool = false
     var isCommentingEnabled: Bool = true
     var isArticleSuggestionEnabled: Bool = false
     var blogProfileId: Int?
+    var badgeName: String?
+    var badgeUrl: String?
 
     var avatarURL: URL? { avatar.flatMap { URL(string: $0) } }
+    var avatarAnimationURL: URL? { avatarAnimation.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
+    var coverAnimationURL: URL? { coverAnimation.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
+    var badgeImageURL: URL? { badgeUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
     var isAdministratorOrHigher: Bool { permission >= 1 }
     var isCreator: Bool { permission == 2 }
 
     enum CodingKeys: String, CodingKey {
         case id, title, cover, avatar, permission
         case details = "description"
+        case coverAnimation = "cover_animation"
+        case avatarAnimation = "avatar_animation"
         case isBlog = "is_blog"
         case isVerified = "is_verified"
         case isCommentingEnabled = "is_commenting_enabled"
         case isArticleSuggestionEnabled = "is_article_suggestion_enabled"
         case blogProfileId = "blog_profile_id"
+        case badgeName = "badge_name"
+        case badgeUrl = "badge_url"
+        case channelBadgeName = "channel_badge_name"
+        case channelBadgeUrl = "channel_badge_url"
     }
 
     init(from decoder: Decoder) throws {
@@ -643,12 +664,18 @@ struct FeedChannelCompact: Decodable, Sendable, Hashable, Identifiable {
         details = c.decodeLossyString(forKey: .details)
         cover = try? c.decodeIfPresent(String.self, forKey: .cover)
         avatar = try? c.decodeIfPresent(String.self, forKey: .avatar)
+        coverAnimation = try? c.decodeIfPresent(String.self, forKey: .coverAnimation)
+        avatarAnimation = try? c.decodeIfPresent(String.self, forKey: .avatarAnimation)
         isBlog = c.decodeDefault(Bool.self, forKey: .isBlog, default: false)
         permission = c.decodeLossyInt(forKey: .permission)
         isVerified = c.decodeDefault(Bool.self, forKey: .isVerified, default: false)
         isCommentingEnabled = c.decodeDefault(Bool.self, forKey: .isCommentingEnabled, default: true)
         isArticleSuggestionEnabled = c.decodeDefault(Bool.self, forKey: .isArticleSuggestionEnabled, default: false)
         blogProfileId = try? c.decodeIfPresent(Int.self, forKey: .blogProfileId)
+        badgeName = (try? c.decodeIfPresent(String.self, forKey: .channelBadgeName))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .badgeName))
+        badgeUrl = (try? c.decodeIfPresent(String.self, forKey: .channelBadgeUrl))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .badgeUrl))
     }
 }
 
@@ -659,6 +686,8 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
     var details: String = ""
     var cover: String?
     var avatar: String?
+    var coverAnimation: String?
+    var avatarAnimation: String?
     var permission: Int = 0
     var articleCount: Int = 0
     var subscriberCount: Int = 0
@@ -682,7 +711,10 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
     var badgeUrl: String?
 
     var avatarURL: URL? { avatar.flatMap { URL(string: $0) } }
+    var avatarAnimationURL: URL? { avatarAnimation.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
     var coverURL: URL? { cover.flatMap { URL(string: $0) } }
+    var coverAnimationURL: URL? { coverAnimation.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
+    var badgeImageURL: URL? { badgeUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
     var isAdministratorOrHigher: Bool { permission >= 1 || isCreator }
     var blogOrChannelId: Int { (isBlog ? blogProfileId : nil) ?? id }
     var roleTitle: String {
@@ -699,18 +731,24 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
             details: details,
             cover: cover,
             avatar: avatar,
+            coverAnimation: coverAnimation,
+            avatarAnimation: avatarAnimation,
             isBlog: isBlog,
             permission: permission,
             isVerified: isVerified,
             isCommentingEnabled: isCommentingEnabled,
             isArticleSuggestionEnabled: isArticleSuggestionEnabled,
-            blogProfileId: blogProfileId
+            blogProfileId: blogProfileId,
+            badgeName: badgeName,
+            badgeUrl: badgeUrl
         )
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, cover, avatar, permission
         case details = "description"
+        case coverAnimation = "cover_animation"
+        case avatarAnimation = "avatar_animation"
         case articleCount = "article_count"
         case subscriberCount = "subscriber_count"
         case creationDate = "creation_date"
@@ -739,6 +777,8 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
         details: String = "",
         cover: String? = nil,
         avatar: String? = nil,
+        coverAnimation: String? = nil,
+        avatarAnimation: String? = nil,
         permission: Int = 0,
         articleCount: Int = 0,
         subscriberCount: Int = 0,
@@ -766,6 +806,8 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
         self.details = details
         self.cover = cover
         self.avatar = avatar
+        self.coverAnimation = coverAnimation
+        self.avatarAnimation = avatarAnimation
         self.permission = permission
         self.articleCount = articleCount
         self.subscriberCount = subscriberCount
@@ -796,6 +838,8 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
         details = c.decodeLossyString(forKey: .details)
         cover = try? c.decodeIfPresent(String.self, forKey: .cover)
         avatar = try? c.decodeIfPresent(String.self, forKey: .avatar)
+        coverAnimation = try? c.decodeIfPresent(String.self, forKey: .coverAnimation)
+        avatarAnimation = try? c.decodeIfPresent(String.self, forKey: .avatarAnimation)
         permission = c.decodeLossyInt(forKey: .permission)
         articleCount = c.decodeLossyInt(forKey: .articleCount)
         subscriberCount = c.decodeLossyInt(forKey: .subscriberCount)

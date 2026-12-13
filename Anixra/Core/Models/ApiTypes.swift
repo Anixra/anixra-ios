@@ -32,12 +32,22 @@ struct Profile: Codable, Sendable, Hashable, Identifiable {
     var id: Int
     var login: String
     var avatar: String
+    var avatarAnimation: String?
     var status: String?
 
-    init(id: Int, login: String, avatar: String, status: String?) {
+    var avatarURL: URL? { URL(string: avatar) }
+    var avatarAnimationURL: URL? { avatarAnimation.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
+
+    enum CodingKeys: String, CodingKey {
+        case id, login, avatar, status
+        case avatarAnimation = "avatar_animation"
+    }
+
+    init(id: Int, login: String, avatar: String, avatarAnimation: String? = nil, status: String?) {
         self.id = id
         self.login = login
         self.avatar = avatar
+        self.avatarAnimation = avatarAnimation
         self.status = status
     }
 
@@ -46,6 +56,7 @@ struct Profile: Codable, Sendable, Hashable, Identifiable {
         id = c.decodeLossyInt(forKey: .id)
         login = c.decodeLossyString(forKey: .login)
         avatar = c.decodeLossyString(forKey: .avatar)
+        avatarAnimation = try? c.decodeIfPresent(String.self, forKey: .avatarAnimation)
         status = try? c.decodeIfPresent(String.self, forKey: .status)
     }
 }

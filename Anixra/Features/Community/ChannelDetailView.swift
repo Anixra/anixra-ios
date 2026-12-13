@@ -472,27 +472,15 @@ struct ChannelDetailView: View {
         } message: {
             Text("Запись будет удалена без возможности восстановления.")
         }
-        .alert(
-            "Канал",
-            isPresented: Binding(
-                get: { model?.actionError != nil },
-                set: { if !$0 { model?.actionError = nil } }
-            )
-        ) {
-            Button("OK") { model?.actionError = nil }
-        } message: {
-            Text(model?.actionError ?? "")
+        .onChange(of: model?.actionError) { _, newValue in
+            guard let newValue, !newValue.isEmpty else { return }
+            environment.toast.error(newValue)
+            model?.actionError = nil
         }
-        .alert(
-            "Готово",
-            isPresented: Binding(
-                get: { model?.actionNotice != nil },
-                set: { if !$0 { model?.actionNotice = nil } }
-            )
-        ) {
-            Button("OK") { model?.actionNotice = nil }
-        } message: {
-            Text(model?.actionNotice ?? "")
+        .onChange(of: model?.actionNotice) { _, newValue in
+            guard let newValue, !newValue.isEmpty else { return }
+            environment.toast.success(newValue)
+            model?.actionNotice = nil
         }
     }
 
@@ -608,6 +596,13 @@ struct ChannelDetailView: View {
                         .frame(height: 146)
                         .frame(maxWidth: .infinity)
                         .overlay { PosterImage(url: cover) }
+                        .overlay {
+                            if let coverAnim = channel.coverAnimationURL,
+                               !environment.settings.isPowerSavingActive {
+                                LoopingMediaVideoView(url: coverAnim)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -620,7 +615,7 @@ struct ChannelDetailView: View {
                         lightboxIndex = 0
                     }
                 } label: {
-                    ProfileAvatar(url: channel.avatarURL, size: 58)
+                    ProfileAvatar(url: channel.avatarURL, animationURL: channel.avatarAnimationURL, size: 58)
                 }
                 .buttonStyle(.plain)
 
@@ -807,14 +802,20 @@ struct ChannelDetailView: View {
     }
 }
 
-/// Compact article card retained for `SearchView` and other read-only article lists.
+/// Compact article card retained for `SearchView` and other read-only article lists,
+/// sharing the same typed block renderer & zero-pillarbox media grid as `CommunityArticleCard`.
 struct CommunityArticleRowCard: View {
     let article: CommunityArticle
 
     var body: some View {
+        let preview = article.previewSlice()
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                ProfileAvatar(url: article.channel?.avatarURL ?? article.author?.avatarURL, size: 34)
+                ProfileAvatar(
+                    url: article.channel?.avatarURL ?? article.author?.avatarURL,
+                    animationURL: article.channel?.avatarAnimationURL ?? article.author?.avatarAnimationURL,
+                    size: 36
+                )
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(article.channel?.title.isEmpty == false ? article.channel!.title : (article.author?.login ?? "Запись"))
@@ -825,6 +826,11 @@ struct CommunityArticleRowCard: View {
                                 .font(.caption2)
                                 .foregroundStyle(Color.accentColor)
                         }
+                        if let badgeURL = article.channel?.badgeImageURL ?? article.author?.badgeImageURL {
+                            PosterImage(url: badgeURL)
+                                .frame(width: 16, height: 16)
+                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        }
                     }
                     Text(AnixraFormatters.relativeDate(unixSeconds: article.creationDate))
                         .font(.caption2)
@@ -832,14 +838,12 @@ struct CommunityArticleRowCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            if !article.text.isEmpty {
-                Text(AnixartHTMLFormatter.applyHashtagLinks(to: AttributedString(article.text)))
-                    .font(.subheadline)
-                    .lineLimit(5)
-                    .multilineTextAlignment(.leading)
-            }
-            if !article.allMediaItems.isEmpty {
-                ArticleMediaGridView(items: article.allMediaItems, cornerRadius: 12)
+            if !preview.blocks.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(preview.blocks) { block in
+                        ArticleBlockView(block: block, isFeedPreview: true)
+                    }
+                }
             }
             HStack(spacing: 16) {
                 Label("\(article.commentCount)", systemImage: "bubble.right")
@@ -847,7 +851,7 @@ struct CommunityArticleRowCard: View {
                     Label("\(article.repostCount)", systemImage: "arrowshape.turn.up.left")
                 }
                 Spacer()
-                Label("\(article.voteCount)", systemImage: article.vote == 2 ? "chevron.up" : (article.vote == 1 ? "chevron.down" : "chevron.up"))
+                Label("\(article.voteCount)", systemImage: article.vote == 1 ? "chevron.down" : "chevron.up")
                     .foregroundStyle(article.voteCount > 0 ? .green : (article.voteCount < 0 ? .red : .secondary))
             }
             .font(.caption.monospacedDigit())

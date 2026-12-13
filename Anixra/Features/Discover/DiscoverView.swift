@@ -1,4 +1,5 @@
 import AVFoundation
+import Nuke
 import SwiftUI
 import UIKit
 
@@ -104,7 +105,7 @@ struct DiscoverView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 24) {
                 if let hub = model?.hub {
                     content(hub)
                 } else if let phase = model?.phase, case .failed(let message) = phase {
@@ -127,16 +128,19 @@ struct DiscoverView: View {
         .onChange(of: environment.session.isSignedIn) { _, _ in
             Task { await model?.load(refresh: true) }
         }
+        .onChange(of: model?.actionError) { _, newValue in
+            guard let newValue, !newValue.isEmpty else { return }
+            environment.toast.error(newValue)
+            model?.actionError = nil
+        }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle("Обзор")
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: AppRoute.profile(nil)) {
-                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
-                }
-                .accessibilityLabel("Профиль")
+                ToolbarProfileButton()
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .sheet(item: $sheet) { item in
             switch item {
@@ -190,6 +194,7 @@ struct DiscoverView: View {
         return VStack(alignment: .leading, spacing: 8) {
             LazyVGrid(columns: columns, alignment: .center, spacing: 12) {
                 Button {
+                    AnixraHaptics.light()
                     var popular = FilterRequest()
                     popular.sort = 3
                     Task { await environment.openCatalogFilter(popular) }
@@ -229,13 +234,6 @@ struct DiscoverView: View {
                 .disabled(model?.isLoadingRandom == true)
             }
             .padding(.horizontal, 16)
-
-            if let error = model?.actionError {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .padding(.horizontal, 16)
-            }
         }
     }
 
@@ -299,7 +297,10 @@ struct DiscoverView: View {
                 Text("Anixart подбирает их по вашим спискам и оценкам. Войдите, чтобы увидеть подборку.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("Войти") { sheet = .auth(.password) }
+                Button("Войти") {
+                    AnixraHaptics.primaryCTA()
+                    sheet = .auth(.password)
+                }
                     .font(.footnote.weight(.semibold))
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
@@ -539,141 +540,47 @@ struct DiscoverPagedFeedView: View {
     }
 }
 
-// MARK: - Peeking Interesting Carousel with Per-Card Progress Bar
+// MARK: - Peeking Infinite UIKit Carousel ("Интересное")
 
+/// Rebuilt purely in UIKit `UICollectionView` (`UIViewRepresentable`) so each card's
+/// rounded container, loaded image, optional MP4 overlay, gradient, and text move
+/// together as a single rigid `UIView` hierarchy at 120Hz — zero SwiftUI animation
+/// transaction leaks or detached image lags.
 private struct InterestingCarouselView: View {
     let items: [DiscoverInteresting]
     let onTapBanner: (DiscoverInteresting) -> Void
 
-    private static let slideDuration: TimeInterval = 8.0
     private static let cardAspectRatio: CGFloat = 16.0 / 9.2
-    private static let cardSpacing: CGFloat = 12
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     @State private var containerWidth: CGFloat = 0
-    @State private var virtualIndex: Int = 0
-    @State private var dragOffset: CGFloat = 0
-    @State private var dragAxis: DragAxis = .undecided
-    @State private var activeProgress: Double = 0
-
-    private enum DragAxis: Equatable {
-        case undecided
-        case horizontal
-        case vertical
-    }
 
     private var resolvedWidth: CGFloat {
         containerWidth > 0 ? containerWidth : 390
     }
 
-    private var cardWidth: CGFloat {
-        items.count > 1 ? max(240, resolvedWidth - 48) : max(240, resolvedWidth - 32)
-    }
-
     private var cardHeight: CGFloat {
-        cardWidth / Self.cardAspectRatio
-    }
-
-    private var strideWidth: CGFloat {
-        cardWidth + Self.cardSpacing
-    }
-
-    private func normalizedIndex(for slot: Int) -> Int {
-        let count = items.count
-        return ((slot % count) + count) % count
-    }
-
-    private func handleTap(for item: DiscoverInteresting) {
-        guard dragAxis != .horizontal, abs(dragOffset) < 4 else { return }
-        if let releaseID = item.releaseID {
-            environment.router.push(.release(releaseID))
-        } else {
-            onTapBanner(item)
-        }
+        let horizontalPadding: CGFloat = items.count > 1 ? 48 : 32
+        let width = max(240, resolvedWidth - horizontalPadding)
+        return width / Self.cardAspectRatio
     }
 
     var body: some View {
-        Group {
-            if items.count == 1, let single = items.first {
-                Button {
-                    handleTap(for: single)
-                } label: {
-                    InterestingCard(item: single, isActive: true, progress: 0)
-                        .frame(width: cardWidth, height: cardHeight)
-                }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity)
+        InterestingCollectionRepresentable(
+            items: items,
+            allowVideo: !reduceMotion && !environment.settings.isPowerSavingActive,
+            reduceMotion: reduceMotion
+        ) { item in
+            if let releaseID = item.releaseID {
+                environment.router.push(.release(releaseID))
             } else {
-                ZStack {
-                    ForEach((virtualIndex - 2)...(virtualIndex + 2), id: \.self) { slot in
-                        let idx = normalizedIndex(for: slot)
-                        let item = items[idx]
-                        let isActive = (slot == virtualIndex)
-                        let cardProgress = isActive ? activeProgress : 0
-
-                        Button {
-                            handleTap(for: item)
-                        } label: {
-                            InterestingCard(item: item, isActive: isActive, progress: cardProgress)
-                                .frame(width: cardWidth, height: cardHeight)
-                        }
-                        .buttonStyle(.plain)
-                        .offset(x: CGFloat(slot - virtualIndex) * strideWidth + dragOffset)
-                        .transition(.identity)
-                        .id(slot)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: cardHeight)
-                .contentShape(Rectangle())
-                .clipped()
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 12)
-                        .onChanged { value in
-                            let dx = value.translation.width
-                            let dy = value.translation.height
-                            if dragAxis == .undecided {
-                                guard abs(dx) > 10 || abs(dy) > 10 else { return }
-                                dragAxis = abs(dx) > abs(dy) * 1.15 ? .horizontal : .vertical
-                            }
-                            if dragAxis == .horizontal {
-                                dragOffset = max(-strideWidth * 1.15, min(strideWidth * 1.15, dx))
-                            }
-                        }
-                        .onEnded { value in
-                            defer { dragAxis = .undecided }
-                            guard dragAxis == .horizontal else {
-                                dragOffset = 0
-                                return
-                            }
-                            let dx = value.translation.width
-                            let predicted = value.predictedEndTranslation.width
-                            let step: Int
-                            if dx < -cardWidth * 0.20 || predicted < -cardWidth * 0.42 {
-                                step = 1
-                            } else if dx > cardWidth * 0.20 || predicted > cardWidth * 0.42 {
-                                step = -1
-                            } else {
-                                step = 0
-                            }
-                            if step != 0 {
-                                AnixraHaptics.tabSwitch()
-                            }
-                            if reduceMotion {
-                                virtualIndex += step
-                                dragOffset = 0
-                            } else {
-                                withAnimation(.interactiveSpring(response: 0.36, dampingFraction: 0.86)) {
-                                    virtualIndex += step
-                                    dragOffset = 0
-                                }
-                            }
-                        }
-                )
+                AnixraHaptics.sheetPresent()
+                onTapBanner(item)
             }
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: cardHeight)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { newWidth in
@@ -681,105 +588,582 @@ private struct InterestingCarouselView: View {
                 containerWidth = newWidth
             }
         }
-        .onChange(of: items.map(\.id)) { _, _ in
-            virtualIndex = 0
-            dragOffset = 0
-            dragAxis = .undecided
-            activeProgress = 0
+    }
+}
+
+private struct InterestingCollectionRepresentable: UIViewRepresentable {
+    let items: [DiscoverInteresting]
+    let allowVideo: Bool
+    let reduceMotion: Bool
+    let onSelect: (DiscoverInteresting) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> CarouselHostView {
+        let layout = CenteredCarouselFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.minimumLineSpacing = 12
+        layout.minimumInteritemSpacing = 0
+
+        let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView.backgroundColor = .clear
+        collectionView.showsHorizontalScrollIndicator = false
+        collectionView.decelerationRate = .fast
+        collectionView.clipsToBounds = false
+        collectionView.alwaysBounceHorizontal = items.count > 1
+        collectionView.isScrollEnabled = items.count > 1
+        collectionView.register(
+            InterestingCarouselCell.self,
+            forCellWithReuseIdentifier: InterestingCarouselCell.reuseID
+        )
+        collectionView.dataSource = context.coordinator
+        collectionView.delegate = context.coordinator
+
+        let host = CarouselHostView(collectionView: collectionView)
+        host.isMultiItem = items.count > 1
+        host.onFirstLayout = { [weak coordinator = context.coordinator, weak collectionView] in
+            guard let coordinator, let collectionView else { return }
+            coordinator.configureInitialPosition(in: collectionView)
         }
-        .task(id: "\(virtualIndex)-\(dragAxis == .horizontal)-\(items.count)") {
-            activeProgress = 0
-            guard dragAxis != .horizontal, items.count > 1 else { return }
-            let startedAt = Date()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(50))
-                guard !Task.isCancelled else { return }
-                let elapsed = Date().timeIntervalSince(startedAt)
-                let fraction = min(1.0, max(0.0, elapsed / Self.slideDuration))
-                activeProgress = fraction
-                if fraction >= 1.0 {
-                    activeProgress = 0
-                    if reduceMotion {
-                        virtualIndex += 1
-                    } else {
-                        withAnimation(.easeInOut(duration: 0.42)) {
-                            virtualIndex += 1
-                        }
-                    }
-                    return
+        host.onBoundsChanged = { [weak coordinator = context.coordinator] in
+            coordinator?.snapToCurrentSlot()
+        }
+        context.coordinator.collectionView = collectionView
+        context.coordinator.startTimer()
+        return host
+    }
+
+    func updateUIView(_ uiView: CarouselHostView, context: Context) {
+        let oldIDs = context.coordinator.parent.items.map(\.id)
+        let oldAllowVideo = context.coordinator.parent.allowVideo
+        context.coordinator.parent = self
+
+        let cv = uiView.collectionView
+        cv.isScrollEnabled = items.count > 1
+        cv.alwaysBounceHorizontal = items.count > 1
+        let isMulti = items.count > 1
+        if uiView.isMultiItem != isMulti {
+            uiView.isMultiItem = isMulti
+            uiView.setNeedsLayout()
+        }
+
+        if oldIDs != items.map(\.id) {
+            cv.reloadData()
+            context.coordinator.configureInitialPosition(in: cv)
+        } else if oldAllowVideo != allowVideo {
+            context.coordinator.refreshActiveCellMedia()
+        }
+    }
+
+    static func dismantleUIView(_ uiView: CarouselHostView, coordinator: Coordinator) {
+        coordinator.stopTimer()
+        uiView.collectionView.visibleCells.forEach {
+            ($0 as? InterestingCarouselCell)?.teardownVideo()
+        }
+    }
+
+    // MARK: - Host & Flow Layout
+
+    final class CarouselHostView: UIView {
+        let collectionView: UICollectionView
+        var isMultiItem: Bool = true
+        var onFirstLayout: (() -> Void)?
+        var onBoundsChanged: (() -> Void)?
+        private var hasReportedInitialLayout = false
+        private var lastLaidOutSize: CGSize = .zero
+
+        init(collectionView: UICollectionView) {
+            self.collectionView = collectionView
+            super.init(frame: .zero)
+            backgroundColor = .clear
+            clipsToBounds = true
+            collectionView.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(collectionView)
+            NSLayoutConstraint.activate([
+                collectionView.topAnchor.constraint(equalTo: topAnchor),
+                collectionView.bottomAnchor.constraint(equalTo: bottomAnchor),
+                collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
+                collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            ])
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard bounds.width > 0, bounds.height > 0, bounds.size != lastLaidOutSize else { return }
+            lastLaidOutSize = bounds.size
+            if let layout = collectionView.collectionViewLayout as? CenteredCarouselFlowLayout {
+                let hMargin: CGFloat = isMultiItem ? 24 : 16
+                let width = max(240, bounds.width - hMargin * 2)
+                layout.sectionInset = UIEdgeInsets(top: 0, left: hMargin, bottom: 0, right: hMargin)
+                layout.itemSize = CGSize(width: width, height: bounds.height)
+                layout.invalidateLayout()
+            }
+            if !hasReportedInitialLayout {
+                hasReportedInitialLayout = true
+                onFirstLayout?()
+            } else {
+                onBoundsChanged?()
+            }
+        }
+    }
+
+    final class CenteredCarouselFlowLayout: UICollectionViewFlowLayout {
+        var dragStartSlot: Int?
+
+        var stepStride: CGFloat {
+            itemSize.width + minimumLineSpacing
+        }
+
+        override func targetContentOffset(
+            forProposedContentOffset proposedContentOffset: CGPoint,
+            withScrollingVelocity velocity: CGPoint
+        ) -> CGPoint {
+            guard let collectionView, stepStride > 0 else {
+                return super.targetContentOffset(forProposedContentOffset: proposedContentOffset, withScrollingVelocity: velocity)
+            }
+            let total = collectionView.numberOfItems(inSection: 0)
+            guard total > 1 else { return .zero }
+
+            let startSlot = dragStartSlot ?? Int(round(collectionView.contentOffset.x / stepStride))
+            var targetSlot = startSlot
+
+            if velocity.x > 0.25 {
+                targetSlot = startSlot + 1
+            } else if velocity.x < -0.25 {
+                targetSlot = startSlot - 1
+            } else {
+                let rawSlot = Int(round(proposedContentOffset.x / stepStride))
+                targetSlot = min(max(rawSlot, startSlot - 1), startSlot + 1)
+            }
+
+            targetSlot = min(max(targetSlot, 0), total - 1)
+            if targetSlot != startSlot {
+                AnixraHaptics.carouselSnap()
+            }
+            return CGPoint(x: CGFloat(targetSlot) * stepStride, y: 0)
+        }
+    }
+
+    // MARK: - Coordinator (Infinite Virtual Ring + 8s Progress Timer)
+
+    @MainActor
+    final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegate {
+        private static let virtualMultiplier = 400
+        private static let slideDuration: TimeInterval = 8.0
+
+        var parent: InterestingCollectionRepresentable
+        weak var collectionView: UICollectionView?
+
+        private var activeVirtualSlot: Int = 0
+        private var elapsed: TimeInterval = 0
+        private var timerTask: Task<Void, Never>?
+        private var isUserInteracting = false
+
+        init(parent: InterestingCollectionRepresentable) {
+            self.parent = parent
+        }
+
+        private var itemCount: Int { parent.items.count }
+
+        private var virtualCount: Int {
+            itemCount > 1 ? itemCount * Self.virtualMultiplier : itemCount
+        }
+
+        func configureInitialPosition(in collectionView: UICollectionView) {
+            elapsed = 0
+            guard itemCount > 0 else { return }
+            let initialSlot = itemCount > 1 ? itemCount * (Self.virtualMultiplier / 2) : 0
+            activeVirtualSlot = initialSlot
+
+            DispatchQueue.main.async { [weak self, weak collectionView] in
+                guard let self, let collectionView,
+                      let layout = collectionView.collectionViewLayout as? CenteredCarouselFlowLayout,
+                      layout.stepStride > 0 else { return }
+                let targetX = CGFloat(initialSlot) * layout.stepStride
+                collectionView.setContentOffset(CGPoint(x: targetX, y: 0), animated: false)
+                self.refreshActiveCellMedia()
+            }
+        }
+
+        func snapToCurrentSlot() {
+            guard let collectionView,
+                  let layout = collectionView.collectionViewLayout as? CenteredCarouselFlowLayout,
+                  layout.stepStride > 0,
+                  itemCount > 0 else { return }
+            let targetX = CGFloat(activeVirtualSlot) * layout.stepStride
+            collectionView.setContentOffset(CGPoint(x: targetX, y: 0), animated: false)
+        }
+
+        func startTimer() {
+            stopTimer()
+            timerTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    guard let self, !Task.isCancelled else { return }
+                    self.tick()
                 }
             }
+        }
+
+        func stopTimer() {
+            timerTask?.cancel()
+            timerTask = nil
+        }
+
+        private func tick() {
+            guard itemCount > 1,
+                  !isUserInteracting,
+                  let collectionView,
+                  collectionView.window != nil,
+                  !collectionView.isTracking,
+                  !collectionView.isDragging,
+                  !collectionView.isDecelerating else {
+                return
+            }
+
+            elapsed += 0.05
+            let fraction = min(1.0, max(0.0, elapsed / Self.slideDuration))
+            if let cell = collectionView.cellForItem(at: IndexPath(item: activeVirtualSlot, section: 0)) as? InterestingCarouselCell {
+                cell.setProgress(fraction)
+            }
+
+            if elapsed >= Self.slideDuration {
+                advanceToNextSlide()
+            }
+        }
+
+        private func advanceToNextSlide() {
+            guard let collectionView,
+                  let layout = collectionView.collectionViewLayout as? CenteredCarouselFlowLayout,
+                  layout.stepStride > 0,
+                  itemCount > 1 else { return }
+
+            recenterIfNeeded()
+            elapsed = 0
+            if let currentCell = collectionView.cellForItem(at: IndexPath(item: activeVirtualSlot, section: 0)) as? InterestingCarouselCell {
+                currentCell.setProgress(0)
+            }
+
+            let nextSlot = activeVirtualSlot + 1
+            activeVirtualSlot = nextSlot
+            let targetPoint = CGPoint(x: CGFloat(nextSlot) * layout.stepStride, y: 0)
+            collectionView.setContentOffset(targetPoint, animated: !parent.reduceMotion)
+            if parent.reduceMotion {
+                refreshActiveCellMedia()
+            }
+        }
+
+        private func recenterIfNeeded() {
+            guard let collectionView,
+                  let layout = collectionView.collectionViewLayout as? CenteredCarouselFlowLayout,
+                  layout.stepStride > 0,
+                  itemCount > 1 else { return }
+
+            let lowBound = itemCount * 100
+            let highBound = itemCount * 300
+            guard activeVirtualSlot < lowBound || activeVirtualSlot > highBound else { return }
+
+            let recentered = itemCount * (Self.virtualMultiplier / 2) + (activeVirtualSlot % itemCount)
+            activeVirtualSlot = recentered
+            collectionView.setContentOffset(CGPoint(x: CGFloat(recentered) * layout.stepStride, y: 0), animated: false)
+        }
+
+        func refreshActiveCellMedia() {
+            guard let collectionView else { return }
+            for cell in collectionView.visibleCells {
+                guard let carouselCell = cell as? InterestingCarouselCell,
+                      let indexPath = collectionView.indexPath(for: carouselCell) else { continue }
+                let isActive = indexPath.item == activeVirtualSlot
+                let item = parent.items[indexPath.item % itemCount]
+                carouselCell.updateActiveState(
+                    isActive: isActive,
+                    animationURL: parent.allowVideo ? item.animationURL : nil,
+                    progress: isActive ? min(1, elapsed / Self.slideDuration) : 0
+                )
+            }
+        }
+
+        // MARK: UICollectionViewDataSource
+
+        func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+            virtualCount
+        }
+
+        func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+            let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: InterestingCarouselCell.reuseID,
+                for: indexPath
+            ) as! InterestingCarouselCell
+            guard itemCount > 0 else { return cell }
+            let item = parent.items[indexPath.item % itemCount]
+            let isActive = indexPath.item == activeVirtualSlot
+            cell.configure(
+                item: item,
+                isActive: isActive,
+                animationURL: (isActive && parent.allowVideo && !isUserInteracting) ? item.animationURL : nil,
+                progress: isActive ? min(1, elapsed / Self.slideDuration) : 0
+            )
+            return cell
+        }
+
+        // MARK: UICollectionViewDelegate
+
+        func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+            guard itemCount > 0 else { return }
+            let item = parent.items[indexPath.item % itemCount]
+            parent.onSelect(item)
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            isUserInteracting = true
+            elapsed = 0
+            if let collectionView,
+               let layout = collectionView.collectionViewLayout as? CenteredCarouselFlowLayout,
+               layout.stepStride > 0 {
+                let current = Int(round(scrollView.contentOffset.x / layout.stepStride))
+                layout.dragStartSlot = current
+                activeVirtualSlot = current
+            }
+            for cell in collectionView?.visibleCells ?? [] {
+                (cell as? InterestingCarouselCell)?.teardownVideo()
+                (cell as? InterestingCarouselCell)?.setProgress(0)
+            }
+        }
+
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate {
+                finishSettling(scrollView)
+            }
+        }
+
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            finishSettling(scrollView)
+        }
+
+        func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+            finishSettling(scrollView)
+        }
+
+        private func finishSettling(_ scrollView: UIScrollView) {
+            isUserInteracting = false
+            elapsed = 0
+            if let collectionView,
+               let layout = collectionView.collectionViewLayout as? CenteredCarouselFlowLayout,
+               layout.stepStride > 0 {
+                layout.dragStartSlot = nil
+                let settled = Int(round(scrollView.contentOffset.x / layout.stepStride))
+                activeVirtualSlot = min(max(settled, 0), max(0, virtualCount - 1))
+                recenterIfNeeded()
+            }
+            refreshActiveCellMedia()
         }
     }
 }
 
-private struct InterestingCard: View {
-    let item: DiscoverInteresting
-    var isActive: Bool = false
-    var progress: Double = 0
-    @Environment(AppEnvironment.self) private var environment
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// Pure UIKit card cell for the Discover "Интересное" carousel. All visual layers
+/// live in a single clipped container view, eliminating SwiftUI transaction lag.
+@MainActor
+private final class InterestingCarouselCell: UICollectionViewCell {
+    static let reuseID = "InterestingCarouselCell"
 
-    var body: some View {
-        Color.clear
-            .aspectRatio(16.0 / 9.2, contentMode: .fit)
-            .overlay {
-                PosterImage(url: item.imageURL)
-            }
-            .overlay {
-                if isActive, !reduceMotion, !environment.settings.isPowerSavingActive, let videoURL = item.animationURL {
-                    LoopingBannerVideoView(url: videoURL)
-                        .allowsHitTesting(false)
+    private let cardView = UIView()
+    private let posterImageView = UIImageView()
+    private var videoView: LoopingMediaVideoView.PlayerContainerView?
+    private let gradientLayer = CAGradientLayer()
+    private let titleLabel = UILabel()
+    private let subtitleLabel = UILabel()
+    private let progressTrackView = UIView()
+    private let progressFillView = UIView()
+
+    private var imageTask: Task<Void, Never>?
+    private var currentImageURL: URL?
+    private var currentProgress: Double = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setupHierarchy()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private func setupHierarchy() {
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
+
+        cardView.backgroundColor = UIColor.secondarySystemGroupedBackground
+        cardView.clipsToBounds = true
+        cardView.layer.cornerRadius = 18
+        cardView.layer.cornerCurve = .continuous
+        cardView.layer.borderWidth = 0.75
+        cardView.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
+        contentView.addSubview(cardView)
+
+        posterImageView.contentMode = .scaleAspectFill
+        posterImageView.clipsToBounds = true
+        posterImageView.backgroundColor = UIColor.systemIndigo.withAlphaComponent(0.14)
+        cardView.addSubview(posterImageView)
+
+        gradientLayer.colors = [
+            UIColor.clear.cgColor,
+            UIColor.black.withAlphaComponent(0.45).cgColor,
+            UIColor.black.withAlphaComponent(0.86).cgColor,
+        ]
+        gradientLayer.locations = [0.28, 0.68, 1.0]
+        cardView.layer.addSublayer(gradientLayer)
+
+        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.textColor = .white
+        titleLabel.numberOfLines = 2
+        cardView.addSubview(titleLabel)
+
+        subtitleLabel.font = .preferredFont(forTextStyle: .caption1)
+        subtitleLabel.textColor = UIColor.white.withAlphaComponent(0.84)
+        subtitleLabel.numberOfLines = 2
+        cardView.addSubview(subtitleLabel)
+
+        progressTrackView.backgroundColor = UIColor.white.withAlphaComponent(0.22)
+        cardView.addSubview(progressTrackView)
+
+        progressFillView.backgroundColor = UIColor.white.withAlphaComponent(0.95)
+        progressTrackView.addSubview(progressFillView)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        cardView.frame = contentView.bounds
+        posterImageView.frame = cardView.bounds
+        videoView?.frame = cardView.bounds
+        gradientLayer.frame = cardView.bounds
+
+        let width = cardView.bounds.width
+        let height = cardView.bounds.height
+        let textWidth = max(0, width - 28)
+
+        let subtitleHeight: CGFloat = subtitleLabel.isHidden ? 0 : subtitleLabel.sizeThatFits(CGSize(width: textWidth, height: 48)).height
+        let titleHeight = titleLabel.sizeThatFits(CGSize(width: textWidth, height: 56)).height
+        let bottomInset: CGFloat = 15
+
+        if subtitleLabel.isHidden {
+            titleLabel.frame = CGRect(
+                x: 14,
+                y: height - bottomInset - titleHeight,
+                width: textWidth,
+                height: titleHeight
+            )
+            subtitleLabel.frame = .zero
+        } else {
+            subtitleLabel.frame = CGRect(
+                x: 14,
+                y: height - bottomInset - subtitleHeight,
+                width: textWidth,
+                height: subtitleHeight
+            )
+            titleLabel.frame = CGRect(
+                x: 14,
+                y: subtitleLabel.frame.minY - 4 - titleHeight,
+                width: textWidth,
+                height: titleHeight
+            )
+        }
+
+        progressTrackView.frame = CGRect(x: 0, y: height - 3.5, width: width, height: 3.5)
+        progressFillView.frame = CGRect(
+            x: 0,
+            y: 0,
+            width: width * CGFloat(currentProgress),
+            height: 3.5
+        )
+        CATransaction.commit()
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        imageTask?.cancel()
+        imageTask = nil
+        currentImageURL = nil
+        posterImageView.image = nil
+        teardownVideo()
+        setProgress(0)
+    }
+
+    func configure(
+        item: DiscoverInteresting,
+        isActive: Bool,
+        animationURL: URL?,
+        progress: Double
+    ) {
+        titleLabel.text = item.title
+        subtitleLabel.text = item.details
+        subtitleLabel.isHidden = item.details.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        if currentImageURL != item.imageURL {
+            currentImageURL = item.imageURL
+            posterImageView.image = nil
+            imageTask?.cancel()
+            if let url = item.imageURL {
+                imageTask = Task { [weak self] in
+                    guard let image = try? await ImagePipeline.shared.image(for: url),
+                          !Task.isCancelled else { return }
+                    guard let self, self.currentImageURL == url else { return }
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    self.posterImageView.image = image
+                    CATransaction.commit()
                 }
             }
-            .overlay {
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.28),
-                        .init(color: .black.opacity(0.45), location: 0.68),
-                        .init(color: .black.opacity(0.84), location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
+        }
+
+        updateActiveState(isActive: isActive, animationURL: animationURL, progress: progress)
+        setNeedsLayout()
+    }
+
+    func updateActiveState(isActive: Bool, animationURL: URL?, progress: Double) {
+        cardView.layer.borderColor = UIColor.white.withAlphaComponent(isActive ? 0.16 : 0.06).cgColor
+        setProgress(progress)
+
+        if isActive, let animationURL {
+            if videoView == nil {
+                let playerView = LoopingMediaVideoView.PlayerContainerView(frame: cardView.bounds)
+                cardView.insertSubview(playerView, aboveSubview: posterImageView)
+                videoView = playerView
             }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    if !item.details.isEmpty {
-                        Text(item.details)
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.84))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 16)
-            }
-            .overlay(alignment: .bottom) {
-                // Individual bottom progress bar embedded right at the base of each card
-                Canvas { context, size in
-                    let bgRect = CGRect(origin: .zero, size: size)
-                    context.fill(Path(bgRect), with: .color(.white.opacity(0.22)))
-                    if progress > 0 {
-                        let fillRect = CGRect(x: 0, y: 0, width: size.width * CGFloat(progress), height: size.height)
-                        context.fill(Path(fillRect), with: .color(.white.opacity(0.95)))
-                    }
-                }
-                .frame(height: 3.5)
-                .allowsHitTesting(false)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(.white.opacity(isActive ? 0.14 : 0.06), lineWidth: 0.75)
-            }
+            videoView?.frame = cardView.bounds
+            videoView?.configure(url: animationURL)
+        } else {
+            teardownVideo()
+        }
+    }
+
+    func setProgress(_ fraction: Double) {
+        currentProgress = min(max(fraction, 0), 1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        progressFillView.frame = CGRect(
+            x: 0,
+            y: 0,
+            width: cardView.bounds.width * CGFloat(currentProgress),
+            height: 3.5
+        )
+        CATransaction.commit()
+    }
+
+    func teardownVideo() {
+        videoView?.teardown()
+        videoView?.removeFromSuperview()
+        videoView = nil
     }
 }
 
@@ -789,7 +1173,7 @@ private struct CommentCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                ProfileAvatar(url: comment.profile?.avatarURL, size: 28)
+                ProfileAvatar(url: comment.profile?.avatarURL, animationURL: comment.profile?.avatarAnimationURL, size: 28)
                 Text(comment.profile?.login ?? "Пользователь")
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
@@ -840,6 +1224,7 @@ private struct BannerSheet: View {
                     if !item.details.isEmpty {
                         Text(item.details)
                             .font(.body)
+                            .lineSpacing(4)
                             .textSelection(.enabled)
                     }
                 }
@@ -854,115 +1239,7 @@ private struct BannerSheet: View {
                 }
             }
         }
-    }
-}
-
-/// Lightweight muted looping MP4 player for Discover "Интересное" animated banners
-/// (`image_animation` from `GET discover/hub`), mirroring Android's `LoopVideoView`.
-/// Only mounted on the currently active centered card and fades in once the first
-/// frame is ready so the static poster underneath never flashes black.
-private struct LoopingBannerVideoView: UIViewRepresentable {
-    let url: URL
-
-    final class PlayerContainerView: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
-
-        var playerLayer: AVPlayerLayer {
-            layer as! AVPlayerLayer
-        }
-
-        private var queuePlayer: AVQueuePlayer?
-        private var looper: AVPlayerLooper?
-        private var readyObservation: NSKeyValueObservation?
-        private(set) var currentURL: URL?
-
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            backgroundColor = .clear
-            isUserInteractionEnabled = false
-            alpha = 0
-            playerLayer.videoGravity = .resizeAspectFill
-            playerLayer.backgroundColor = UIColor.clear.cgColor
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        func configure(url: URL) {
-            ensureNonInterruptingAudioSession()
-            guard currentURL != url else {
-                queuePlayer?.play()
-                return
-            }
-            teardown()
-            currentURL = url
-            alpha = 0
-
-            let item = AVPlayerItem(url: url)
-            item.preferredForwardBufferDuration = 2.0
-            let player = AVQueuePlayer()
-            player.isMuted = true
-            player.volume = 0
-            player.allowsExternalPlayback = false
-            player.preventsDisplaySleepDuringVideoPlayback = false
-            player.automaticallyWaitsToMinimizeStalling = true
-            player.audiovisualBackgroundPlaybackPolicy = .pauses
-            player.appliesMediaSelectionCriteriaAutomatically = false
-
-            let looper = AVPlayerLooper(player: player, templateItem: item)
-            self.queuePlayer = player
-            self.looper = looper
-            playerLayer.player = player
-
-            readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
-                guard layer.isReadyForDisplay else { return }
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    UIView.animate(withDuration: 0.25) {
-                        self.alpha = 1
-                    }
-                }
-            }
-
-            player.play()
-        }
-
-        func teardown() {
-            readyObservation?.invalidate()
-            readyObservation = nil
-            queuePlayer?.pause()
-            looper?.disableLooping()
-            looper = nil
-            queuePlayer?.removeAllItems()
-            queuePlayer = nil
-            playerLayer.player = nil
-            currentURL = nil
-        }
-
-        private func ensureNonInterruptingAudioSession() {
-            let session = AVAudioSession.sharedInstance()
-            guard session.category != .playback else { return }
-            try? session.setCategory(.ambient, options: .mixWithOthers)
-        }
-
-        deinit {
-            readyObservation?.invalidate()
-        }
-    }
-
-    func makeUIView(context: Context) -> PlayerContainerView {
-        let view = PlayerContainerView()
-        view.configure(url: url)
-        return view
-    }
-
-    func updateUIView(_ uiView: PlayerContainerView, context: Context) {
-        uiView.configure(url: url)
-    }
-
-    static func dismantleUIView(_ uiView: PlayerContainerView, coordinator: ()) {
-        uiView.teardown()
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 }

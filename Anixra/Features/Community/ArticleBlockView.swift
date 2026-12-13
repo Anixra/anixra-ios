@@ -3,75 +3,40 @@ import SwiftUI
 import UIKit
 
 /// Renderer for one typed article block (`header`, `paragraph`, `quote`, `list`,
-/// `media`, `embed`, `delimiter`). Inline HTML is safely converted via
+/// `media`, `embed`, `delimiter`). Inline HTML and spoilers are safely converted via
 /// `AnixartHTMLFormatter`; unknown blocks stay `.unsupported` without crashing.
 struct ArticleBlockView: View {
     let block: ArticleBlock
     var isFeedPreview: Bool = false
+    var onOpenArticle: (() -> Void)? = nil
     var onOpenImage: ((String) -> Void)? = nil
+
+    @State private var spoilersRevealed = false
 
     var body: some View {
         switch block.presentation {
         case .heading(let text, let level):
-            Text(AnixartHTMLFormatter.attributedString(from: text))
-                .font(headingFont(for: level))
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .anixraSelectableText(!isFeedPreview)
+            formattedTextBlock(
+                text,
+                font: headingFont(for: level),
+                lineSpacing: isFeedPreview ? 2.5 : 3.5
+            )
 
         case .paragraph(let text):
-            Text(AnixartHTMLFormatter.attributedString(from: text))
-                .font(isFeedPreview ? .subheadline : .body)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .anixraSelectableText(!isFeedPreview)
+            formattedTextBlock(
+                text,
+                font: isFeedPreview ? .callout : .body,
+                lineSpacing: isFeedPreview ? 3.5 : 5.0
+            )
 
         case .quote(let text, let caption, let alignment):
-            let isCentered = alignment.lowercased() == "center"
-            HStack(alignment: .top, spacing: 10) {
-                if !isCentered {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.accentColor.opacity(0.75))
-                        .frame(width: 3)
-                }
-                VStack(alignment: isCentered ? .center : .leading, spacing: 5) {
-                    Text(AnixartHTMLFormatter.attributedString(from: text))
-                        .font((isFeedPreview ? Font.subheadline : Font.body).italic())
-                        .multilineTextAlignment(isCentered ? .center : .leading)
-                        .anixraSelectableText(!isFeedPreview)
-                    if !caption.isEmpty {
-                        Text(AnixartHTMLFormatter.attributedString(from: caption))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(isCentered ? .center : .leading)
-                            .anixraSelectableText(!isFeedPreview)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: isCentered ? .center : .leading)
-            }
-            .padding(.vertical, 4)
-            .padding(.horizontal, isCentered ? 12 : 0)
+            quoteBlock(text: text, caption: caption, alignment: alignment)
 
         case .list(let style, let items):
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Text(style == "ordered" ? "\(index + 1)." : "•")
-                            .font((isFeedPreview ? Font.subheadline : Font.body).weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                        Text(AnixartHTMLFormatter.attributedString(from: item))
-                            .font(isFeedPreview ? .subheadline : .body)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .anixraSelectableText(!isFeedPreview)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            listBlock(style: style, items: items)
 
         case .media(let items):
-            if !isFeedPreview && items.count > 1 {
+            if !isFeedPreview && items.count > 3 {
                 ArticleInlineCarouselView(items: items, cornerRadius: 14) { tappedURL in
                     onOpenImage?(tappedURL)
                 }
@@ -79,7 +44,7 @@ struct ArticleBlockView: View {
                 ArticleMediaGridView(
                     items: items,
                     cornerRadius: isFeedPreview ? 12 : 14,
-                    maxSingleHeight: isFeedPreview ? 380 : 500
+                    isDetail: !isFeedPreview
                 ) { tappedURL in
                     onOpenImage?(tappedURL)
                 }
@@ -104,6 +69,116 @@ struct ArticleBlockView: View {
         }
     }
 
+    @ViewBuilder
+    private func formattedTextBlock(_ rawText: String, font: Font, lineSpacing: CGFloat) -> some View {
+        let hasSpoiler = AnixartHTMLFormatter.containsSpoiler(rawText)
+        let hasLinks = AnixartHTMLFormatter.hasInlineLinks(rawText)
+        let attr = AnixartHTMLFormatter.attributedString(from: rawText, revealSpoilers: spoilersRevealed)
+
+        VStack(alignment: .leading, spacing: 5) {
+            Text(attr)
+                .font(font)
+                .lineSpacing(lineSpacing)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .anixraSelectableText(!isFeedPreview && (!hasSpoiler || spoilersRevealed))
+
+            if hasSpoiler && !spoilersRevealed {
+                Label("Спойлер · нажмите, чтобы открыть", systemImage: "eye.slash")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .contentShape(Rectangle())
+        .modifier(TextBlockTapModifier(
+            hasSpoilerToReveal: hasSpoiler && !spoilersRevealed,
+            allowsOpenArticle: isFeedPreview && !hasLinks && (!hasSpoiler || spoilersRevealed),
+            onRevealSpoiler: {
+                AnixraHaptics.spoilerReveal()
+                withAnimation(.snappy(duration: 0.22)) {
+                    spoilersRevealed = true
+                }
+            },
+            onOpenArticle: onOpenArticle
+        ))
+    }
+
+    private func quoteBlock(text: String, caption: String, alignment: String) -> some View {
+        let isCentered = alignment.lowercased() == "center"
+        let hasSpoiler = AnixartHTMLFormatter.containsSpoiler(text)
+        let attr = AnixartHTMLFormatter.attributedString(from: text, revealSpoilers: spoilersRevealed)
+
+        return HStack(alignment: .top, spacing: 10) {
+            if !isCentered {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: 3.5)
+            }
+            VStack(alignment: isCentered ? .center : .leading, spacing: 6) {
+                Text(attr)
+                    .font((isFeedPreview ? Font.callout : Font.body).italic())
+                    .lineSpacing(isFeedPreview ? 3.0 : 4.5)
+                    .multilineTextAlignment(isCentered ? .center : .leading)
+                    .anixraSelectableText(!isFeedPreview)
+                if !caption.isEmpty {
+                    Text("— " + AnixartHTMLFormatter.plainText(from: caption))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(isCentered ? .center : .leading)
+                        .anixraSelectableText(!isFeedPreview)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: isCentered ? .center : .leading)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            Color.accentColor.opacity(0.08),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+        .contentShape(Rectangle())
+        .modifier(TextBlockTapModifier(
+            hasSpoilerToReveal: hasSpoiler && !spoilersRevealed,
+            allowsOpenArticle: isFeedPreview && !AnixartHTMLFormatter.hasInlineLinks(text),
+            onRevealSpoiler: {
+                AnixraHaptics.spoilerReveal()
+                withAnimation(.snappy(duration: 0.22)) { spoilersRevealed = true }
+            },
+            onOpenArticle: onOpenArticle
+        ))
+    }
+
+    private func listBlock(style: String, items: [String]) -> some View {
+        let joinedHasSpoiler = items.contains(where: AnixartHTMLFormatter.containsSpoiler)
+        return VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                HStack(alignment: .top, spacing: 8) {
+                    Text(style == "ordered" ? "\(index + 1)." : "•")
+                        .font((isFeedPreview ? Font.callout : Font.body).weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .monospacedDigit()
+                    Text(AnixartHTMLFormatter.attributedString(from: item, revealSpoilers: spoilersRevealed))
+                        .font(isFeedPreview ? .callout : .body)
+                        .lineSpacing(isFeedPreview ? 3.0 : 4.0)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .anixraSelectableText(!isFeedPreview)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .modifier(TextBlockTapModifier(
+            hasSpoilerToReveal: joinedHasSpoiler && !spoilersRevealed,
+            allowsOpenArticle: isFeedPreview && !items.contains(where: AnixartHTMLFormatter.hasInlineLinks),
+            onRevealSpoiler: {
+                AnixraHaptics.spoilerReveal()
+                withAnimation(.snappy(duration: 0.22)) { spoilersRevealed = true }
+            },
+            onOpenArticle: onOpenArticle
+        ))
+    }
+
     private func headingFont(for level: Int) -> Font {
         if isFeedPreview {
             return .headline.weight(.bold)
@@ -120,52 +195,101 @@ struct ArticleBlockView: View {
         let title = embed.title.isEmpty ? (embed.siteName.isEmpty ? "Ссылка" : embed.siteName) : embed.title
         let isYouTube = embed.service.lowercased().contains("youtube")
             || embed.url.lowercased().contains("youtu")
-        VStack(alignment: .leading, spacing: 8) {
+
+        let cardBody = VStack(alignment: .leading, spacing: 8) {
+            if let url = embed.linkURL {
+                HStack(spacing: 6) {
+                    Image(systemName: isYouTube ? "play.rectangle.fill" : "link")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isYouTube ? .red : Color.accentColor)
+                    Text(embed.siteName.isEmpty ? (url.host ?? "Открыть ссылку") : embed.siteName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: "arrow.up.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+
+            Text(title)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+
+            if !embed.description.isEmpty {
+                Text(embed.description)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(2.5)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+            }
+
             if let image = embed.imageURL {
                 ZStack {
                     Color.clear
                         .aspectRatio(16.0 / 9.0, contentMode: .fit)
                         .frame(maxWidth: .infinity)
                         .overlay { PosterImage(url: image) }
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     if isYouTube {
-                        Circle()
-                            .fill(.black.opacity(0.62))
-                            .frame(width: 52, height: 52)
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .frame(width: 64, height: 42)
                             .overlay {
                                 Image(systemName: "play.fill")
-                                    .font(.title3)
+                                    .font(.headline)
                                     .foregroundStyle(.white)
-                                    .offset(x: 2)
+                                    .offset(x: 1.5)
                             }
+                            .overlay {
+                                Capsule().stroke(.white.opacity(0.28), lineWidth: 0.75)
+                            }
+                            .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
                     }
                 }
-            }
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(2)
-                .anixraSelectableText(!isFeedPreview)
-            if !embed.description.isEmpty {
-                Text(embed.description)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-                    .anixraSelectableText(!isFeedPreview)
-            }
-            if let url = embed.linkURL {
-                Link(destination: url) {
-                    Label(
-                        embed.siteName.isEmpty ? (url.host ?? "Открыть ссылку") : embed.siteName,
-                        systemImage: isYouTube ? "play.rectangle.fill" : "link"
-                    )
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
-                }
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .anixraCardSurface(cornerRadius: 14)
+        .background(
+            Color(uiColor: .tertiarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color(uiColor: .separator).opacity(0.32), lineWidth: 0.75)
+        }
+
+        if let url = embed.linkURL {
+            Link(destination: url) {
+                cardBody
+            }
+            .buttonStyle(.plain)
+        } else {
+            cardBody
+        }
+    }
+}
+
+private struct TextBlockTapModifier: ViewModifier {
+    let hasSpoilerToReveal: Bool
+    let allowsOpenArticle: Bool
+    let onRevealSpoiler: () -> Void
+    let onOpenArticle: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if hasSpoilerToReveal {
+            content.onTapGesture(perform: onRevealSpoiler)
+        } else if allowsOpenArticle, let onOpenArticle {
+            content.onTapGesture(perform: onOpenArticle)
+        } else {
+            content
+        }
     }
 }
 
@@ -197,32 +321,28 @@ struct ArticleDocumentView: View {
 
 // MARK: - Inline Swipeable Adaptive Photo Carousel (Full Article View)
 
-/// Swipeable inline photo gallery used in expanded article view (`ArticleDetailView`).
-/// Dynamically adapts its aspect ratio to the active photo, supports direct horizontal
-/// swiping, Liquid Glass counter pill, interactive dots, tap-to-lightbox, and
-/// long-press save/copy context menu.
+/// Swipeable inline photo gallery used in expanded article view (`ArticleDetailView`)
+/// for articles containing 4+ images. Full-bleed aspect fill (zero grey pillarbox bars),
+/// Liquid Glass counter pill, interactive dots, tap-to-lightbox, and save/copy context menu.
 struct ArticleInlineCarouselView: View {
     let items: [ArticleMediaItem]
     var cornerRadius: CGFloat = 14
     var onTap: ((String) -> Void)? = nil
 
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
     @State private var currentIndex: Int = 0
-    @State private var savedToast: String?
-    @State private var toastTask: Task<Void, Never>?
 
     private var activeAspectRatio: Double {
         guard items.indices.contains(currentIndex) else { return 4.0 / 3.0 }
-        // Clamp softly so tall portrait and panoramic slides transition smoothly.
         return min(max(items[currentIndex].rawAspectRatio, 0.72), 1.85)
     }
 
     var body: some View {
         VStack(spacing: 8) {
             ZStack(alignment: .topTrailing) {
-                Color(uiColor: .tertiarySystemGroupedBackground)
+                Color.clear
                     .aspectRatio(activeAspectRatio, contentMode: .fit)
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: 210, maxHeight: 440)
                     .overlay {
                         TabView(selection: $currentIndex) {
                             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -232,24 +352,9 @@ struct ArticleInlineCarouselView: View {
                                         onTap?(raw)
                                     }
                                 } label: {
-                                    ZStack {
-                                        Color.clear
-                                        LazyImage(url: item.imageURL) { state in
-                                            if let image = state.image {
-                                                image
-                                                    .resizable()
-                                                    .scaledToFit()
-                                            } else if state.isLoading {
-                                                ProgressView()
-                                            } else {
-                                                Image(systemName: "photo")
-                                                    .font(.title2)
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .contentShape(Rectangle())
+                                    AnimatedOrStaticImage(url: item.imageURL, maxPixelSize: 1000)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
@@ -271,32 +376,16 @@ struct ArticleInlineCarouselView: View {
                     .background(.black.opacity(0.55), in: Capsule())
                     .padding(10)
                     .allowsHitTesting(false)
-
-                if let savedToast {
-                    VStack {
-                        Spacer()
-                        Label(savedToast, systemImage: "checkmark.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(.black.opacity(0.72), in: Capsule())
-                            .padding(.bottom, 10)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
-                }
             }
             .onChange(of: currentIndex) { _, _ in
-                AnixraHaptics.selection()
+                AnixraHaptics.carouselSnap()
             }
 
-            // Interactive dot indicator
             HStack(spacing: 6) {
                 ForEach(0..<min(items.count, 10), id: \.self) { index in
                     let isActive = index == currentIndex
                     Button {
+                        AnixraHaptics.chipToggle()
                         withAnimation(.snappy(duration: 0.22)) {
                             currentIndex = index
                         }
@@ -312,20 +401,18 @@ struct ArticleInlineCarouselView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .onDisappear { toastTask?.cancel() }
     }
 
     @ViewBuilder
     private func imageContextMenu(for item: ArticleMediaItem) -> some View {
         Button {
+            let toast = environment?.toast
             Task {
                 do {
                     try await ImageDownloadHelper.saveToPhotos(url: item.imageURL)
-                    AnixraHaptics.success()
-                    showToast("Сохранено в Фото")
+                    toast?.success("Сохранено в Фото")
                 } catch {
-                    AnixraHaptics.error()
-                    showToast(error.localizedDescription)
+                    toast?.error(error.localizedDescription)
                 }
             }
         } label: {
@@ -333,13 +420,13 @@ struct ArticleInlineCarouselView: View {
         }
 
         Button {
+            let toast = environment?.toast
             Task {
                 do {
                     try await ImageDownloadHelper.copyToPasteboard(url: item.imageURL)
-                    AnixraHaptics.success()
-                    showToast("Изображение скопировано")
+                    toast?.success("Изображение скопировано")
                 } catch {
-                    AnixraHaptics.error()
+                    toast?.error("Не удалось скопировать изображение")
                 }
             }
         } label: {
@@ -348,36 +435,27 @@ struct ArticleInlineCarouselView: View {
 
         if let raw = item.imageURL?.absoluteString {
             Button {
+                AnixraHaptics.light()
                 onTap?(raw)
             } label: {
                 Label("Открыть на весь экран", systemImage: "arrow.up.left.and.arrow.down.right")
             }
         }
     }
-
-    private func showToast(_ text: String) {
-        toastTask?.cancel()
-        withAnimation(.snappy) { savedToast = text }
-        toastTask = Task {
-            try? await Task.sleep(for: .seconds(1.8))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut) { savedToast = nil }
-        }
-    }
 }
 
-// MARK: - Feed Collage Grid (APK ArticleMediaLayout)
+// MARK: - Feed Collage Grid (APK ArticleMediaLayout — Zero Pillarboxing)
 
-/// Exact APK `ArticleMediaLayout` multi-photo collage (`SINGLE`, `TWO_STACKED`,
-/// `TWO_ROW`, `THREE_BIG_TOP` [1 hero + 2 bottom with centered `+N`], `THREE_BIG_LEFT`).
-/// Properly constrains horizontal width so portrait or wide images never shift cards left.
+/// Full-bleed APK `ArticleMediaLayout` multi-photo collage (`SINGLE`, `TWO_STACKED`,
+/// `TWO_ROW`, `THREE_BIG_TOP` [1 hero + 2 bottom with centered `+N`], `THREE_BIG_LEFT` [50/50 split]).
 struct ArticleMediaGridView: View {
     let items: [ArticleMediaItem]
     var cornerRadius: CGFloat = 12
-    var maxSingleHeight: CGFloat = 380
+    var isDetail: Bool = false
     var onTap: ((String) -> Void)? = nil
 
-    private let gridSpacing: CGFloat = 3
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+    private let gridSpacing: CGFloat = 2.5
 
     var body: some View {
         if let variant = ArticleMediaGridVariant.resolve(aspectRatios: items.map(\.rawAspectRatio)) {
@@ -390,34 +468,32 @@ struct ArticleMediaGridView: View {
 
                 case .twoStacked:
                     VStack(spacing: gridSpacing) {
-                        mediaTile(items[0], height: 175)
-                        mediaTile(items[1], height: 175)
+                        mediaTile(items[0], aspectRatio: 1.85)
+                        mediaTile(items[1], aspectRatio: 1.85)
                     }
 
                 case .twoRow:
                     HStack(spacing: gridSpacing) {
-                        mediaTile(items[0], height: 205)
-                        mediaTile(items[1], height: 205)
+                        mediaTile(items[0], aspectRatio: 0.78)
+                        mediaTile(items[1], aspectRatio: 0.78)
                     }
 
                 case .threeBigTop:
                     VStack(spacing: gridSpacing) {
-                        mediaTile(items[0], aspectRatio: min(max(items[0].aspectRatio, 1.35), 2.0), maxHeight: 240)
+                        mediaTile(items[0], aspectRatio: min(max(items[0].rawAspectRatio, 1.45), 1.95))
                         HStack(spacing: gridSpacing) {
-                            mediaTile(items[1], height: 138)
-                            mediaTile(items[2], height: 138, overflowCount: max(0, items.count - 3))
+                            mediaTile(items[1], aspectRatio: 1.33)
+                            mediaTile(items[2], aspectRatio: 1.33, overflowCount: max(0, items.count - 3))
                         }
                     }
 
                 case .threeBigLeft:
                     HStack(spacing: gridSpacing) {
-                        mediaTile(items[0], height: 248)
-                            .frame(minWidth: 0, maxWidth: .infinity)
+                        mediaTile(items[0], aspectRatio: 0.495)
                         VStack(spacing: gridSpacing) {
-                            mediaTile(items[1], height: 122.5)
-                            mediaTile(items[2], height: 122.5, overflowCount: max(0, items.count - 3))
+                            mediaTile(items[1], aspectRatio: 1.0)
+                            mediaTile(items[2], aspectRatio: 1.0, overflowCount: max(0, items.count - 3))
                         }
-                        .frame(width: 118)
                     }
                 }
             }
@@ -427,47 +503,43 @@ struct ArticleMediaGridView: View {
     }
 
     private func singleAdaptiveTile(_ item: ArticleMediaItem) -> some View {
-        Button {
+        let clampedRatio = min(max(item.rawAspectRatio, isDetail ? 0.60 : 0.72), 2.15)
+        let isGIF = item.url.lowercased().contains(".gif")
+
+        return Button {
             if let raw = item.imageURL?.absoluteString {
                 AnixraHaptics.light()
                 onTap?(raw)
             }
         } label: {
-            ZStack {
-                Color(uiColor: .tertiarySystemGroupedBackground)
-                Color.clear
-                    .aspectRatio(item.aspectRatio, contentMode: .fit)
-                    .frame(maxHeight: maxSingleHeight)
-                    .overlay {
-                        LazyImage(url: item.imageURL) { state in
-                            if let image = state.image {
-                                image
-                                    .resizable()
-                                    .scaledToFit()
-                            } else if state.isLoading {
-                                ProgressView()
-                            } else {
-                                Image(systemName: "photo")
-                                    .font(.title2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+            Color.clear
+                .aspectRatio(clampedRatio, contentMode: .fit)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .overlay {
+                    AnimatedOrStaticImage(url: item.imageURL, maxPixelSize: isDetail ? 1200 : 820)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if isGIF {
+                        Text("GIF")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(.black.opacity(0.62), in: Capsule())
+                            .padding(8)
                     }
-                    .clipped()
-            }
-            .frame(minWidth: 0, maxWidth: .infinity)
+                }
+                .clipped()
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu { tileContextMenu(for: item) }
         .accessibilityLabel("Открыть изображение")
     }
 
-    @ViewBuilder
     private func mediaTile(
         _ item: ArticleMediaItem,
-        aspectRatio: Double? = nil,
-        height: CGFloat? = nil,
-        maxHeight: CGFloat? = nil,
+        aspectRatio: Double,
         overflowCount: Int = 0
     ) -> some View {
         Button {
@@ -477,28 +549,22 @@ struct ArticleMediaGridView: View {
             }
         } label: {
             ZStack {
-                if let aspectRatio {
-                    Color.clear
-                        .aspectRatio(aspectRatio, contentMode: .fit)
-                        .frame(minWidth: 0, maxWidth: .infinity)
-                        .frame(maxHeight: maxHeight)
-                        .overlay { PosterImage(url: item.imageURL) }
-                        .clipped()
-                } else if let height {
-                    Color.clear
-                        .frame(minWidth: 0, maxWidth: .infinity)
-                        .frame(height: height)
-                        .overlay { PosterImage(url: item.imageURL) }
-                        .clipped()
-                }
+                Color.clear
+                    .aspectRatio(aspectRatio, contentMode: .fit)
+                    .frame(minWidth: 0, maxWidth: .infinity)
+                    .overlay {
+                        AnimatedOrStaticImage(url: item.imageURL, maxPixelSize: 720)
+                    }
+                    .clipped()
 
                 if overflowCount > 0 {
-                    Color.black.opacity(0.52)
+                    Color.black.opacity(0.54)
                     Text("+\(overflowCount)")
                         .font(.title2.weight(.bold).monospacedDigit())
                         .foregroundStyle(.white)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu { tileContextMenu(for: item) }
@@ -508,12 +574,13 @@ struct ArticleMediaGridView: View {
     @ViewBuilder
     private func tileContextMenu(for item: ArticleMediaItem) -> some View {
         Button {
+            let toast = environment?.toast
             Task {
                 do {
                     try await ImageDownloadHelper.saveToPhotos(url: item.imageURL)
-                    AnixraHaptics.success()
+                    toast?.success("Сохранено в Фото")
                 } catch {
-                    AnixraHaptics.error()
+                    toast?.error(error.localizedDescription)
                 }
             }
         } label: {
@@ -521,12 +588,13 @@ struct ArticleMediaGridView: View {
         }
 
         Button {
+            let toast = environment?.toast
             Task {
                 do {
                     try await ImageDownloadHelper.copyToPasteboard(url: item.imageURL)
-                    AnixraHaptics.success()
+                    toast?.success("Изображение скопировано")
                 } catch {
-                    AnixraHaptics.error()
+                    toast?.error("Не удалось скопировать изображение")
                 }
             }
         } label: {
@@ -535,6 +603,7 @@ struct ArticleMediaGridView: View {
 
         if let raw = item.imageURL?.absoluteString {
             Button {
+                AnixraHaptics.light()
                 onTap?(raw)
             } label: {
                 Label("Открыть на весь экран", systemImage: "arrow.up.left.and.arrow.down.right")
@@ -559,17 +628,21 @@ struct FeedMediaPreviewStrip: View {
 // MARK: - Unified Community Post Card
 
 /// Full-featured feed post card matching the official Anixart Android layout
-/// adapted to iOS: channel header + `•••` menu, typed preview blocks with
-/// `Показать ещё` positioned above media, 1+2+(+N) photo collage, nested repost
-/// card, signed author caption, and interactive `[💬 N] [↪ N] ... [⌄ score ⌃]` footer.
+/// adapted to iOS 26: channel header (+ optional "Подписаться" & `•••` menu),
+/// typed preview blocks with inline spoilers & `Показать ещё` positioned above media,
+/// full-bleed photo collage, nested repost card, signed author pill, and interactive
+/// `[💬 N] [↪ N] ... [⌄ score ⌃]` footer.
 struct CommunityArticleCard: View {
     let article: CommunityArticle
     var isPinAvailable: Bool = false
     var isMuteAvailable: Bool = true
     var isSignedIn: Bool = false
+    var isSubscribeAvailable: Bool = false
+    var isSubscribingChannel: Bool = false
     var onOpenArticle: () -> Void
     var onOpenChannel: ((Int) -> Void)? = nil
     var onOpenAuthor: ((Int) -> Void)? = nil
+    var onSubscribeChannel: (() -> Void)? = nil
     var onOpenImage: ((String, [String]) -> Void)? = nil
     var onVote: ((Int) -> Void)? = nil
     var onRepost: (() -> Void)? = nil
@@ -581,6 +654,7 @@ struct CommunityArticleCard: View {
     var onMuteToggle: (() -> Void)? = nil
     var onReport: (() -> Void)? = nil
 
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
     @State private var isExpanded = false
 
     private var shareURL: URL? {
@@ -596,26 +670,14 @@ struct CommunityArticleCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 11) {
             headerRow
             bodyBlocks
             if let repost = article.repostArticle {
                 repostPreviewCard(repost)
             }
             if article.isSigned, let author = article.author {
-                Button {
-                    onOpenAuthor?(author.id)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("Автор:")
-                            .foregroundStyle(.secondary)
-                        Text(author.login)
-                            .foregroundStyle(.primary.opacity(0.85))
-                            .fontWeight(.medium)
-                    }
-                    .font(.caption)
-                }
-                .buttonStyle(.plain)
+                signedAuthorPill(author)
             }
             footerRow
             if let popular = article.popularComment, !popular.isDeleted {
@@ -634,6 +696,7 @@ struct CommunityArticleCard: View {
     private var headerRow: some View {
         HStack(spacing: 10) {
             Button {
+                AnixraHaptics.light()
                 if let channel = article.channel {
                     if channel.isBlog, let profileID = channel.blogProfileId {
                         onOpenAuthor?(profileID)
@@ -647,9 +710,10 @@ struct CommunityArticleCard: View {
                 HStack(spacing: 10) {
                     ProfileAvatar(
                         url: article.channel?.avatarURL ?? article.author?.avatarURL,
-                        size: 34
+                        animationURL: article.channel?.avatarAnimationURL ?? article.author?.avatarAnimationURL,
+                        size: 38
                     )
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
                             Text(headerTitle)
                                 .font(.subheadline.weight(.semibold))
@@ -659,6 +723,11 @@ struct CommunityArticleCard: View {
                                 Image(systemName: "checkmark.seal.fill")
                                     .font(.caption2)
                                     .foregroundStyle(Color.accentColor)
+                            }
+                            if let badgeURL = article.channel?.badgeImageURL ?? article.author?.badgeImageURL {
+                                PosterImage(url: badgeURL)
+                                    .frame(width: 17, height: 17)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                             }
                         }
                         HStack(spacing: 6) {
@@ -677,92 +746,130 @@ struct CommunityArticleCard: View {
             .buttonStyle(.plain)
 
             Spacer(minLength: 4)
-
-            Menu {
-                if isSignedIn, isPinAvailable, article.channel?.isAdministratorOrHigher == true {
-                    Button {
-                        AnixraHaptics.light()
-                        onPinToggle?()
-                    } label: {
-                        Label(
-                            article.isPinned ? "Открепить" : "Закрепить",
-                            systemImage: article.isPinned ? "pin.slash" : "pin"
-                        )
-                    }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    AnixraHaptics.light()
+                    onOpenArticle()
                 }
 
-                if let onShowVotes {
-                    Button { onShowVotes() } label: {
-                        Label("Оценили", systemImage: "hand.thumbsup")
-                    }
+            if isSubscribeAvailable, let onSubscribeChannel {
+                Button {
+                    AnixraHaptics.primaryCTA()
+                    onSubscribeChannel()
+                } label: {
+                    Text(isSubscribingChannel ? "…" : "Подписаться")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.accentColor.opacity(0.13), in: Capsule())
                 }
-                if let onShowReposts {
-                    Button { onShowReposts() } label: {
-                        Label("Репостнули", systemImage: "arrow.2.squarepath")
-                    }
-                }
-
-                if !article.text.isEmpty {
-                    Button {
-                        UIPasteboard.general.string = article.text
-                        AnixraHaptics.success()
-                    } label: {
-                        Label("Скопировать текст", systemImage: "doc.on.doc")
-                    }
-                }
-
-                if isSignedIn, article.channel?.isAdministratorOrHigher == true {
-                    Divider()
-                    if let onEdit {
-                        Button { onEdit() } label: {
-                            Label("Редактировать", systemImage: "pencil")
-                        }
-                    }
-                    if let onDelete {
-                        Button(role: .destructive) { onDelete() } label: {
-                            Label("Удалить", systemImage: "trash")
-                        }
-                    }
-                }
-
-                Divider()
-
-                if let shareURL {
-                    ShareLink(item: shareURL) {
-                        Label("Поделиться", systemImage: "square.and.arrow.up")
-                    }
-                    Button {
-                        UIPasteboard.general.string = shareURL.absoluteString
-                        AnixraHaptics.success()
-                    } label: {
-                        Label("Скопировать ссылку", systemImage: "link")
-                    }
-                }
-
-                if isSignedIn, isMuteAvailable, article.channel?.isCreator != true, let onMuteToggle {
-                    Button { onMuteToggle() } label: {
-                        Label(
-                            article.isMuted ? "Отменить скрытие записи" : "Скрыть запись",
-                            systemImage: article.isMuted ? "eye" : "eye.slash"
-                        )
-                    }
-                }
-
-                if isSignedIn, article.channel?.isCreator != true, let onReport {
-                    Divider()
-                    Button(role: .destructive) { onReport() } label: {
-                        Label("Пожаловаться", systemImage: "exclamationmark.triangle")
-                    }
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 34, height: 34)
-                    .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .disabled(isSubscribingChannel)
             }
-            .accessibilityLabel("Действия с записью")
+
+            articleMenu
         }
+    }
+
+    private var articleMenu: some View {
+        Menu {
+            Button {
+                AnixraHaptics.light()
+                onOpenArticle()
+            } label: {
+                Label("Открыть запись", systemImage: "doc.plaintext")
+            }
+
+            if isSignedIn, isPinAvailable, article.channel?.isAdministratorOrHigher == true {
+                Button {
+                    AnixraHaptics.light()
+                    onPinToggle?()
+                } label: {
+                    Label(
+                        article.isPinned ? "Открепить" : "Закрепить",
+                        systemImage: article.isPinned ? "pin.slash" : "pin"
+                    )
+                }
+            }
+
+            if let onShowVotes {
+                Button {
+                    AnixraHaptics.sheetPresent()
+                    onShowVotes()
+                } label: {
+                    Label("Оценили", systemImage: "hand.thumbsup")
+                }
+            }
+            if let onShowReposts {
+                Button {
+                    AnixraHaptics.sheetPresent()
+                    onShowReposts()
+                } label: {
+                    Label("Репостнули", systemImage: "arrow.2.squarepath")
+                }
+            }
+
+            if !article.text.isEmpty {
+                Button {
+                    UIPasteboard.general.string = article.text
+                    environment?.toast.success("Текст записи скопирован")
+                } label: {
+                    Label("Скопировать текст", systemImage: "doc.on.doc")
+                }
+            }
+
+            if isSignedIn, article.channel?.isAdministratorOrHigher == true {
+                Divider()
+                if let onEdit {
+                    Button { onEdit() } label: {
+                        Label("Редактировать", systemImage: "pencil")
+                    }
+                }
+                if let onDelete {
+                    Button(role: .destructive) { onDelete() } label: {
+                        Label("Удалить", systemImage: "trash")
+                    }
+                }
+            }
+
+            Divider()
+
+            if let shareURL {
+                ShareLink(item: shareURL) {
+                    Label("Поделиться", systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    UIPasteboard.general.string = shareURL.absoluteString
+                    environment?.toast.success("Ссылка скопирована")
+                } label: {
+                    Label("Скопировать ссылку", systemImage: "link")
+                }
+            }
+
+            if isSignedIn, isMuteAvailable, article.channel?.isCreator != true, let onMuteToggle {
+                Button { onMuteToggle() } label: {
+                    Label(
+                        article.isMuted ? "Отменить скрытие записи" : "Скрыть запись",
+                        systemImage: article.isMuted ? "eye" : "eye.slash"
+                    )
+                }
+            }
+
+            if isSignedIn, article.channel?.isCreator != true, let onReport {
+                Divider()
+                Button(role: .destructive) { onReport() } label: {
+                    Label("Пожаловаться", systemImage: "exclamationmark.triangle")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Действия с записью")
     }
 
     @ViewBuilder
@@ -786,20 +893,22 @@ struct CommunityArticleCard: View {
             }
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture { onOpenArticle() }
     }
 
     @ViewBuilder
     private func blockView(_ block: ArticleBlock) -> some View {
-        ArticleBlockView(block: block, isFeedPreview: !isExpanded) { tappedURL in
+        ArticleBlockView(
+            block: block,
+            isFeedPreview: !isExpanded,
+            onOpenArticle: onOpenArticle
+        ) { tappedURL in
             onOpenImage?(tappedURL, galleryURLs)
         }
     }
 
     private func expandToggleButton(isExpanded expanded: Bool) -> some View {
         Button {
-            AnixraHaptics.light()
+            AnixraHaptics.chipToggle(isSelected: !expanded)
             if expanded {
                 withAnimation(.snappy) { isExpanded = false }
             } else if article.document.blocks.count >= article.document.blockCount
@@ -812,8 +921,26 @@ struct CommunityArticleCard: View {
         } label: {
             Text(expanded ? "Скрыть до предпросмотра" : "Показать ещё")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.accentColor)
                 .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func signedAuthorPill(_ author: ProfileSnippet) -> some View {
+        Button {
+            AnixraHaptics.light()
+            onOpenAuthor?(author.id)
+        } label: {
+            HStack(spacing: 5) {
+                ProfileAvatar(url: author.avatarURL, animationURL: author.avatarAnimationURL, size: 16)
+                Text(author.login)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -821,21 +948,37 @@ struct CommunityArticleCard: View {
     private func repostPreviewCard(_ repost: CommunityArticle) -> some View {
         let preview = repost.previewSlice()
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.2.squarepath")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                ProfileAvatar(url: repost.channel?.avatarURL ?? repost.author?.avatarURL, size: 22)
-                Text(repost.channel?.title.isEmpty == false ? repost.channel!.title : (repost.author?.login ?? "Репост"))
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(AnixraFormatters.relativeDate(unixSeconds: repost.creationDate))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+            Button {
+                AnixraHaptics.light()
+                onOpenArticle()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.2.squarepath")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                    ProfileAvatar(
+                        url: repost.channel?.avatarURL ?? repost.author?.avatarURL,
+                        animationURL: repost.channel?.avatarAnimationURL ?? repost.author?.avatarAnimationURL,
+                        size: 22
+                    )
+                    Text(repost.channel?.title.isEmpty == false ? repost.channel!.title : (repost.author?.login ?? "Репост"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(AnixraFormatters.relativeDate(unixSeconds: repost.creationDate))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
+            .buttonStyle(.plain)
+
             ForEach(preview.blocks) { block in
-                ArticleBlockView(block: block, isFeedPreview: true) { tappedURL in
+                ArticleBlockView(
+                    block: block,
+                    isFeedPreview: true,
+                    onOpenArticle: onOpenArticle
+                ) { tappedURL in
                     onOpenImage?(tappedURL, galleryURLs)
                 }
             }
@@ -847,8 +990,6 @@ struct CommunityArticleCard: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.75)
         }
-        .contentShape(Rectangle())
-        .onTapGesture { onOpenArticle() }
     }
 
     private var footerRow: some View {
@@ -872,7 +1013,7 @@ struct CommunityArticleCard: View {
             .accessibilityLabel("Комментарии: \(article.commentCount)")
 
             Button {
-                AnixraHaptics.light()
+                AnixraHaptics.sheetPresent()
                 onRepost?()
             } label: {
                 HStack(spacing: 6) {
@@ -891,7 +1032,7 @@ struct CommunityArticleCard: View {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Button {
                     if article.vote == 1 {
                         AnixraHaptics.voteClear()
@@ -909,10 +1050,17 @@ struct CommunityArticleCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Не нравится")
 
-                Text("\(article.voteCount)")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(voteScoreColor)
-                    .contentTransition(.numericText())
+                Button {
+                    AnixraHaptics.sheetPresent()
+                    onShowVotes?()
+                } label: {
+                    Text("\(article.voteCount)")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(voteScoreColor)
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, 2)
+                }
+                .buttonStyle(.plain)
 
                 Button {
                     if article.vote == 2 {
@@ -937,10 +1085,11 @@ struct CommunityArticleCard: View {
 
     private func popularCommentPreview(_ comment: ReleaseComment) -> some View {
         Button {
+            AnixraHaptics.light()
             onOpenArticle()
         } label: {
             HStack(alignment: .top, spacing: 8) {
-                ProfileAvatar(url: comment.profile?.avatarURL, size: 22)
+                ProfileAvatar(url: comment.profile?.avatarURL, animationURL: comment.profile?.avatarAnimationURL, size: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(comment.profile?.login ?? "Комментарий")

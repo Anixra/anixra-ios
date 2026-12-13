@@ -106,14 +106,23 @@ protocol FeedAPI: Sendable {
     func channelArticles(channelId: Int, page: Int) async throws -> Page<CommunityArticle>
 }
 
-/// The notification inbox reads of DOCS_API §19. Every path is confirmed to
-/// exist (guest probe 03.12.2026: HTTP 200, `{"code":401}`), but no list has
-/// been read live yet — it needs an account. Delete/clear stay out: they are
-/// destructive and need an authorized test account.
+/// The notification inbox reads & mutations of DOCS_API §19 / `NotificationApi.java`.
 protocol NotificationsAPI: Sendable {
     func notifications(_ endpoint: NotificationEndpoint, page: Int) async throws -> NotificationPage
     func notificationCount() async throws -> NotificationCountResponse
     func markNotificationsRead() async throws -> APIResult
+    func deleteAllNotifications() async throws -> APIResult
+    func deleteNotification(kind: NotificationKind, id: Int) async throws -> APIResult
+}
+
+extension NotificationsAPI {
+    func deleteAllNotifications() async throws -> APIResult {
+        throw AnixartError.api(code: 401)
+    }
+
+    func deleteNotification(kind: NotificationKind, id: Int) async throws -> APIResult {
+        throw AnixartError.api(code: 401)
+    }
 }
 
 /// The download variant of `episode/target` (DOCS_API §20). Separate from

@@ -73,6 +73,7 @@ struct ReputationUpgradeSheet: View {
                             .frame(height: 8)
 
                             Button {
+                                AnixraHaptics.sheetPresent()
                                 showsHowToImprove = true
                             } label: {
                                 Text("Для улучшения профиля необходим \(requiredLevel)-й уровень репутации. ")
@@ -128,6 +129,7 @@ struct ReputationUpgradeSheet: View {
 
                     if isEligible {
                         Button {
+                            AnixraHaptics.primaryCTA()
                             Task { await createBlog() }
                         } label: {
                             HStack(spacing: 8) {
@@ -164,7 +166,7 @@ struct ReputationUpgradeSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showsHowToImprove) {
             ImproveReputationInfoSheet(requiredLevel: requiredLevel)
@@ -245,18 +247,62 @@ struct ImproveReputationInfoSheet: View {
     var requiredLevel: Int = 2
     @Environment(\.dismiss) private var dismiss
 
+    private var cards: [(icon: String, tint: Color, title: String, text: String)] {
+        [
+            (
+                "bolt.shield.fill",
+                .accentColor,
+                "Уровень рядом с никнеймом",
+                "У каждого пользователя существует свой уровень репутации, который отображается в профиле рядом с никнеймом. Он может как повышаться, так и понижаться в зависимости от действий в сообществе."
+            ),
+            (
+                "arrow.up.heart.fill",
+                .green,
+                "Как повысить уровень",
+                "Оставляйте полезные комментарии к релизам, собирайте интересные коллекции и заводите новых друзей. В случае токсичного поведения и нарушений правил уровень может снижаться."
+            ),
+            (
+                "sparkles",
+                .orange,
+                "Бонусы со \(requiredLevel)-го уровня",
+                "Достигнув \(requiredLevel)-го уровня репутации, вы сможете улучшить профиль, открыть личный блог, создавать каналы и ставить обложку — эти возможности останутся навсегда, даже если уровень снизится."
+            ),
+            (
+                "slider.horizontal.3",
+                .blue,
+                "Лимиты сообщества",
+                "Текущий уровень репутации влияет на доступные лимиты: например, количество создаваемых записей, коллекций и комментариев."
+            ),
+        ]
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("У каждого пользователя существует свой уровень репутации, который отображается в профиле рядом с никнеймом. Он может как повышаться, так и понижаться в зависимости от определённых действий.")
-                    Text("Чтобы повысить уровень репутации, достаточно оставлять полезные комментарии к релизам, создавать интересные коллекции и заводить новых друзей. Однако в случае токсичного поведения уровень также может понижаться.")
-                    Text("После того как ты достигнешь \(requiredLevel)-го уровня репутации, ты сможешь улучшить свой профиль и получить ряд преимуществ, которые в дальнейшем останутся с тобой даже в случае, если уровень понизится.")
-                    Text("А ещё текущий уровень репутации влияет на доступные лимиты, например такие, как количество создаваемых записей, коллекций и комментариев.")
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(cards, id: \.title) { card in
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: card.icon)
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(card.tint)
+                                .frame(width: 32, height: 32)
+                                .background(card.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(card.title)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(card.text)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .lineSpacing(3)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .anixraCardSurface(cornerRadius: 16)
+                    }
                 }
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-                .padding(20)
+                .padding(16)
             }
             .navigationTitle("Как повысить репутацию")
             .navigationBarTitleDisplayMode(.inline)
@@ -266,7 +312,7 @@ struct ImproveReputationInfoSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 }
@@ -824,7 +870,7 @@ struct ChannelInfoSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 }
@@ -1313,7 +1359,7 @@ struct EntityReportSheet: View {
             }
             .task { await loadReasons() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 

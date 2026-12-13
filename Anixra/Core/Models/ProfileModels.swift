@@ -93,6 +93,7 @@ struct ProfileDetail: Decodable, Sendable, Identifiable {
     var preferredThemes: [ProfilePreference]
 
     var avatarURL: URL? { URL(string: avatar) }
+    var avatarAnimationURL: URL? { avatarAnimation.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
     var themeBackgroundURL: URL? { themeBackgroundUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
 
     /// The five Anixart list states, in the order the official profile shows
@@ -368,14 +369,45 @@ struct ProfileSnippet: Codable, Sendable, Identifiable, Hashable {
     var id: Int
     var login: String
     var avatar: String
+    var avatarAnimation: String?
+    var badgeName: String?
+    var badgeURL: String?
 
     var avatarURL: URL? { URL(string: avatar) }
+    var avatarAnimationURL: URL? { avatarAnimation.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
+    var badgeImageURL: URL? { badgeURL.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
+
+    enum CodingKeys: String, CodingKey {
+        case id, login, avatar
+        case avatarAnimation = "avatar_animation"
+        case badgeName = "badge_name"
+        case badgeURL = "badge_url"
+    }
+
+    init(
+        id: Int,
+        login: String,
+        avatar: String,
+        avatarAnimation: String? = nil,
+        badgeName: String? = nil,
+        badgeURL: String? = nil
+    ) {
+        self.id = id
+        self.login = login
+        self.avatar = avatar
+        self.avatarAnimation = avatarAnimation
+        self.badgeName = badgeName
+        self.badgeURL = badgeURL
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.decodeLossyInt(forKey: .id)
         login = c.decodeLossyString(forKey: .login)
         avatar = c.decodeLossyString(forKey: .avatar)
+        avatarAnimation = try? c.decodeIfPresent(String.self, forKey: .avatarAnimation)
+        badgeName = try? c.decodeIfPresent(String.self, forKey: .badgeName)
+        badgeURL = try? c.decodeIfPresent(String.self, forKey: .badgeURL)
     }
 }
 

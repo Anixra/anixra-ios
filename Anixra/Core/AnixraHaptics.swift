@@ -15,6 +15,7 @@ enum AnixraHaptics {
     private static let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
     private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
     private static let lightGenerator = UIImpactFeedbackGenerator(style: .light)
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
     private static let notificationGenerator = UINotificationFeedbackGenerator()
 
     private static func fire(_ generator: UIImpactFeedbackGenerator, intensity: CGFloat) {
@@ -60,14 +61,40 @@ enum AnixraHaptics {
         fire(rigidGenerator, intensity: 0.92)
     }
 
+    /// Pushing onto a detail screen (release card, collection, article, profile, channel, settings).
+    static func navigationTap() {
+        fire(lightGenerator, intensity: 0.56)
+    }
+
     /// Sub-tab / glass segmented pill / filter chip switch (gentler than the main dock).
     static func tabSwitch() {
         fire(rigidGenerator, intensity: 0.56)
     }
 
+    /// Filter chips, showcase sections, schedule day pills, sort options, and scope switches.
+    static func chipToggle(isSelected: Bool = true) {
+        guard isEnabled else { return }
+        if isSelected {
+            selectionGenerator.selectionChanged()
+            selectionGenerator.prepare()
+        } else {
+            fire(softGenerator, intensity: 0.40)
+        }
+    }
+
+    /// Subtle magnetic snap for "Интересное" carousel cards and full-screen gallery pages.
+    static func carouselSnap() {
+        fire(softGenerator, intensity: 0.54)
+    }
+
     // MARK: - Semantic Content Actions
 
-    /// Upvote, add to favorites, subscribe.
+    /// Primary capsule CTAs ("Смотреть", "Продолжить", "Подписаться", "Добавить в друзья").
+    static func primaryCTA() {
+        fire(mediumGenerator, intensity: 0.84)
+    }
+
+    /// Upvote, subscribe confirmation.
     static func voteUp() {
         fire(mediumGenerator, intensity: 0.76)
     }
@@ -82,9 +109,47 @@ enum AnixraHaptics {
         fire(softGenerator, intensity: 0.42)
     }
 
-    /// Saving a release into a bookmark list.
+    /// Toggling release or collection favorites.
+    static func favoriteToggle(isFavorite: Bool) {
+        if isFavorite {
+            fire(rigidGenerator, intensity: 0.82)
+        } else {
+            fire(softGenerator, intensity: 0.42)
+        }
+    }
+
+    /// Saving a release into a bookmark list (or clearing it).
     static func bookmark() {
         fire(mediumGenerator, intensity: 0.78)
+    }
+
+    /// Setting or removing a bookmark status.
+    static func bookmarkChange(added: Bool) {
+        if added {
+            fire(mediumGenerator, intensity: 0.78)
+        } else {
+            fire(softGenerator, intensity: 0.44)
+        }
+    }
+
+    /// Opening rich modal sheets, menus, or info popups.
+    static func sheetPresent() {
+        fire(softGenerator, intensity: 0.46)
+    }
+
+    /// Opening menus or pickers.
+    static func menuOpen() {
+        fire(softGenerator, intensity: 0.46)
+    }
+
+    /// Copying text, URLs, or invoking share confirmations.
+    static func copyOrShare() {
+        fire(rigidGenerator, intensity: 0.68)
+    }
+
+    /// Revealing an inline spoiler block or spoiler comment.
+    static func spoilerReveal() {
+        fire(softGenerator, intensity: 0.52)
     }
 
     /// 1...5 star release rating: subtly scales reward feel with star count.
@@ -112,7 +177,7 @@ enum AnixraHaptics {
     // MARK: - General Primitives
 
     static func selection() {
-        tabSwitch()
+        chipToggle(isSelected: true)
     }
 
     static func light() {
@@ -121,6 +186,12 @@ enum AnixraHaptics {
 
     static func medium() {
         fire(mediumGenerator, intensity: 0.85)
+    }
+
+    static func warning() {
+        guard isEnabled else { return }
+        notificationGenerator.notificationOccurred(.warning)
+        notificationGenerator.prepare()
     }
 
     static func success() {

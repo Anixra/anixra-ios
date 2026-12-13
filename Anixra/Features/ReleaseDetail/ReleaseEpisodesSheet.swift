@@ -155,7 +155,7 @@ struct ReleaseEpisodesSheet: View {
                     }
                 }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .task {
             if model == nil {

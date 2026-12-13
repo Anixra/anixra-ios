@@ -492,12 +492,11 @@ struct SearchTabView: View {
                     }
                     .accessibilityLabel("Фильтры")
                 }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(value: AppRoute.profile(nil)) {
-                        ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
-                    }
-                    .accessibilityLabel("Профиль")
+                    ToolbarProfileButton()
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .appRouteDestinations()
         }

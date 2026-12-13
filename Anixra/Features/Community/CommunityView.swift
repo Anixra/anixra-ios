@@ -270,6 +270,19 @@ final class CommunityViewModel {
         }
     }
 
+    func subscribeFromArticleFeed(channelID: Int, title: String) async {
+        guard let richAPI, !subscribingChannelIDs.contains(channelID) else { return }
+        subscribingChannelIDs.insert(channelID)
+        defer { subscribingChannelIDs.remove(channelID) }
+        do {
+            _ = try await richAPI.subscribeChannel(id: channelID)
+            await loadSubscriptions(force: true)
+            actionNotice = title.isEmpty ? "Подписка оформлена" : "Вы подписались на «\(title)»"
+        } catch {
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
     // MARK: - Feed Post Mutations
 
     func toggleVote(article: CommunityArticle, targetVote: Int) async {
@@ -478,18 +491,18 @@ struct CommunityView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    AnixraHaptics.light()
                     environment.openSearch(scope: .articles)
                 } label: {
                     Image(systemName: "magnifyingglass")
                 }
                 .accessibilityLabel("Поиск по ленте")
             }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: AppRoute.profile(nil)) {
-                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
-                }
-                .accessibilityLabel("Профиль")
+                ToolbarProfileButton()
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .task {
             if model == nil {
@@ -615,27 +628,15 @@ struct CommunityView: View {
         } message: {
             Text("Запись будет удалена без возможности восстановления.")
         }
-        .alert(
-            "Лента",
-            isPresented: Binding(
-                get: { model?.actionError != nil },
-                set: { if !$0 { model?.actionError = nil } }
-            )
-        ) {
-            Button("OK") { model?.actionError = nil }
-        } message: {
-            Text(model?.actionError ?? "")
+        .onChange(of: model?.actionError) { _, newValue in
+            guard let newValue, !newValue.isEmpty else { return }
+            environment.toast.error(newValue)
+            model?.actionError = nil
         }
-        .alert(
-            "Готово",
-            isPresented: Binding(
-                get: { model?.actionNotice != nil },
-                set: { if !$0 { model?.actionNotice = nil } }
-            )
-        ) {
-            Button("OK") { model?.actionNotice = nil }
-        } message: {
-            Text(model?.actionNotice ?? "")
+        .onChange(of: model?.actionNotice) { _, newValue in
+            guard let newValue, !newValue.isEmpty else { return }
+            environment.toast.success(newValue)
+            model?.actionNotice = nil
         }
     }
 
@@ -752,9 +753,22 @@ struct CommunityView: View {
                         isPinAvailable: false,
                         isMuteAvailable: true,
                         isSignedIn: environment.session.isSignedIn,
+                        isSubscribeAvailable: pageTab == .fresh
+                            && environment.session.isSignedIn
+                            && article.channel != nil
+                            && article.channel?.isBlog != true
+                            && !model.subscriptions.contains(where: { $0.id == article.channel?.id }),
+                        isSubscribingChannel: article.channel.map { model.subscribingChannelIDs.contains($0.id) } ?? false,
                         onOpenArticle: { environment.router.push(.article(article.id)) },
                         onOpenChannel: { id in environment.router.push(.channel(id)) },
                         onOpenAuthor: { id in environment.router.push(.profile(id)) },
+                        onSubscribeChannel: {
+                            if let channel = article.channel {
+                                Task {
+                                    await model.subscribeFromArticleFeed(channelID: channel.id, title: channel.title)
+                                }
+                            }
+                        },
                         onOpenImage: { tapped, gallery in
                             lightboxImages = gallery
                             lightboxIndex = gallery.firstIndex(of: tapped) ?? 0
@@ -844,7 +858,7 @@ struct CommunityView: View {
                         } label: {
                             VStack(spacing: 6) {
                                 ZStack(alignment: .topLeading) {
-                                    ProfileAvatar(url: channel.avatarURL, size: 60)
+                                    ProfileAvatar(url: channel.avatarURL, animationURL: channel.avatarAnimationURL, size: 60)
                                         .overlay {
                                             if isSelected {
                                                 Circle()
@@ -931,7 +945,7 @@ struct CommunityView: View {
                 HStack(spacing: 12) {
                     NavigationLink(value: AppRoute.channel(channel.id)) {
                         HStack(spacing: 10) {
-                            ProfileAvatar(url: channel.avatarURL, size: 42)
+                            ProfileAvatar(url: channel.avatarURL, animationURL: channel.avatarAnimationURL, size: 42)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(channel.title)
                                     .font(.subheadline.weight(.semibold))
@@ -971,7 +985,11 @@ struct CommunityView: View {
             if let blog = model.myBlog {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
-                        ProfileAvatar(url: blog.avatarURL ?? environment.session.profile.flatMap { URL(string: $0.avatar) }, size: 48)
+                        ProfileAvatar(
+                            url: blog.avatarURL ?? environment.session.profile.flatMap { URL(string: $0.avatar) },
+                            animationURL: blog.avatarAnimationURL,
+                            size: 48
+                        )
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Личный блог")
                                 .font(.caption.weight(.semibold))
@@ -1116,7 +1134,7 @@ struct CommunityView: View {
                 ForEach(model.ownChannels) { channel in
                     NavigationLink(value: AppRoute.channel(channel.id)) {
                         HStack(spacing: 12) {
-                            ProfileAvatar(url: channel.avatarURL, size: 48)
+                            ProfileAvatar(url: channel.avatarURL, animationURL: channel.avatarAnimationURL, size: 48)
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 5) {
                                     Text(channel.title)
@@ -1171,17 +1189,31 @@ struct CommunityView: View {
         if model.tab == .manage {
             handleCreateChannelTapped(model: model)
         } else if model.myBlog != nil || !model.ownChannels.isEmpty || model.myRatingScore >= 2 {
+            AnixraHaptics.light()
             editorMode = .create(model.selectedChannelFilter?.isAdministratorOrHigher == true ? model.selectedChannelFilter : model.myBlog)
         } else {
-            showsReputationUpgrade = true
+            environment.toast.warning(
+                "Нужен 2-й уровень репутации",
+                subtitle: "Чтобы публиковать записи, улучшите профиль.",
+                actionTitle: "Подробнее"
+            ) {
+                showsReputationUpgrade = true
+            }
         }
     }
 
     private func handleCreateChannelTapped(model: CommunityViewModel) {
         if model.myBlog != nil || model.myRatingScore >= 2 {
+            AnixraHaptics.light()
             showsCreateChannel = true
         } else {
-            showsReputationUpgrade = true
+            environment.toast.warning(
+                "Нужен 2-й уровень репутации",
+                subtitle: "Создание каналов открывается со 2-го уровня.",
+                actionTitle: "Подробнее"
+            ) {
+                showsReputationUpgrade = true
+            }
         }
     }
 
@@ -1218,7 +1250,11 @@ struct ArticleSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
-                        ProfileAvatar(url: article.channel?.avatarURL ?? article.author?.avatarURL, size: 40)
+                        ProfileAvatar(
+                            url: article.channel?.avatarURL ?? article.author?.avatarURL,
+                            animationURL: article.channel?.avatarAnimationURL ?? article.author?.avatarAnimationURL,
+                            size: 40
+                        )
                         VStack(alignment: .leading, spacing: 2) {
                             Text(article.channel?.title.isEmpty == false ? article.channel!.title : (article.author?.login ?? "Сообщество")).font(.headline)
                             if let author = article.author, article.channel != nil {

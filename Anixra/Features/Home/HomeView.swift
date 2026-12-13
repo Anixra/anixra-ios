@@ -401,12 +401,11 @@ struct HomeView: View {
                     ? "Уведомления, непрочитанных: \(environment.notifications.unread)"
                     : "Уведомления")
             }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: AppRoute.profile(nil)) {
-                    ProfileAvatar(url: environment.session.profile.flatMap { URL(string: $0.avatar) })
-                }
-                .accessibilityLabel("Профиль")
+                ToolbarProfileButton()
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .sheet(isPresented: $showCustomFilters) {
             HomeCustomTabSheet(

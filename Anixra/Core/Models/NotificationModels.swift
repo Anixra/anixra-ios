@@ -70,6 +70,21 @@ enum NotificationKind: String, Sendable, Hashable, CaseIterable {
     case articleComment
     case myArticle
     case relatedRelease
+
+    /// Exact delete GET endpoint verified against `NotificationApi.java` (lines 42–67).
+    func deletePath(id: Int) -> String {
+        switch self {
+        case .friend: "notification/friend/delete/\(id)"
+        case .episode: "notification/episode/delete/\(id)"
+        case .releaseComment: "notification/releaseComment/delete/\(id)"
+        case .collectionComment: "notification/collectionComment/delete/\(id)"
+        case .myCollection: "notification/my/collection/comment/delete/\(id)"
+        case .article: "notification/article/delete/\(id)"
+        case .articleComment: "notification/articleComment/delete/\(id)"
+        case .myArticle: "notification/my/article/comment/delete/\(id)"
+        case .relatedRelease: "notification/related/release/delete/\(id)"
+        }
+    }
 }
 
 /// The endpoints of §19. `all` is the polymorphic feed; the rest are the

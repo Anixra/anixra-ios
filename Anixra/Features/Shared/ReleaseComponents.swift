@@ -210,31 +210,77 @@ struct SectionTitle: View {
     }
 }
 
-/// The signed-in avatar, or the system person glyph for a guest. Used in the
-/// navigation bar, where it is the only entry to the profile page.
-///
-/// This is just the image clipped to a circle. A material disc behind it plus
-/// a hand-drawn stroke made a second circle inside the toolbar button's own
-/// shape; iOS 26 already draws the button, so the avatar never adds a ring.
-/// The decorative ring stays in the profile header, where it belongs.
+/// The signed-in avatar, or the system person glyph for a guest.
+/// Supports static images, animated GIF/WebP (`url`), and animated MP4 (`animationURL`)
+/// while automatically pausing when Power Saving or Reduce Motion is enabled.
 struct ProfileAvatar: View {
     let url: URL?
+    var animationURL: URL? = nil
     var size: CGFloat = 26
+    var allowsAnimation: Bool = true
+
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var motionAllowed: Bool {
+        allowsAnimation && !reduceMotion && !(environment?.settings.isPowerSavingActive ?? false)
+    }
 
     var body: some View {
         Group {
-            if let url {
-                PosterImage(url: url)
-                    .clipShape(Circle())
+            if url != nil || (motionAllowed && animationURL != nil) {
+                ZStack {
+                    if let url {
+                        AnimatedOrStaticImage(
+                            url: url,
+                            allowsAnimation: allowsAnimation && animationURL == nil,
+                            maxPixelSize: max(128, size * 3)
+                        )
+                    } else {
+                        Color.secondary.opacity(0.18)
+                    }
+                    if motionAllowed, let animationURL {
+                        LoopingMediaVideoView(url: animationURL)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .clipShape(Circle())
             } else {
-                Image(systemName: "person.crop.circle")
+                Image(systemName: "person.crop.circle.fill")
                     .resizable()
                     .scaledToFit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary.opacity(0.85))
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// App Store-inspired large (`36pt`) top-bar profile button rendered without
+/// a padded toolbar glass container via `.sharedBackgroundVisibility(.hidden)`.
+struct ToolbarProfileButton: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let profile = environment.session.profile
+        NavigationLink(value: AppRoute.profile(nil)) {
+            ProfileAvatar(
+                url: profile?.avatarURL,
+                animationURL: profile?.avatarAnimationURL,
+                size: 36
+            )
+            .overlay {
+                Circle()
+                    .strokeBorder(
+                        Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.14),
+                        lineWidth: 1.0
+                    )
+            }
+            .contentShape(Circle())
+        }
+        .accessibilityLabel("Профиль")
     }
 }
 

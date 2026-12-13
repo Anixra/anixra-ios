@@ -22,6 +22,7 @@ final class ProfileViewModel {
     private(set) var blogArticles: [CommunityArticle] = []
     private(set) var hasMoreBlogArticles = false
     private(set) var isLoadingMoreBlog = false
+    private(set) var isSubscribingBlog = false
     private var blogNextPage = 0
 
     private(set) var isMyProfile = false
@@ -110,6 +111,30 @@ final class ProfileViewModel {
 
     func recordCreatedBlog(_ channel: FeedChannel) {
         blogChannel = channel
+    }
+
+    func toggleSubscribeBlog() async {
+        guard var blog = blogChannel, !isSubscribingBlog else { return }
+        isSubscribingBlog = true
+        defer { isSubscribingBlog = false }
+        let wasSubscribed = blog.isSubscribed
+        blog.isSubscribed = !wasSubscribed
+        blog.subscriberCount = max(0, blog.subscriberCount + (wasSubscribed ? -1 : 1))
+        blogChannel = blog
+        do {
+            if wasSubscribed {
+                _ = try await api.unsubscribeChannel(id: blog.id)
+                actionNotice = "Вы отписались от блога"
+            } else {
+                _ = try await api.subscribeChannel(id: blog.id)
+                actionNotice = "Вы подписались на блог"
+            }
+        } catch {
+            blog.isSubscribed = wasSubscribed
+            blog.subscriberCount = max(0, blog.subscriberCount + (wasSubscribed ? 1 : -1))
+            blogChannel = blog
+            actionError = descriptiveMessage(for: error)
+        }
     }
 
     // MARK: - Friends & Moderation
@@ -464,15 +489,15 @@ struct ProfileView: View {
             .sheet(item: $sheet) { item in
                 sheetView(for: item)
             }
-            .alert("Профиль", isPresented: actionErrorPresentedBinding) {
-                Button("OK") { model?.actionError = nil }
-            } message: {
-                Text(model?.actionError ?? "")
+            .onChange(of: model?.actionError) { _, newValue in
+                guard let newValue, !newValue.isEmpty else { return }
+                environment.toast.error(newValue)
+                model?.actionError = nil
             }
-            .alert("Готово", isPresented: actionNoticePresentedBinding) {
-                Button("OK") { model?.actionNotice = nil }
-            } message: {
-                Text(model?.actionNotice ?? "")
+            .onChange(of: model?.actionNotice) { _, newValue in
+                guard let newValue, !newValue.isEmpty else { return }
+                environment.toast.success(newValue)
+                model?.actionNotice = nil
             }
     }
 
@@ -570,14 +595,6 @@ struct ProfileView: View {
 
     private var deletePostPresentedBinding: Binding<Bool> {
         Binding(get: { deletePostCandidate != nil }, set: { if !$0 { deletePostCandidate = nil } })
-    }
-
-    private var actionErrorPresentedBinding: Binding<Bool> {
-        Binding(get: { model?.actionError != nil }, set: { if !$0 { model?.actionError = nil } })
-    }
-
-    private var actionNoticePresentedBinding: Binding<Bool> {
-        Binding(get: { model?.actionNotice != nil }, set: { if !$0 { model?.actionNotice = nil } })
     }
 
     private func handlePickedAvatar(_ item: PhotosPickerItem?) {
@@ -799,7 +816,7 @@ struct ProfileView: View {
     private func heroHeader(_ detail: ProfileDetail, model: ProfileViewModel) -> some View {
         VStack(spacing: 12) {
             if let coverURL = model.blogChannel?.coverURL {
-                heroCoverBanner(coverURL)
+                heroCoverBanner(coverURL, animationURL: model.blogChannel?.coverAnimationURL)
             }
             heroAvatarButton(detail, hasCover: model.blogChannel?.coverURL != nil)
             VStack(spacing: 7) {
@@ -822,9 +839,10 @@ struct ProfileView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func heroCoverBanner(_ coverURL: URL) -> some View {
+    private func heroCoverBanner(_ coverURL: URL, animationURL: URL? = nil) -> some View {
         ZStack(alignment: .bottomTrailing) {
             Button {
+                AnixraHaptics.light()
                 lightboxImages = [coverURL.absoluteString]
                 lightboxIndex = 0
             } label: {
@@ -832,7 +850,13 @@ struct ProfileView: View {
                     .frame(height: 210)
                     .frame(maxWidth: .infinity)
                     .overlay {
-                        PosterImage(url: coverURL)
+                        AnimatedOrStaticImage(url: coverURL, maxPixelSize: 900)
+                    }
+                    .overlay {
+                        if let animationURL, !environment.settings.isPowerSavingActive {
+                            LoopingMediaVideoView(url: animationURL)
+                                .allowsHitTesting(false)
+                        }
                     }
                     .overlay {
                         LinearGradient(
@@ -929,7 +953,7 @@ struct ProfileView: View {
 
     private func heroAvatarBadgeView(_ detail: ProfileDetail) -> some View {
         ZStack(alignment: .bottomTrailing) {
-            ProfileAvatar(url: detail.avatarURL, size: 104)
+            ProfileAvatar(url: detail.avatarURL, animationURL: detail.avatarAnimationURL, size: 104)
                 .overlay {
                     Circle()
                         .stroke(Color(uiColor: .systemBackground).opacity(0.9), lineWidth: 3)
@@ -1808,15 +1832,41 @@ struct ProfileView: View {
     private func blogSection(_ detail: ProfileDetail, model: ProfileViewModel) -> some View {
         if let blog = model.blogChannel {
             LazyVStack(alignment: .leading, spacing: 12) {
-                HStack {
+                HStack(spacing: 8) {
                     Text("Записи блога")
                         .font(.title3.weight(.bold))
                     Spacer()
                     if isOwnProfile {
                         Button {
+                            AnixraHaptics.light()
                             sheet = .createBlogPost(blog)
                         } label: {
                             Label("Написать", systemImage: "square.and.pencil")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    } else {
+                        if environment.session.isSignedIn {
+                            Button {
+                                if blog.isSubscribed {
+                                    AnixraHaptics.voteClear()
+                                } else {
+                                    AnixraHaptics.primaryCTA()
+                                }
+                                Task { await model.toggleSubscribeBlog() }
+                            } label: {
+                                Text(blog.isSubscribed ? "Вы подписаны" : "Подписаться")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(blog.isSubscribed ? .secondary : Color.accentColor)
+                            .controlSize(.small)
+                            .disabled(model.isSubscribingBlog)
+                        }
+
+                        NavigationLink(value: AppRoute.channel(blog.id)) {
+                            Text("Блог")
                                 .font(.caption.weight(.semibold))
                         }
                         .buttonStyle(.bordered)
@@ -2358,7 +2408,7 @@ private struct ProfileBlockListSheet: View {
             }
             .task { await load() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 
     private func load() async {
@@ -2445,7 +2495,7 @@ private struct ProfileLoginHistorySheet: View {
             }
             .task { await load() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 
     private func load() async {
@@ -2522,7 +2572,7 @@ private struct ProfileHealthSheet: View {
             }
             .task { await load() }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
     }
 
     private func load() async {

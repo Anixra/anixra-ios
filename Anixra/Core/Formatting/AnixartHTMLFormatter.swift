@@ -2,13 +2,29 @@ import Foundation
 import SwiftUI
 
 /// Safe, pure-Swift inline HTML to `AttributedString` converter for Anixart
-/// article blocks (`<b>`, `<i>`, `<u>`, `<s>`, `<code>`, `<a href>`, `<br>`, `<p>`).
-/// Unknown tags are stripped cleanly; markup is never executed.
+/// article blocks (`<b>`, `<i>`, `<u>`, `<s>`, `<code>`, `<spoiler>`, `<a href>`, `<br>`, `<p>`),
+/// also supporting Markdown/Telegram `||spoiler||` and clickable `#hashtag` links.
 enum AnixartHTMLFormatter {
-    static func attributedString(from rawHTML: String) -> AttributedString {
+    static func containsSpoiler(_ rawHTML: String) -> Bool {
+        let lower = rawHTML.lowercased()
+        if lower.contains("<spoiler") || lower.contains("<tg-spoiler") || lower.contains("spoiler") {
+            if lower.contains("<spoiler") || lower.contains("<tg-spoiler") || lower.contains("class=\"spoiler\"") || lower.contains("class='spoiler'") {
+                return true
+            }
+        }
+        if rawHTML.contains("||"),
+           let regex = try? NSRegularExpression(pattern: #"\|\|[^\n|]{1,400}?\|\|"#),
+           regex.firstMatch(in: rawHTML, range: NSRange(rawHTML.startIndex..., in: rawHTML)) != nil {
+            return true
+        }
+        return false
+    }
+
+    static func attributedString(from rawHTML: String, revealSpoilers: Bool = true) -> AttributedString {
         guard !rawHTML.isEmpty else { return AttributedString() }
-        // Fast path when there are no HTML tags or entities.
-        if !rawHTML.contains("<") && !rawHTML.contains("&") {
+        let hasInlineSpoilerSyntax = rawHTML.contains("||")
+        // Fast path when there are no HTML tags, entities, or inline ||spoiler|| tokens.
+        if !rawHTML.contains("<") && !rawHTML.contains("&") && !hasInlineSpoilerSyntax {
             return applyHashtagLinks(to: AttributedString(rawHTML))
         }
 
@@ -18,12 +34,11 @@ enum AnixartHTMLFormatter {
         var isUnderline = false
         var isStrike = false
         var isCode = false
+        var spoilerDepth = 0
         var activeLink: URL?
 
-        func appendSegment(_ text: String) {
-            let decoded = decodeEntities(text)
-            guard !decoded.isEmpty else { return }
-            var piece = AttributedString(decoded)
+        func makePiece(_ text: String, maskedAsSpoiler: Bool) -> AttributedString {
+            var piece = AttributedString(text)
             var intent: InlinePresentationIntent = []
             if isBold { intent.insert(.stronglyEmphasized) }
             if isItalic { intent.insert(.emphasized) }
@@ -37,12 +52,45 @@ enum AnixartHTMLFormatter {
             if isStrike {
                 piece.strikethroughStyle = .single
             }
-            if let activeLink {
+            if maskedAsSpoiler && !revealSpoilers {
+                piece.foregroundColor = Color.clear
+                piece.backgroundColor = Color.secondary.opacity(0.32)
+            } else if let activeLink {
                 piece.link = activeLink
             }
-            result.append(piece)
+            return piece
         }
 
+        func appendSegment(_ text: String) {
+            let decoded = decodeEntities(text)
+            guard !decoded.isEmpty else { return }
+
+            if spoilerDepth == 0 && activeLink == nil && decoded.contains("||"),
+               let regex = try? NSRegularExpression(pattern: #"\|\|([^\n|]{1,400}?)\|\|"#) {
+                let ns = decoded as NSString
+                let matches = regex.matches(in: decoded, range: NSRange(location: 0, length: ns.length))
+                if !matches.isEmpty {
+                    var cursor = 0
+                    for match in matches {
+                        if match.range.location > cursor {
+                            let prefix = ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+                            result.append(makePiece(prefix, maskedAsSpoiler: false))
+                        }
+                        let inner = ns.substring(with: match.range(at: 1))
+                        result.append(makePiece(inner, maskedAsSpoiler: true))
+                        cursor = match.range.location + match.range.length
+                    }
+                    if cursor < ns.length {
+                        result.append(makePiece(ns.substring(from: cursor), maskedAsSpoiler: false))
+                    }
+                    return
+                }
+            }
+
+            result.append(makePiece(decoded, maskedAsSpoiler: spoilerDepth > 0))
+        }
+
+        var spanTypesStack: [Bool] = []
         var index = rawHTML.startIndex
         while index < rawHTML.endIndex {
             if rawHTML[index] == "<", let close = rawHTML[index...].firstIndex(of: ">") {
@@ -76,6 +124,18 @@ enum AnixartHTMLFormatter {
                     isCode = true
                 } else if lower == "/code" {
                     isCode = false
+                } else if lower == "spoiler" || lower == "tg-spoiler" {
+                    spoilerDepth += 1
+                } else if lower == "/spoiler" || lower == "/tg-spoiler" {
+                    spoilerDepth = max(0, spoilerDepth - 1)
+                } else if lower == "span" || lower.hasPrefix("span ") {
+                    let isSpoilerSpan = lower.contains("spoiler")
+                    spanTypesStack.append(isSpoilerSpan)
+                    if isSpoilerSpan { spoilerDepth += 1 }
+                } else if lower == "/span" {
+                    if let wasSpoiler = spanTypesStack.popLast(), wasSpoiler {
+                        spoilerDepth = max(0, spoilerDepth - 1)
+                    }
                 } else if lower.hasPrefix("a ") || lower == "a" {
                     activeLink = extractHref(from: tagContent)
                 } else if lower == "/a" {
@@ -123,7 +183,13 @@ enum AnixartHTMLFormatter {
     }
 
     static func plainText(from rawHTML: String) -> String {
-        String(attributedString(from: rawHTML).characters)
+        String(attributedString(from: rawHTML, revealSpoilers: true).characters)
+    }
+
+    static func hasInlineLinks(_ rawHTML: String) -> Bool {
+        let lower = rawHTML.lowercased()
+        if lower.contains("<a ") { return true }
+        return rawHTML.contains("#")
     }
 
     static func decodeEntities(_ text: String) -> String {

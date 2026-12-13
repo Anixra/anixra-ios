@@ -284,6 +284,9 @@ struct RootTabView: View {
                 )
             }
         }
+        .overlay {
+            AnixraGlassToastOverlay()
+        }
         .onChange(of: router.tab) { _, newTab in
             AnixraHaptics.dockTab(isSearch: newTab == .search)
         }
@@ -377,6 +380,11 @@ struct AppNavigation<Content: View>: View {
             content
                 .toolbarVisibility(.visible, for: .tabBar)
                 .appRouteDestinations()
+        }
+        .onChange(of: pathBinding.wrappedValue.count) { oldCount, newCount in
+            if newCount > oldCount {
+                AnixraHaptics.navigationTap()
+            }
         }
         .task {
             guard automation, pathBinding.wrappedValue.isEmpty else { return }

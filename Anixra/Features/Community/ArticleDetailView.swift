@@ -460,27 +460,15 @@ struct ArticleDetailView: View {
         } message: {
             Text("Запись будет удалена без возможности восстановления.")
         }
-        .alert(
-            "Запись",
-            isPresented: Binding(
-                get: { model?.actionError != nil },
-                set: { if !$0 { model?.actionError = nil } }
-            )
-        ) {
-            Button("OK") { model?.actionError = nil }
-        } message: {
-            Text(model?.actionError ?? "")
+        .onChange(of: model?.actionError) { _, newValue in
+            guard let newValue, !newValue.isEmpty else { return }
+            environment.toast.error(newValue)
+            model?.actionError = nil
         }
-        .alert(
-            "Готово",
-            isPresented: Binding(
-                get: { model?.actionNotice != nil },
-                set: { if !$0 { model?.actionNotice = nil } }
-            )
-        ) {
-            Button("OK") { model?.actionNotice = nil }
-        } message: {
-            Text(model?.actionNotice ?? "")
+        .onChange(of: model?.actionNotice) { _, newValue in
+            guard let newValue, !newValue.isEmpty else { return }
+            environment.toast.success(newValue)
+            model?.actionNotice = nil
         }
         .fullScreenCover(isPresented: Binding(
             get: { selectedImageIndex != nil },
@@ -639,7 +627,7 @@ struct ArticleDetailView: View {
                     : .channel(channel.id)
                 NavigationLink(value: destination) {
                     HStack(spacing: 10) {
-                        ProfileAvatar(url: channel.avatarURL, size: 42)
+                        ProfileAvatar(url: channel.avatarURL, animationURL: channel.avatarAnimationURL, size: 42)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 4) {
                                 Text(channel.title.isEmpty ? (article.author?.login ?? "Канал") : channel.title)
@@ -649,6 +637,11 @@ struct ArticleDetailView: View {
                                     Image(systemName: "checkmark.seal.fill")
                                         .font(.caption)
                                         .foregroundStyle(Color.accentColor)
+                                }
+                                if let badgeURL = channel.badgeImageURL ?? article.author?.badgeImageURL {
+                                    PosterImage(url: badgeURL)
+                                        .frame(width: 18, height: 18)
+                                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                                 }
                             }
                             HStack(spacing: 6) {
@@ -691,7 +684,11 @@ struct ArticleDetailView: View {
                     Image(systemName: "arrow.2.squarepath")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
-                    ProfileAvatar(url: repost.channel?.avatarURL ?? repost.author?.avatarURL, size: 24)
+                    ProfileAvatar(
+                        url: repost.channel?.avatarURL ?? repost.author?.avatarURL,
+                        animationURL: repost.channel?.avatarAnimationURL ?? repost.author?.avatarAnimationURL,
+                        size: 24
+                    )
                     Text(repost.channel?.title.isEmpty == false ? repost.channel!.title : (repost.author?.login ?? "Репост"))
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
@@ -1340,7 +1337,7 @@ struct ArticleVotesSheet: View {
             }
             .task { await load() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 
@@ -1443,7 +1440,7 @@ struct ArticleRepostsSheet: View {
             }
             .task { await load() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 
@@ -1603,7 +1600,7 @@ struct ArticleRepostComposerSheet: View {
             }
             .task { await loadChannels() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 

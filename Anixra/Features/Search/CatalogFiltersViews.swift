@@ -318,7 +318,7 @@ struct HomeCustomTabSheet: View {
                 Text("Название и фильтры вашей вкладки вернутся к значениям по умолчанию.")
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 
     private var resolvedPreviewTitle: String {

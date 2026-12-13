@@ -107,8 +107,6 @@ final class NotificationsViewModel {
         }
     }
 
-    /// The only mutation of the inbox, and only after an explicit tap: without
-    /// it the unread badge would never clear. Returns a message on failure.
     func markAllRead() async -> String? {
         let api = self.api
         do {
@@ -120,6 +118,52 @@ final class NotificationsViewModel {
             }
             return nil
         } catch {
+            return descriptiveMessage(for: error)
+        }
+    }
+
+    func delete(_ entry: NotificationEntry) async -> String? {
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return nil }
+        entries.remove(at: index)
+        if entries.isEmpty {
+            phase = .empty
+        }
+        let api = self.api
+        do {
+            let res = try await withTimeout(seconds: 20) {
+                try await api.deleteNotification(kind: entry.kind, id: entry.notificationID)
+            }
+            if res.code == 0 {
+                return nil
+            }
+            entries.insert(entry, at: min(index, entries.count))
+            phase = .loaded
+            return "Не удалось удалить уведомление (код \(res.code))"
+        } catch {
+            entries.insert(entry, at: min(index, entries.count))
+            phase = .loaded
+            return descriptiveMessage(for: error)
+        }
+    }
+
+    func clearAll() async -> String? {
+        let backup = entries
+        entries = []
+        phase = .empty
+        let api = self.api
+        do {
+            let res = try await withTimeout(seconds: 20) {
+                try await api.deleteAllNotifications()
+            }
+            if res.code == 0 {
+                return nil
+            }
+            entries = backup
+            phase = backup.isEmpty ? .empty : .loaded
+            return "Не удалось очистить уведомления (код \(res.code))"
+        } catch {
+            entries = backup
+            phase = backup.isEmpty ? .empty : .loaded
             return descriptiveMessage(for: error)
         }
     }
@@ -180,8 +224,8 @@ struct NotificationsView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: NotificationsViewModel?
     @State private var article: CommunityArticle?
-    @State private var actionMessage: String?
     @State private var authMode: AuthMode?
+    @State private var confirmClearAll = false
 
     var body: some View {
         ScrollView {
@@ -213,43 +257,55 @@ struct NotificationsView: View {
         .sheet(item: $authMode) { mode in
             AuthView(initialMode: mode).environment(environment).environment(environment.session)
         }
-        .alert("Не удалось отметить прочитанными", isPresented: Binding(
-            get: { actionMessage != nil },
-            set: { if !$0 { actionMessage = nil } }
-        )) {
-            Button("Закрыть", role: .cancel) { actionMessage = nil }
+        .alert("Очистить все уведомления?", isPresented: $confirmClearAll) {
+            Button("Очистить", role: .destructive) {
+                Task { await clearAllNotifications() }
+            }
+            Button("Отмена", role: .cancel) {}
         } message: {
-            Text(actionMessage ?? "")
+            Text("Все уведомления будут удалены без возможности восстановления.")
         }
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            HStack(spacing: 14) {
-                if let model, !model.entries.isEmpty {
-                    Button {
-                        Task { await markAllRead() }
-                    } label: {
-                        Image(systemName: "checkmark.circle")
-                    }
-                    .accessibilityLabel("Отметить все прочитанными")
-                }
-
-                Menu {
-                    Picker("Показывать", selection: Binding(
-                        get: { model?.filter ?? .all },
-                        set: { filter in Task { await model?.setFilter(filter) } }
-                    )) {
-                        ForEach(NotificationFilter.allCases) { filter in
-                            Text(filter.title).tag(filter)
-                        }
-                    }
+        if let model, !model.entries.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    AnixraHaptics.light()
+                    Task { await markAllRead() }
                 } label: {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
+                    Image(systemName: "checkmark.circle")
                 }
-                .accessibilityLabel("Фильтр уведомлений")
+                .accessibilityLabel("Отметить все прочитанными")
             }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Picker("Показывать", selection: Binding(
+                    get: { model?.filter ?? .all },
+                    set: { filter in
+                        AnixraHaptics.chipToggle()
+                        Task { await model?.setFilter(filter) }
+                    }
+                )) {
+                    ForEach(NotificationFilter.allCases) { filter in
+                        Text(filter.title).tag(filter)
+                    }
+                }
+                if let model, !model.entries.isEmpty {
+                    Divider()
+                    Button(role: .destructive) {
+                        AnixraHaptics.warning()
+                        confirmClearAll = true
+                    } label: {
+                        Label("Очистить все", systemImage: "trash")
+                    }
+                }
+            } label: {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+            }
+            .accessibilityLabel("Фильтр и действия")
         }
     }
 
@@ -278,6 +334,13 @@ struct NotificationsView: View {
             } else {
                 ForEach(model.entries) { entry in
                     row(entry)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                Task { await deleteNotification(entry) }
+                            } label: {
+                                Label("Удалить уведомление", systemImage: "trash")
+                            }
+                        }
                         .onAppear {
                             if entry.id == model.entries.last?.id {
                                 Task { await model.loadMore() }
@@ -403,10 +466,34 @@ struct NotificationsView: View {
     private func markAllRead() async {
         guard let model else { return }
         if let error = await model.markAllRead() {
-            actionMessage = error
+            environment.toast.error(error)
             return
         }
         environment.notifications.clear()
+        environment.toast.success("Все уведомления отмечены прочитанными")
+    }
+
+    private func deleteNotification(_ entry: NotificationEntry) async {
+        guard let model else { return }
+        let wasUnread = entry.isUnread
+        if let error = await model.delete(entry) {
+            environment.toast.error(error)
+            return
+        }
+        if wasUnread {
+            environment.notifications.decrementUnread()
+        }
+        environment.toast.show("Уведомление удалено", style: .info, icon: "trash")
+    }
+
+    private func clearAllNotifications() async {
+        guard let model else { return }
+        if let error = await model.clearAll() {
+            environment.toast.error(error)
+            return
+        }
+        environment.notifications.clear()
+        environment.toast.success("Уведомления очищены")
     }
 }
 
