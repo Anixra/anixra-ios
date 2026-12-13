@@ -181,6 +181,12 @@ struct Stage3CollectionTests {
         #expect(!model.hasMore)
         let requested = await stub.releasePages
         #expect(requested == [0, 1])
+
+        // `.task` re-fires on navigation pop: a plain load must keep everything.
+        await model.load()
+        #expect(model.releases.count == 30)
+        #expect(model.phase == .loaded)
+        #expect(await stub.releasePages == [0, 1])
     }
 }
 

@@ -39,6 +39,7 @@ final class ProfileViewModel {
 
     func load(refresh: Bool = false) async {
         if phase == .loading, !refresh { return }
+        if !refresh, detail != nil, phase == .loaded { return }
         if !refresh { phase = .loading }
         let api = self.api
         let profileID = self.profileID

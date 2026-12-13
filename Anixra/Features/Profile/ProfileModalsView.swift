@@ -953,7 +953,7 @@ struct ProfileVotesView: View {
             }
         }
         .refreshable { await load() }
-        .task { await load() }
+        .task { if releases.isEmpty { await load() } }
     }
 
     private func load() async {
@@ -1085,7 +1085,7 @@ struct ProfileCommentsView: View {
         .navigationTitle("Комментарии")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
-        .task { await load() }
+        .task { if comments.isEmpty { await load() } }
     }
 
     private func load() async {

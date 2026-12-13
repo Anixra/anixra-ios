@@ -227,9 +227,21 @@ struct ProfileAvatar: View {
     }
 
     var body: some View {
-        Group {
-            if url != nil || (motionAllowed && animationURL != nil) {
-                ZStack {
+        Color.clear
+            .frame(width: size, height: size)
+            .overlay { avatarContent }
+            .clipShape(Circle())
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+extension ProfileAvatar {
+    @ViewBuilder
+    fileprivate var avatarContent: some View {
+        if url != nil || (motionAllowed && animationURL != nil) {
+            Color.clear
+                .overlay {
                     if let url {
                         AnimatedOrStaticImage(
                             url: url,
@@ -239,29 +251,56 @@ struct ProfileAvatar: View {
                     } else {
                         Color.secondary.opacity(0.18)
                     }
+                }
+                .overlay {
                     if motionAllowed, let animationURL {
                         LoopingMediaVideoView(url: animationURL)
                             .allowsHitTesting(false)
                     }
                 }
-                .clipShape(Circle())
-            } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(.secondary.opacity(0.85))
-            }
+        } else {
+            Image(systemName: "person.crop.circle.fill")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(.secondary.opacity(0.85))
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 }
 
-/// App Store-inspired large (`36pt`) top-bar profile button rendered without
-/// a padded toolbar glass container via `.sharedBackgroundVisibility(.hidden)`.
+/// Capsule search field for pushed screens (never `.searchable` there: it
+/// deadlocks next to `Tab(role: .search)` on iOS 26).
+struct AnixraInlineSearchField: View {
+    @Binding var text: String
+    let prompt: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField(prompt, text: $text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+    }
+}
+
+/// App Store-style top-bar profile button: a large avatar that fills its own
+/// native circular Liquid Glass toolbar disc.
 struct ToolbarProfileButton: View {
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let profile = environment.session.profile
@@ -269,15 +308,8 @@ struct ToolbarProfileButton: View {
             ProfileAvatar(
                 url: profile?.avatarURL,
                 animationURL: profile?.avatarAnimationURL,
-                size: 36
+                size: 34
             )
-            .overlay {
-                Circle()
-                    .strokeBorder(
-                        Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.14),
-                        lineWidth: 1.0
-                    )
-            }
             .contentShape(Circle())
         }
         .accessibilityLabel("Профиль")

@@ -481,6 +481,8 @@ struct CollectionsHubView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
+                AnixraInlineSearchField(text: $searchQuery, prompt: "Поиск по коллекциям")
+                    .padding(.horizontal, 16)
                 if !trimmedQuery.isEmpty {
                     searchResultsSection
                 } else if isLoading && hub == nil && allCollections.isEmpty {
@@ -504,7 +506,6 @@ struct CollectionsHubView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle("Коллекции")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchQuery, prompt: "Поиск по коллекциям")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

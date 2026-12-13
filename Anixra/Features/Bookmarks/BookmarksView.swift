@@ -253,7 +253,6 @@ struct BookmarksView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 ToolbarProfileButton()
             }
-            .sharedBackgroundVisibility(.hidden)
         }
         .alert(
             "Очистить локальную историю?",
@@ -1063,6 +1062,9 @@ struct BookmarkListDetailView: View {
 
     var body: some View {
         ScrollView {
+            AnixraInlineSearchField(text: $query, prompt: "Поиск в списке")
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
             let items = filteredRecords
             if items.isEmpty {
                 ContentUnavailableView(
@@ -1087,8 +1089,6 @@ struct BookmarkListDetailView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle(status.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
-        .searchable(text: $query, prompt: "Поиск в списке")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -1192,7 +1192,6 @@ struct FavoriteReleasesDetailView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle("Избранное")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

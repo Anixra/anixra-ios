@@ -218,7 +218,7 @@ struct Stage7Module3ReleaseCommentsExternalTests {
         let router = AppRouter()
         #expect(!router.isShowingRandomRelease)
         #expect(AppRoute.randomRelease(42).keepsTabBarVisible)
-        #expect(!AppRoute.release(42).keepsTabBarVisible)
+        #expect(!AppRoute.comments(42).keepsTabBarVisible)
 
         router.push(.randomRelease(42), on: .discover)
         #expect(router.tab == .discover)

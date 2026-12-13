@@ -24,7 +24,6 @@ struct DownloadsView: View {
         }
         .navigationTitle("Загрузки")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
     }
 
     private var visibleRecords: [OfflineDownloadRecord] {

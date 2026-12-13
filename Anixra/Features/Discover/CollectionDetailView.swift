@@ -37,6 +37,8 @@ final class CollectionDetailViewModel {
 
     func load(refresh: Bool = false) async {
         if phase == .loading && !refresh { return }
+        // `.task` re-fires on navigation pop; never wipe what is already shown.
+        if !refresh, phase == .loaded || phase == .empty { return }
         generation += 1
         let generation = self.generation
         let id = collectionID

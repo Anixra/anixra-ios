@@ -24,9 +24,14 @@ struct LoopingMediaVideoView: UIViewRepresentable {
         private var readyObservation: NSKeyValueObservation?
         private(set) var currentURL: URL?
 
+        override var intrinsicContentSize: CGSize {
+            CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+        }
+
         override init(frame: CGRect) {
             super.init(frame: frame)
             backgroundColor = .clear
+            clipsToBounds = true
             isUserInteractionEnabled = false
             alpha = 0
             playerLayer.videoGravity = .resizeAspectFill
@@ -118,6 +123,10 @@ struct LoopingMediaVideoView: UIViewRepresentable {
         uiView.configure(url: url)
     }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: PlayerContainerView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+    }
+
     static func dismantleUIView(_ uiView: PlayerContainerView, coordinator: ()) {
         uiView.teardown()
     }
@@ -190,12 +199,23 @@ enum AnimatedImageDecoder {
 private struct AnimatedUIImageView: UIViewRepresentable {
     let image: UIImage
 
-    final class Container: UIImageView {
+    /// Plain `UIView` host: a bare `UIImageView` would report its bitmap size
+    /// as intrinsic content size and blow up the SwiftUI layout.
+    final class Container: UIView {
+        let imageView = UIImageView()
+
+        override var intrinsicContentSize: CGSize {
+            CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+        }
+
         override init(frame: CGRect) {
             super.init(frame: frame)
-            contentMode = .scaleAspectFill
+            backgroundColor = .clear
             clipsToBounds = true
             isUserInteractionEnabled = false
+            imageView.contentMode = .scaleAspectFill
+            imageView.clipsToBounds = true
+            addSubview(imageView)
         }
 
         @available(*, unavailable)
@@ -203,29 +223,38 @@ private struct AnimatedUIImageView: UIViewRepresentable {
             fatalError("init(coder:) has not been implemented")
         }
 
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            imageView.frame = bounds
+        }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
             if window == nil {
-                stopAnimating()
-            } else if animationImages?.isEmpty == false || (image?.images?.isEmpty == false) {
-                startAnimating()
+                imageView.stopAnimating()
+            } else if imageView.image?.images?.isEmpty == false {
+                imageView.startAnimating()
             }
         }
     }
 
     func makeUIView(context: Context) -> Container {
         let view = Container(frame: .zero)
-        view.image = image
+        view.imageView.image = image
         return view
     }
 
     func updateUIView(_ uiView: Container, context: Context) {
-        if uiView.image !== image {
-            uiView.image = image
+        if uiView.imageView.image !== image {
+            uiView.imageView.image = image
             if uiView.window != nil {
-                uiView.startAnimating()
+                uiView.imageView.startAnimating()
             }
         }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Container, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
     }
 }
 
@@ -246,15 +275,15 @@ struct AnimatedOrStaticImage: View {
     }
 
     var body: some View {
-        ZStack {
-            PosterImage(url: url)
-            if motionAllowed, let animatedImage {
-                AnimatedUIImageView(image: animatedImage)
-                    .allowsHitTesting(false)
+        Color.clear
+            .overlay { PosterImage(url: url) }
+            .overlay {
+                if motionAllowed, let animatedImage {
+                    AnimatedUIImageView(image: animatedImage)
+                        .allowsHitTesting(false)
+                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
+            .clipped()
         .task(id: "\(url?.absoluteString ?? ""):\(motionAllowed)") {
             guard motionAllowed, let url else {
                 animatedImage = nil

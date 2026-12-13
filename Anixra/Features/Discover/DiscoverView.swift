@@ -59,6 +59,7 @@ final class DiscoverViewModel {
 
     func load(refresh: Bool = false) async {
         if phase == .loading, !refresh { return }
+        if !refresh, hub != nil, phase == .loaded { return }
         phase = .loading
         let api = self.api
         do {
@@ -140,7 +141,6 @@ struct DiscoverView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 ToolbarProfileButton()
             }
-            .sharedBackgroundVisibility(.hidden)
         }
         .sheet(item: $sheet) { item in
             switch item {

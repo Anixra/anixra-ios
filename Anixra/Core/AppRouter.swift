@@ -224,6 +224,18 @@ final class AppRouter {
         }
     }
 
+    /// Steps back exactly one pushed route (dock re-tap on a screen already
+    /// scrolled to its top). Returns `false` at the tab root.
+    @discardableResult
+    func popOne(for targetTab: AppTab? = nil) -> Bool {
+        let resolvedTab = targetTab ?? tab
+        var current = path(for: resolvedTab)
+        guard !current.isEmpty else { return false }
+        current.removeLast()
+        setPath(current, for: resolvedTab)
+        return true
+    }
+
     func popToRoot(for targetTab: AppTab) {
         setPath([], for: targetTab)
     }

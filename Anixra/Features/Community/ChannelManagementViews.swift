@@ -392,7 +392,7 @@ struct ChannelsDirectoryView: View {
         .navigationTitle("Каналы")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(refresh: true) }
-        .task { await load(refresh: true) }
+        .task { if activeList.isEmpty { await load(refresh: true) } }
     }
 
     private func channelRow(_ channel: FeedChannel) -> some View {

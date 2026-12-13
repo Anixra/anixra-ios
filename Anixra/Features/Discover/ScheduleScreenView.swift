@@ -50,6 +50,8 @@ struct ScheduleScreenView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
+                AnixraInlineSearchField(text: $query, prompt: "Поиск аниме в расписании")
+                    .padding(.horizontal, 16)
                 if !hintDismissed {
                     hintBanner
                 }
@@ -74,7 +76,6 @@ struct ScheduleScreenView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationTitle("Расписание")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: "Поиск аниме в расписании")
         .refreshable { await load(refresh: true) }
         .task {
             if schedule == nil {

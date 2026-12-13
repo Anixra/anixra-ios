@@ -116,13 +116,14 @@ enum AppRoute: Hashable, Sendable {
     case discoverRecommendations
     case channelsDirectory
 
-    /// Most pushed detail screens hide the floating tab bar for full-height
-    /// content. Random release keeps the system Liquid Glass dock visible so
-    /// the "Ещё случайный" accessory integrates natively into the dock and
-    /// moves into the center gap when the dock collapses on scroll.
+    /// The dock stays visible on pushed screens so a re-tap on the active tab
+    /// can scroll up / step back one level. Only screens with a bottom
+    /// composer (post, release comments) hide it.
     var keepsTabBarVisible: Bool {
-        if case .randomRelease = self { return true }
-        return false
+        switch self {
+        case .article, .comments: false
+        default: true
+        }
     }
 }
 
@@ -289,6 +290,10 @@ struct RootTabView: View {
         }
         .onChange(of: router.tab) { _, newTab in
             AnixraHaptics.dockTab(isSearch: newTab == .search)
+        }
+        .background {
+            DockRetapInterceptor(router: environment.router)
+                .frame(width: 0, height: 0)
         }
         .anixraRandomDockAccessory(
             isEnabled: router.isShowingRandomRelease,

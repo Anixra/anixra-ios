@@ -502,7 +502,6 @@ struct CommunityView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 ToolbarProfileButton()
             }
-            .sharedBackgroundVisibility(.hidden)
         }
         .task {
             if model == nil {

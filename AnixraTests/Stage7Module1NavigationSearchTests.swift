@@ -108,12 +108,29 @@ struct Stage7Module1NavigationSearchTests {
 
         let subroute = AppRoute.settingsSubroute(.notifications)
         let picker = AppRoute.settingsPicker(.playbackRate)
-        #expect(subroute.keepsTabBarVisible == false)
-        #expect(picker.keepsTabBarVisible == false)
+        #expect(subroute.keepsTabBarVisible == true)
+        #expect(picker.keepsTabBarVisible == true)
+        #expect(AppRoute.article(1).keepsTabBarVisible == false)
+        #expect(AppRoute.comments(1).keepsTabBarVisible == false)
 
         router.push(subroute, on: .home)
         router.push(picker, on: .home)
         router.push(picker, on: .home)
         #expect(router.homePath.suffix(2) == [subroute, picker])
+    }
+
+    @Test("popOne steps back one route at a time and never touches other tabs")
+    @MainActor
+    func popOneStepsBack() {
+        let router = AppRouter()
+        router.push(.release(1), on: .discover)
+        router.push(.profile(2), on: .discover)
+        router.push(.release(3), on: .home)
+        #expect(router.popOne(for: .discover))
+        #expect(router.discoverPath == [.release(1)])
+        #expect(router.popOne(for: .discover))
+        #expect(router.discoverPath.isEmpty)
+        #expect(!router.popOne(for: .discover))
+        #expect(router.homePath == [.release(3)])
     }
 }

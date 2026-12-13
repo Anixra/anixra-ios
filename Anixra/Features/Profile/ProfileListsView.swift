@@ -124,7 +124,6 @@ struct ProfileListView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .task {
             if model == nil {
                 model = ProfileListViewModel(api: environment.api, profileID: profileID, status: status)
@@ -339,7 +338,6 @@ struct ProfileCollectionsView: View {
         }
         .navigationTitle("Коллекции")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .task(id: trimmedSearch) {
             let query = trimmedSearch
             guard !query.isEmpty else {
@@ -529,7 +527,6 @@ struct ProfileVideosView: View {
         }
         .navigationTitle("Видео")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .task {
             if model == nil {
                 model = ProfileVideosViewModel(api: environment.api, profileID: profileID)

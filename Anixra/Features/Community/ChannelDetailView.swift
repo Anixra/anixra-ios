@@ -259,8 +259,10 @@ struct ChannelDetailView: View {
         ScrollView {
             LazyVStack(spacing: 14) {
                 if let channel = model?.channel, let model {
+                    channelHeader(channel, model: model)
+                    AnixraInlineSearchField(text: $searchQuery, prompt: "Поиск записей в канале")
+                        .padding(.horizontal, 16)
                     if trimmedSearch.isEmpty {
-                        channelHeader(channel, model: model)
                         if model.articles.isEmpty {
                             ContentUnavailableView(
                                 "Записей пока нет",
@@ -311,7 +313,6 @@ struct ChannelDetailView: View {
         }
         .navigationTitle(model?.channel?.title ?? "Канал")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchQuery, prompt: "Поиск записей в канале")
         .toolbar {
             if let channel = model?.channel, let model {
                 ToolbarItem(placement: .topBarTrailing) {

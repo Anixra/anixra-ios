@@ -180,7 +180,6 @@ struct ProfileFriendsView: View {
         }
         .navigationTitle("Друзья")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .task(id: trimmedSearch) {
             let query = trimmedSearch
             guard !query.isEmpty else {
@@ -591,7 +590,6 @@ struct ProfileBadgesView: View {
         }
         .navigationTitle("Значки")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             if isOwnProfile {
                 ToolbarItem(placement: .topBarTrailing) {
