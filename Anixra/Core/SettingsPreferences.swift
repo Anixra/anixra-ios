@@ -517,7 +517,7 @@ final class AppSettingsStore {
         self.festiveSnowfallEnabled = defaults.object(forKey: Key.festiveSnowfall) as? Bool ?? true
         self.festiveGarlandEnabled = defaults.object(forKey: Key.festiveGarland) as? Bool ?? true
         self.festiveFrostEnabled = defaults.object(forKey: Key.festiveFrost) as? Bool ?? true
-        self.minimizeTabBarOnScroll = defaults.object(forKey: Key.minimizeTabBarOnScroll) as? Bool ?? true
+        self.minimizeTabBarOnScroll = defaults.object(forKey: Key.minimizeTabBarOnScroll) as? Bool ?? false
 
         powerTask = Task { @MainActor [weak self] in
             for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
