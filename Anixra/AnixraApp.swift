@@ -234,6 +234,7 @@ struct RootTabView: View {
         ProcessInfo.processInfo.environment["ANIXRA_INITIAL_RELEASE"].flatMap(Int.init)
     }
 
+    @ViewBuilder
     private var tabRoot: some View {
         @Bindable var router = environment.router
         // The system TabView owns the floating Liquid Glass bar on iOS 26:
