@@ -33,6 +33,7 @@ final class ExtractorConfigStore: @unchecked Sendable {
         lock.withLock { state in
             if let rawKodik = toggles.kodikVideoLinksUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
                !rawKodik.isEmpty,
+               rawKodik.contains("video-links"),
                let url = URL(string: rawKodik),
                let scheme = url.scheme?.lowercased(),
                scheme == "http" || scheme == "https" {
