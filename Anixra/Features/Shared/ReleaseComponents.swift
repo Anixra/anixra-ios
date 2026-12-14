@@ -1,4 +1,4 @@
-import NukeUI
+﻿import NukeUI
 import SwiftUI
 import UIKit
 
@@ -297,8 +297,10 @@ struct AnixraInlineSearchField: View {
     }
 }
 
-/// App Store-style top-bar profile button: a large avatar that fills its own
-/// native circular Liquid Glass toolbar disc.
+/// App Store-style top-bar profile button: a `38pt` avatar inside an exact
+/// `44×44pt` native Apple Liquid Glass circle (`3pt` glass rim), paired with
+/// `.sharedBackgroundVisibility(.hidden)` on its `ToolbarItem` so UIKit never
+/// stretches the platter into an oval.
 struct ToolbarProfileButton: View {
     @Environment(AppEnvironment.self) private var environment
 
@@ -308,10 +310,14 @@ struct ToolbarProfileButton: View {
             ProfileAvatar(
                 url: profile?.avatarURL,
                 animationURL: profile?.avatarAnimationURL,
-                size: 34
+                size: 38
             )
+            .padding(3)
+            .frame(width: 44, height: 44)
+            .glassEffect(.regular.interactive(), in: .circle)
             .contentShape(Circle())
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("Профиль")
     }
 }

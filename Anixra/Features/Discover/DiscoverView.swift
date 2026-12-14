@@ -141,6 +141,7 @@ struct DiscoverView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 ToolbarProfileButton()
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .sheet(item: $sheet) { item in
             switch item {

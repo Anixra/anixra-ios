@@ -496,6 +496,7 @@ struct SearchTabView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     ToolbarProfileButton()
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .appRouteDestinations()
         }

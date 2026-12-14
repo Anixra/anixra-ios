@@ -405,6 +405,7 @@ struct HomeView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 ToolbarProfileButton()
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .sheet(isPresented: $showCustomFilters) {
             HomeCustomTabSheet(

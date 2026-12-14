@@ -253,6 +253,7 @@ struct BookmarksView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 ToolbarProfileButton()
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .alert(
             "Очистить локальную историю?",
