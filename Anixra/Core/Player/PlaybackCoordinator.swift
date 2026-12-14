@@ -7,6 +7,7 @@ struct PlaybackRequest: Identifiable {
     let id = UUID()
     let release: AnimeRelease
     let preferredEpisode: Int?
+    var preloaded: PreloadedPlaybackContext? = nil
 }
 
 /// Owns the active playback session outside the presented view, so Picture in
@@ -22,6 +23,8 @@ final class PlaybackCoordinator {
 
     let pictureInPicture = PictureInPictureManager()
     let preferences: PlaybackPreferences
+    let episodeCache = EpisodeCatalogCache()
+    let watchSync: WatchSyncQueue
 
     private let api: AnixartAPIClient
     private let library: LocalLibraryStore
@@ -44,13 +47,23 @@ final class PlaybackCoordinator {
         self.session = session
         self.preferences = preferences
         self.offline = offline
+        self.watchSync = WatchSyncQueue(api: api)
         pictureInPicture.onRestoreInterface = { [weak self] in self?.restoreInterface() }
         pictureInPicture.onStopped = { [weak self] in self?.pictureInPictureStopped() }
+        Task { await watchSync.flushIfNeeded() }
     }
 
     /// Opens the player immediately; preparation happens inside it.
-    func present(release: AnimeRelease, preferredEpisode: Int? = nil) {
-        presentedRequest = PlaybackRequest(release: release, preferredEpisode: preferredEpisode)
+    func present(
+        release: AnimeRelease,
+        preferredEpisode: Int? = nil,
+        preloaded: PreloadedPlaybackContext? = nil
+    ) {
+        presentedRequest = PlaybackRequest(
+            release: release,
+            preferredEpisode: preferredEpisode,
+            preloaded: preloaded
+        )
     }
 
     func open(_ request: PlaybackRequest) {
@@ -76,7 +89,7 @@ final class PlaybackCoordinator {
 
         let model = PlayerViewModel(
             release: request.release,
-            resolver: makeResolver(),
+            resolver: makeEpisodesResolver(),
             library: library,
             preferences: preferences,
             initialPanel: panel,
@@ -109,7 +122,7 @@ final class PlaybackCoordinator {
         installRemoteCommands()
         viewModel = model
         startTask = Task { @MainActor in
-            await model.start(preferredEpisode: request.preferredEpisode)
+            await model.start(preferredEpisode: request.preferredEpisode, preloaded: request.preloaded)
         }
     }
 
@@ -132,6 +145,18 @@ final class PlaybackCoordinator {
         }
     }
 
+    /// Shared resolver for both `ReleaseEpisodesSheet` and `PlayerViewModel`,
+    /// backed by `episodeCache` and `OfflineAwarePlaybackResolver`.
+    func makeEpisodesResolver() -> any PlaybackResolving {
+        let networkOrOffline = makeResolver()
+        return CachedPlaybackResolver(
+            api: api,
+            base: networkOrOffline,
+            cache: episodeCache,
+            sortAscending: { [weak preferences] in preferences?.episodeSortAscending ?? true }
+        )
+    }
+
     /// The live resolver: the API and extractor, plus the downloads index when
     /// the app has one, so a downloaded episode plays from disk.
     private func makeResolver() -> any PlaybackResolving {
@@ -147,6 +172,10 @@ final class PlaybackCoordinator {
     }
 
     func handleScenePhase(_ phase: ScenePhase) {
+        if phase == .active {
+            Task { await watchSync.flushIfNeeded() }
+            return
+        }
         guard phase == .background else { return }
         // The five-second ticks are throttled on disk; leaving the app is a
         // forced save so a suspended or killed session loses nothing.
@@ -187,17 +216,34 @@ final class PlaybackCoordinator {
 
     private func markRemoteHistory(release: AnimeRelease, episode: Episode) {
         guard session.isSignedIn else { return }
-        let api = self.api
+        let sync = watchSync
         Task {
-            try? await api.addHistory(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
+            await sync.enqueue(
+                kind: .addHistory,
+                releaseID: release.id,
+                sourceID: episode.sourceId,
+                position: episode.position
+            )
         }
     }
 
     private func markRemoteWatched(release: AnimeRelease, episode: Episode) {
+        let cache = episodeCache
+        cache.markEpisodeWatched(
+            releaseID: release.id,
+            sourceID: episode.sourceId,
+            position: episode.position,
+            isWatched: true
+        )
         guard session.isSignedIn else { return }
-        let api = self.api
+        let sync = watchSync
         Task {
-            try? await api.watchEpisode(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
+            await sync.enqueue(
+                kind: .watchEpisode,
+                releaseID: release.id,
+                sourceID: episode.sourceId,
+                position: episode.position
+            )
         }
     }
 

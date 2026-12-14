@@ -339,7 +339,10 @@ struct RootTabView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
-            Task { await environment.notifications.refresh() }
+            Task {
+                await environment.notifications.refresh()
+                await environment.playback.watchSync.flushIfNeeded()
+            }
         }
         .alert(
             "Переход по внешней ссылке",

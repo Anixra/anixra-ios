@@ -1,6 +1,18 @@
 import Foundation
 import Observation
 
+/// Lightweight metadata for the last watched selection per release, mirroring
+/// Android's `LastWatchedEpisode` Room table so cards display "Озвучка · Плеер · Серия N".
+struct LastWatchedSelection: Codable, Sendable, Equatable {
+    var dubberID: Int
+    var dubberName: String
+    var sourceID: Int
+    var sourceName: String
+    var episodePosition: Int
+    var episodeName: String
+    var updatedAt: Date
+}
+
 /// Playback choices that survive an app restart. Only stable identifiers are
 /// stored — never a signed stream URL.
 @Observable
@@ -22,6 +34,8 @@ final class PlaybackPreferences {
     private(set) var fillsScreen: Bool
     private(set) var onlyLandscape: Bool
     private(set) var rememberVoiceoverAndSource: Bool
+    private(set) var skipStreamingPlatforms: Bool
+    private(set) var episodeSortAscending: Bool
     private(set) var seekStepSeconds: Int
     private(set) var openingSkipSeconds: Int
     private(set) var wifiOnlyDownloads: Bool
@@ -29,12 +43,16 @@ final class PlaybackPreferences {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var releaseDubberIDs: [String: Int]
     @ObservationIgnored private var releaseSourceIDs: [String: Int]
+    @ObservationIgnored private(set) var unlockedThirdPartyReleaseIDs: Set<Int>
+    @ObservationIgnored private var lastWatchedSelections: [String: LastWatchedSelection]
 
     private enum Key {
         static let dubber = "playback.dubber.v1"
         static let source = "playback.source.v1"
         static let releaseDubbers = "playback.releaseDubber.v1"
         static let releaseSources = "playback.releaseSource.v1"
+        static let unlockedThirdParty = "playback.unlockedThirdParty.v1"
+        static let lastSelections = "playback.lastSelection.v1"
         static let quality = "playback.quality.v1"
         static let downloadQuality = "downloads.quality.v1"
         static let playerEngine = "playback.engine.v1"
@@ -44,6 +62,8 @@ final class PlaybackPreferences {
         static let fillsScreen = "playback.fillsScreen.v1"
         static let onlyLandscape = "playback.onlyLandscape.v1"
         static let rememberVoiceover = "playback.rememberVoiceover.v1"
+        static let skipStreamingPlatforms = "playback.skipStreamingPlatforms.v1"
+        static let episodeSortAsc = "playback.episodeSortAsc.v1"
         static let seekStep = "playback.seekStep.v1"
         static let openingSkip = "playback.openingSkip.v1"
         static let wifiOnlyDownloads = "downloads.wifiOnly.v1"
@@ -57,6 +77,13 @@ final class PlaybackPreferences {
         preferredSourceID = storedSource
         releaseDubberIDs = defaults.dictionary(forKey: Key.releaseDubbers) as? [String: Int] ?? [:]
         releaseSourceIDs = defaults.dictionary(forKey: Key.releaseSources) as? [String: Int] ?? [:]
+        unlockedThirdPartyReleaseIDs = Set(defaults.array(forKey: Key.unlockedThirdParty) as? [Int] ?? [])
+        if let data = defaults.data(forKey: Key.lastSelections),
+           let decoded = try? JSONDecoder().decode([String: LastWatchedSelection].self, from: data) {
+            lastWatchedSelections = decoded
+        } else {
+            lastWatchedSelections = [:]
+        }
         preferredQuality = defaults.string(forKey: Key.quality)
         downloadQuality = defaults.string(forKey: Key.downloadQuality)
         playerEngine = PlayerEngineMode(rawValue: defaults.string(forKey: Key.playerEngine) ?? "") ?? .anixra
@@ -67,6 +94,8 @@ final class PlaybackPreferences {
         fillsScreen = defaults.object(forKey: Key.fillsScreen) as? Bool ?? false
         onlyLandscape = defaults.object(forKey: Key.onlyLandscape) as? Bool ?? false
         rememberVoiceoverAndSource = defaults.object(forKey: Key.rememberVoiceover) as? Bool ?? true
+        skipStreamingPlatforms = defaults.object(forKey: Key.skipStreamingPlatforms) as? Bool ?? false
+        episodeSortAscending = defaults.object(forKey: Key.episodeSortAsc) as? Bool ?? true
         let storedStep = defaults.object(forKey: Key.seekStep) as? Int ?? 10
         seekStepSeconds = Self.seekSteps.contains(storedStep) ? storedStep : 10
         let storedOpening = defaults.object(forKey: Key.openingSkip) as? Int ?? 85
@@ -112,6 +141,40 @@ final class PlaybackPreferences {
             releaseSourceIDs.removeValue(forKey: key)
         }
         defaults.set(releaseSourceIDs, forKey: Key.releaseSources)
+    }
+
+    func isThirdPartyUnlocked(for releaseID: Int) -> Bool {
+        unlockedThirdPartyReleaseIDs.contains(releaseID)
+    }
+
+    func markThirdPartyUnlocked(for releaseID: Int) {
+        guard unlockedThirdPartyReleaseIDs.insert(releaseID).inserted else { return }
+        defaults.set(Array(unlockedThirdPartyReleaseIDs), forKey: Key.unlockedThirdParty)
+    }
+
+    func lastSelection(for releaseID: Int) -> LastWatchedSelection? {
+        lastWatchedSelections[String(releaseID)]
+    }
+
+    func saveLastSelection(_ selection: LastWatchedSelection, for releaseID: Int) {
+        lastWatchedSelections[String(releaseID)] = selection
+        if lastWatchedSelections.count > 200 {
+            let sorted = lastWatchedSelections.sorted { $0.value.updatedAt > $1.value.updatedAt }
+            lastWatchedSelections = Dictionary(uniqueKeysWithValues: sorted.prefix(200).map { ($0.key, $0.value) })
+        }
+        if let encoded = try? JSONEncoder().encode(lastWatchedSelections) {
+            defaults.set(encoded, forKey: Key.lastSelections)
+        }
+    }
+
+    func setSkipStreamingPlatforms(_ value: Bool) {
+        skipStreamingPlatforms = value
+        defaults.set(value, forKey: Key.skipStreamingPlatforms)
+    }
+
+    func setEpisodeSortAscending(_ value: Bool) {
+        episodeSortAscending = value
+        defaults.set(value, forKey: Key.episodeSortAsc)
     }
 
     /// Returns the remembered dubber for this release if one exists, falling
@@ -164,10 +227,12 @@ final class PlaybackPreferences {
         preferredSourceID = nil
         releaseDubberIDs = [:]
         releaseSourceIDs = [:]
+        lastWatchedSelections = [:]
         defaults.removeObject(forKey: Key.dubber)
         defaults.removeObject(forKey: Key.source)
         defaults.removeObject(forKey: Key.releaseDubbers)
         defaults.removeObject(forKey: Key.releaseSources)
+        defaults.removeObject(forKey: Key.lastSelections)
     }
 
     func setRate(_ value: Double) {

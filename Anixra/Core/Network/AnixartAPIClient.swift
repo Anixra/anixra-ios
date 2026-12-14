@@ -90,6 +90,10 @@ actor AnixartAPIClient {
         self.token = token?.isEmpty == true ? nil : token
     }
 
+    func hasToken() -> Bool {
+        token != nil
+    }
+
     func selectMirror(_ url: URL?) {
         guard let url else {
             baseURL = mirrors.first ?? Self.defaultURL
@@ -1142,11 +1146,25 @@ actor AnixartAPIClient {
     }
 
     func episodes(releaseId: Int, typeId: Int, sourceId: Int) async throws -> [Episode] {
+        try await episodes(releaseId: releaseId, typeId: typeId, sourceId: sourceId, sort: 1)
+    }
+
+    func episodes(releaseId: Int, typeId: Int, sourceId: Int, sort: Int) async throws -> [Episode] {
         let response: EpisodesResponse = try await send(Endpoint(
             path: "episode/\(releaseId)/\(typeId)/\(sourceId)",
-            query: ["sort": "0"]
+            query: ["sort": String(sort)]
         ))
         return response.episodes
+    }
+
+    @discardableResult
+    func pinDubber(releaseId: Int, typeId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "type/pin/\(releaseId)/\(typeId)"))
+    }
+
+    @discardableResult
+    func unpinDubber(releaseId: Int, typeId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "type/unpin/\(releaseId)/\(typeId)"))
     }
 
     func episodeTarget(releaseId: Int, sourceId: Int, position: Int) async throws -> Episode {
@@ -1273,6 +1291,30 @@ actor AnixartAPIClient {
         try await send(Endpoint(
             method: .post,
             path: "episode/watch/\(releaseId)/\(sourceId)/\(position)"
+        ))
+    }
+
+    @discardableResult
+    func unwatchEpisode(releaseId: Int, sourceId: Int, position: Int) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "episode/unwatch/\(releaseId)/\(sourceId)/\(position)"
+        ))
+    }
+
+    @discardableResult
+    func watchAllEpisodes(releaseId: Int, sourceId: Int) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "episode/watch/\(releaseId)/\(sourceId)"
+        ))
+    }
+
+    @discardableResult
+    func unwatchAllEpisodes(releaseId: Int, sourceId: Int) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "episode/unwatch/\(releaseId)/\(sourceId)"
         ))
     }
 

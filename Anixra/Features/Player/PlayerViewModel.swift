@@ -6,6 +6,7 @@ import UIKit
 struct WebFallback: Equatable, Sendable {
     var url: URL?
     var provider: String
+    var isIframe: Bool = true
 }
 
 private struct PlaybackConfiguration {
@@ -40,6 +41,7 @@ final class PlayerViewModel {
     private(set) var selectedStream: VideoStream?
     private(set) var streams: [VideoStream] = []
     private(set) var webFallback: WebFallback?
+    private(set) var activeWebPlayer: WebFallback?
     private(set) var snapshot = PlaybackSnapshot()
     private(set) var isSwitching = false
     private(set) var notice: String?
@@ -169,11 +171,11 @@ final class PlayerViewModel {
 
     // MARK: - Startup
 
-    func start(preferredEpisode: Int?) async {
+    func start(preferredEpisode: Int?, preloaded: PreloadedPlaybackContext? = nil) async {
         guard !didStart else { return }
         didStart = true
         pendingEpisode = preferredEpisode
-        await loadInitial(preferredEpisode: preferredEpisode)
+        await loadInitial(preferredEpisode: preferredEpisode, preloaded: preloaded)
         if let panel = pendingPanel {
             pendingPanel = nil
             activePanel = panel
@@ -182,22 +184,30 @@ final class PlayerViewModel {
         }
     }
 
-    private func loadInitial(preferredEpisode: Int?) async {
+    private func loadInitial(preferredEpisode: Int?, preloaded: PreloadedPlaybackContext? = nil) async {
         let releaseID = release.id
         do {
-            phase = .loadingDubbers
-            dubbersState = .loading
-            let dubberList = try await resolver.dubbers(releaseId: releaseID)
+            let dubberList: [Dubber]
+            if let preloaded, !preloaded.dubbers.isEmpty {
+                dubberList = preloaded.dubbers
+            } else {
+                phase = .loadingDubbers
+                dubbersState = .loading
+                dubberList = try await resolver.dubbers(releaseId: releaseID)
+            }
             try Task.checkCancellation()
             let hasWatchedRelease = library.history.contains { $0.release.id == releaseID }
-            let savedDubberID = preferences.resolvedPreferredDubberID(
-                for: releaseID,
-                hasWatched: hasWatchedRelease
-            )
-            let savedSourceID = preferences.resolvedPreferredSourceID(
-                for: releaseID,
-                hasWatched: hasWatchedRelease
-            )
+                || release.lastViewEpisode != nil
+            let savedDubberID = preloaded?.selectedDubber.id
+                ?? preferences.resolvedPreferredDubberID(
+                    for: releaseID,
+                    hasWatched: hasWatchedRelease
+                )
+            let savedSourceID = preloaded?.selectedSource.id
+                ?? preferences.resolvedPreferredSourceID(
+                    for: releaseID,
+                    hasWatched: hasWatchedRelease
+                )
             dubbers = PlaybackSelectionPolicy.orderedDubbers(dubberList, preferredID: nil)
             dubbersState = dubbers.isEmpty ? .empty : .loaded
             let candidateDubbers = PlaybackSelectionPolicy.orderedDubbers(
@@ -206,6 +216,41 @@ final class PlayerViewModel {
             )
             guard let primaryDubber = candidateDubbers.first else {
                 throw PlayerLoadError.noDubbers
+            }
+
+            // Fast path: when launched from ReleaseEpisodesSheet, try the exact
+            // preloaded (dubber, source, episode) immediately with zero list refetches.
+            if let preloaded {
+                selectedDubber = preloaded.selectedDubber
+                sources = PlaybackSelectionPolicy.orderedSources(preloaded.sources, preferredID: nil)
+                sourcesState = sources.isEmpty ? .empty : .loaded
+                selectedSource = preloaded.selectedSource
+                episodes = preloaded.episodes
+                episodesState = preloaded.episodes.isEmpty ? .empty : .loaded
+
+                let target = preferredEpisode ?? lastWatchedPosition()
+                if let episode = PlaybackSelectionPolicy.episode(in: preloaded.episodes, matching: target)
+                    ?? PlaybackSelectionPolicy.first(in: preloaded.episodes) {
+                    do {
+                        let config = try await resolve(
+                            dubber: preloaded.selectedDubber,
+                            source: preloaded.selectedSource,
+                            episodes: preloaded.episodes,
+                            episode: episode
+                        )
+                        try Task.checkCancellation()
+                        try await apply(config, resumeAt: nil, shouldPlay: true, persistSelection: true)
+                        return
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch let loadError as PlayerLoadError where isWebOnlyError(loadError) {
+                        selectedEpisode = episode
+                        throw loadError
+                    } catch {
+                        // Chosen source failed stream resolution; fall back without
+                        // overwriting user's saved selection.
+                    }
+                }
             }
 
             var lastError: Error = PlayerLoadError.noSources
@@ -270,7 +315,13 @@ final class PlayerViewModel {
                             episode: episode
                         )
                         try Task.checkCancellation()
-                        try await apply(config, resumeAt: nil, shouldPlay: true)
+                        let usedFallback = (dubberIdx > 0 || sourceIdx > 0) && (savedDubberID != nil || savedSourceID != nil)
+                        try await apply(
+                            config,
+                            resumeAt: nil,
+                            shouldPlay: true,
+                            persistSelection: !usedFallback
+                        )
 
                         if dubberIdx > 0, let failedDub = firstFailedDubberName {
                             notice = "Озвучка «\(failedDub)» недоступна — переключено на «\(dubber.name)»"
@@ -305,6 +356,11 @@ final class PlayerViewModel {
             markCurrentListFailed(error)
             present(error)
         }
+    }
+
+    private func isWebOnlyError(_ error: PlayerLoadError) -> Bool {
+        if case .webOnly = error { return true }
+        return false
     }
 
     private func markCurrentListFailed(_ error: Error) {
@@ -463,7 +519,7 @@ final class PlayerViewModel {
                 guard self.operationID == id else { return }
                 try await self.apply(
                     config,
-                    resumeAt: self.library.position(releaseId: self.release.id, episode: episode.position),
+                    resumeAt: self.initialResumePosition(for: episode),
                     shouldPlay: shouldPlay
                 )
                 guard self.operationID == id else { return }
@@ -528,7 +584,7 @@ final class PlayerViewModel {
                 guard self.operationID == id else { return }
                 try await self.apply(
                     config,
-                    resumeAt: self.library.position(releaseId: self.release.id, episode: episode.position),
+                    resumeAt: self.initialResumePosition(for: episode),
                     shouldPlay: shouldPlay
                 )
                 guard self.operationID == id else { return }
@@ -573,7 +629,8 @@ final class PlayerViewModel {
         guard !set.direct.isEmpty else {
             throw PlayerLoadError.webOnly(
                 provider: set.providerName ?? "Источник",
-                url: set.webURL
+                url: set.webURL,
+                isIframe: set.isIframe
             )
         }
         guard let stream = PlaybackSelectionPolicy.stream(
@@ -592,12 +649,17 @@ final class PlayerViewModel {
         )
     }
 
-    private func apply(_ config: PlaybackConfiguration, resumeAt: Double?, shouldPlay: Bool) async throws {
+    private func apply(
+        _ config: PlaybackConfiguration,
+        resumeAt: Double?,
+        shouldPlay: Bool,
+        persistSelection: Bool = true
+    ) async throws {
         let previous = currentConfiguration
         // The position belongs to the old item; after a failed prepare the
         // snapshot may already point at the broken one.
         let previousTime = snapshot.currentTime
-        let resume = resumeAt ?? library.position(releaseId: release.id, episode: config.episode.position)
+        let resume = resumeAt ?? initialResumePosition(for: config.episode)
         phase = .preparing
         do {
             try await prepare(config, resumeAt: resume)
@@ -634,7 +696,7 @@ final class PlayerViewModel {
             throw failure
         }
         try Task.checkCancellation()
-        commit(config, shouldPlay: shouldPlay)
+        commit(config, shouldPlay: shouldPlay, persistSelection: persistSelection)
     }
 
     private func prepare(_ config: PlaybackConfiguration, resumeAt: Double) async throws {
@@ -653,7 +715,11 @@ final class PlayerViewModel {
         )
     }
 
-    private func commit(_ config: PlaybackConfiguration, shouldPlay: Bool) {
+    private func commit(
+        _ config: PlaybackConfiguration,
+        shouldPlay: Bool,
+        persistSelection: Bool = true
+    ) {
         selectedDubber = config.dubber
         selectedSource = config.source
         episodes = config.episodes
@@ -662,8 +728,22 @@ final class PlayerViewModel {
         streams = config.streams
         selectedStream = config.stream
 
-        preferences.setPreferredDubber(config.dubber.id, for: release.id)
-        preferences.setPreferredSource(config.source.id, for: release.id)
+        if persistSelection {
+            preferences.setPreferredDubber(config.dubber.id, for: release.id)
+            preferences.setPreferredSource(config.source.id, for: release.id)
+        }
+        preferences.saveLastSelection(
+            LastWatchedSelection(
+                dubberID: config.dubber.id,
+                dubberName: config.dubber.name,
+                sourceID: config.source.id,
+                sourceName: config.source.name,
+                episodePosition: config.episode.position,
+                episodeName: config.episode.name,
+                updatedAt: Date()
+            ),
+            for: release.id
+        )
         preferences.setPreferredQuality(config.stream.quality)
 
         manager.setRate(preferences.rate)
@@ -702,6 +782,14 @@ final class PlayerViewModel {
         )
     }
 
+    private func initialResumePosition(for episode: Episode) -> Double {
+        if let record = historyRecord(for: episode) {
+            if record.isCompleted { return 0 }
+            return record.position
+        }
+        return library.position(releaseId: release.id, episode: episode.position)
+    }
+
     private func resumePosition(for episode: Episode, preserving: Bool) -> Double {
         if preserving,
            selectedEpisode?.position == episode.position,
@@ -709,19 +797,51 @@ final class PlayerViewModel {
            snapshot.currentTime > 1 {
             return snapshot.currentTime
         }
-        return library.position(releaseId: release.id, episode: episode.position)
+        return initialResumePosition(for: episode)
     }
 
     private func lastWatchedPosition() -> Int? {
-        library.history.first { $0.release.id == release.id }?.episode.position
+        if let local = library.history.first(where: { $0.release.id == release.id })?.episode.position {
+            return local
+        }
+        return release.lastViewEpisode?.position
     }
 
     private func present(_ error: Error) {
         if let loadError = error as? PlayerLoadError,
-           case .webOnly(let provider, let url) = loadError {
-            webFallback = WebFallback(url: url, provider: provider)
+           case .webOnly(let provider, let url, let isIframe) = loadError {
+            let fallback = WebFallback(url: url, provider: provider, isIframe: isIframe)
+            webFallback = fallback
+            if url != nil {
+                activeWebPlayer = fallback
+                return
+            }
         }
         phase = .failed(descriptiveMessage(for: error))
+    }
+
+    func openInWebPlayer() {
+        if let fallback = webFallback, fallback.url != nil {
+            activeWebPlayer = fallback
+            return
+        }
+        if let ep = selectedEpisode, let url = URL(string: ep.url) {
+            let provider = selectedSource?.name ?? VideoProvider.displayName(for: url) ?? "Веб-плеер"
+            let fallback = WebFallback(url: url, provider: provider, isIframe: ep.iframe)
+            webFallback = fallback
+            activeWebPlayer = fallback
+        }
+    }
+
+    func closeWebPlayer() {
+        activeWebPlayer = nil
+        if phase == .resolvingStream {
+            if let message = webFallback.map({ "\($0.provider) отдаёт только веб-плеер." }) {
+                phase = .failed(message)
+            } else {
+                phase = .failed("Воспроизведение в веб-плеере остановлено")
+            }
+        }
     }
 
     private func beginOperation() -> UUID {

@@ -312,6 +312,14 @@ final class LocalLibraryStore {
         persistHistory()
     }
 
+    func removeEpisodeProgress(releaseID: Int, episodePosition: Int) {
+        let key = EpisodeProgressKey(releaseID: releaseID, episodePosition: episodePosition)
+        history.removeAll { $0.key == key }
+        positions.removeValue(forKey: "\(releaseID)/\(episodePosition)")
+        defaults.set(positions, forKey: positionsKey)
+        persistHistory()
+    }
+
     func clearHistory() {
         history = []
         positions = [:]

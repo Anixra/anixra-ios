@@ -59,9 +59,9 @@ struct PlayerLoadingOverlay: View {
                     .buttonStyle(.borderedProminent)
                     .tint(Color.accentColor)
 
-                    if let url = model.webFallback?.url {
-                        Button("В браузере") {
-                            UIApplication.shared.open(url)
+                    if model.webFallback?.url != nil || URL(string: model.selectedEpisode?.url ?? "") != nil {
+                        Button("Веб-плеер") {
+                            model.openInWebPlayer()
                         }
                         .buttonStyle(.bordered)
                         .tint(.white)
@@ -75,7 +75,7 @@ struct PlayerLoadingOverlay: View {
                 }
 
                 HStack(spacing: 10) {
-                    if model.webFallback?.url != nil, !model.sources.isEmpty {
+                    if (model.webFallback?.url != nil || URL(string: model.selectedEpisode?.url ?? "") != nil), !model.sources.isEmpty {
                         Button("Сменить плеер") {
                             model.open(.sources)
                         }

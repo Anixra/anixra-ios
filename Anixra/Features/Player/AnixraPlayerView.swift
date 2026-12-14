@@ -17,7 +17,21 @@ struct AnixraPlayerView: View {
             Color.black.ignoresSafeArea()
 
             if let model = coordinator.viewModel, model.release.id == request.release.id {
-                if coordinator.usesSystemPlayer {
+                if let web = model.activeWebPlayer, let url = web.url {
+                    WebPlayerView(
+                        url: url,
+                        isIframe: web.isIframe,
+                        title: model.release.title,
+                        subtitle: model.episodeSubtitle,
+                        onBackToPlayer: {
+                            AnixraHaptics.tabSwitch()
+                            model.closeWebPlayer()
+                        },
+                        onClose: {
+                            coordinator.closePlayer()
+                        }
+                    )
+                } else if coordinator.usesSystemPlayer {
                     SystemPlayerStage(
                         model: model,
                         onSwitchToAnixraPlayer: {

@@ -482,6 +482,11 @@ struct SettingsPlaybackView: View {
                     set: { preferences.setRememberVoiceoverAndSource($0) }
                 ))
 
+                Toggle("Сразу открывать серии", isOn: Binding(
+                    get: { preferences.skipStreamingPlatforms },
+                    set: { preferences.setSkipStreamingPlatforms($0) }
+                ))
+
                 Button("Сбросить запомненные озвучки", role: .destructive) {
                     preferences.resetRememberedSelections()
                     AnixraHaptics.voteClear()

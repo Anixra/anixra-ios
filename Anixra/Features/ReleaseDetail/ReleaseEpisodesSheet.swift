@@ -19,6 +19,7 @@ final class ReleaseEpisodesViewModel {
     private let resolver: any PlaybackResolving
     private var preferredDubberID: Int?
     private var preferredSourceID: Int?
+    var sortAscending: Bool = true
 
     private(set) var phase: Phase = .loading
     private(set) var dubbers: [Dubber] = []
@@ -34,12 +35,73 @@ final class ReleaseEpisodesViewModel {
         releaseID: Int,
         resolver: any PlaybackResolving,
         preferredDubberID: Int?,
-        preferredSourceID: Int?
+        preferredSourceID: Int?,
+        sortAscending: Bool = true
     ) {
         self.releaseID = releaseID
         self.resolver = resolver
         self.preferredDubberID = preferredDubberID
         self.preferredSourceID = preferredSourceID
+        self.sortAscending = sortAscending
+    }
+
+    func applySortOrder(_ ascending: Bool) {
+        sortAscending = ascending
+        episodes = sortedEpisodes(episodes)
+    }
+
+    func setEpisodeWatched(position: Int, watched: Bool) {
+        for idx in episodes.indices where episodes[idx].position == position {
+            episodes[idx].isWatched = watched
+        }
+    }
+
+    func setAllEpisodesWatched(_ watched: Bool) {
+        for idx in episodes.indices {
+            episodes[idx].isWatched = watched
+        }
+    }
+
+    func setDubberPinned(_ pinned: Bool, dubberID: Int) {
+        for idx in dubbers.indices where dubbers[idx].id == dubberID {
+            dubbers[idx].pinned = pinned
+        }
+        if dubber?.id == dubberID {
+            dubber?.pinned = pinned
+        }
+        dubbers = PlaybackSelectionPolicy.orderedDubbers(dubbers, preferredID: nil)
+    }
+
+    func forceReload() async {
+        generation += 1
+        let gen = generation
+        isLoading = true
+        phase = .loading
+        defer { if generation == gen { isLoading = false } }
+        do {
+            let loadedDubbers = try await resolver.dubbers(releaseId: releaseID)
+            guard generation == gen else { return }
+            self.dubbers = PlaybackSelectionPolicy.orderedDubbers(loadedDubbers, preferredID: nil)
+            let pickedID = dubber?.id ?? preferredDubberID
+            guard let pickedDubber = PlaybackSelectionPolicy.dubber(
+                in: loadedDubbers,
+                preferredID: pickedID
+            ) else {
+                throw PlayerLoadError.noDubbers
+            }
+            try Task.checkCancellation()
+            try await loadSourcesAndEpisodes(for: pickedDubber, generation: gen)
+        } catch is CancellationError {
+        } catch {
+            guard generation == gen else { return }
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    private func sortedEpisodes(_ raw: [Episode]) -> [Episode] {
+        sortAscending
+            ? raw.sorted { $0.position < $1.position }
+            : raw.sorted { $0.position > $1.position }
     }
 
     func load() async {
@@ -99,7 +161,7 @@ final class ReleaseEpisodesViewModel {
             )
             guard generation == gen else { return }
             self.source = picked
-            self.episodes = list.sorted { $0.position < $1.position }
+            self.episodes = sortedEpisodes(list)
             self.phase = episodes.isEmpty ? .empty : .loaded
         } catch is CancellationError {
         } catch {
@@ -127,7 +189,7 @@ final class ReleaseEpisodesViewModel {
         )
         guard self.generation == gen else { return }
         self.source = pickedSource
-        self.episodes = list.sorted { $0.position < $1.position }
+        self.episodes = sortedEpisodes(list)
         self.phase = episodes.isEmpty ? .empty : .loaded
     }
 }
@@ -136,11 +198,12 @@ final class ReleaseEpisodesViewModel {
 /// (e.g. AniLiberty / Liberty / Kodik / Sibnet) right at the top.
 struct ReleaseEpisodesSheet: View {
     let release: AnimeRelease
-    let onSelect: (Int) -> Void
+    let onSelect: (Int, PreloadedPlaybackContext?) -> Void
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var model: ReleaseEpisodesViewModel?
+    @State private var sortAscending = true
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
@@ -150,6 +213,30 @@ struct ReleaseEpisodesSheet: View {
                 .navigationTitle("Серии и озвучка")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItemGroup(placement: .topBarLeading) {
+                        Button {
+                            AnixraHaptics.tabSwitch()
+                            sortAscending.toggle()
+                            environment.playback.preferences.setEpisodeSortAscending(sortAscending)
+                            model?.applySortOrder(sortAscending)
+                        } label: {
+                            Image(systemName: sortAscending ? "arrow.up.arrow.down.circle" : "arrow.up.arrow.down.circle.fill")
+                        }
+                        .accessibilityLabel(sortAscending ? "Сортировка: сначала старые" : "Сортировка: сначала новые")
+
+                        Button {
+                            AnixraHaptics.light()
+                            environment.playback.episodeCache.invalidate(releaseID: release.id)
+                            Task { await model?.forceReload() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel("Обновить список серий")
+
+                        if let model, model.phase == .loaded {
+                            sheetActionsMenu(model)
+                        }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Закрыть") { dismiss() }
                     }
@@ -158,15 +245,14 @@ struct ReleaseEpisodesSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .task {
+            let preferences = environment.playback.preferences
+            sortAscending = preferences.episodeSortAscending
             if model == nil {
-                let preferences = environment.playback.preferences
                 let hasWatched = environment.library.history.contains { $0.release.id == release.id }
+                    || release.lastViewEpisode != nil
                 model = ReleaseEpisodesViewModel(
                     releaseID: release.id,
-                    resolver: OfflineAwarePlaybackResolver(
-                        base: PlaybackResolver(api: environment.api),
-                        offline: environment.downloads
-                    ),
+                    resolver: environment.playback.makeEpisodesResolver(),
                     preferredDubberID: preferences.resolvedPreferredDubberID(
                         for: release.id,
                         hasWatched: hasWatched
@@ -174,7 +260,8 @@ struct ReleaseEpisodesSheet: View {
                     preferredSourceID: preferences.resolvedPreferredSourceID(
                         for: release.id,
                         hasWatched: hasWatched
-                    )
+                    ),
+                    sortAscending: sortAscending
                 )
             }
             await model?.load()
@@ -272,10 +359,17 @@ struct ReleaseEpisodesSheet: View {
                             Text(dubberPickerSubtitle(groups: groups, current: model.dubber))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
+                        HStack(spacing: 5) {
+                            if model.dubber?.pinned == true {
+                                Image(systemName: "pin.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.accentColor)
+                            }
                             Text(model.dubber?.name ?? "Выбрать озвучку")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
+                        }
                         }
                         Spacer()
                         Image(systemName: "chevron.up.chevron.down")
@@ -330,15 +424,88 @@ struct ReleaseEpisodesSheet: View {
             environment.playback.preferences.setPreferredDubber(item.id, for: release.id)
             Task { await model.selectDubber(item) }
         } label: {
-            let label = item.episodesCount > 0
-                ? "\(item.name) (\(RussianPlural.episodes(item.episodesCount)))"
-                : item.name
+            let countPart = item.episodesCount > 0 ? " (\(RussianPlural.episodes(item.episodesCount)))" : ""
+            let label = (item.pinned ? "📌 " : "") + item.name + countPart
             if item.id == model.dubber?.id {
                 Label(label, systemImage: "checkmark")
             } else {
                 Text(label)
             }
         }
+    }
+
+    @ViewBuilder
+    private func sheetActionsMenu(_ model: ReleaseEpisodesViewModel) -> some View {
+        Menu {
+            if let source = model.source {
+                Button {
+                    AnixraHaptics.success()
+                    model.setAllEpisodesWatched(true)
+                    environment.playback.episodeCache.markAllWatched(
+                        releaseID: release.id,
+                        sourceID: source.id,
+                        isWatched: true
+                    )
+                    if environment.session.isSignedIn {
+                        let sync = environment.playback.watchSync
+                        Task {
+                            await sync.enqueue(kind: .watchAll, releaseID: release.id, sourceID: source.id)
+                        }
+                    }
+                } label: {
+                    Label("Отметить все просмотренными", systemImage: "checkmark.circle")
+                }
+
+                Button {
+                    AnixraHaptics.voteClear()
+                    model.setAllEpisodesWatched(false)
+                    environment.playback.episodeCache.markAllWatched(
+                        releaseID: release.id,
+                        sourceID: source.id,
+                        isWatched: false
+                    )
+                    for ep in model.episodes {
+                        environment.library.removeEpisodeProgress(releaseID: release.id, episodePosition: ep.position)
+                    }
+                    if environment.session.isSignedIn {
+                        let sync = environment.playback.watchSync
+                        Task {
+                            await sync.enqueue(kind: .unwatchAll, releaseID: release.id, sourceID: source.id)
+                        }
+                    }
+                } label: {
+                    Label("Снять отметки со всех", systemImage: "xmark.circle")
+                }
+            }
+
+            if environment.session.isSignedIn, let dubber = model.dubber {
+                Divider()
+                Button {
+                    let targetPin = !dubber.pinned
+                    AnixraHaptics.bookmark()
+                    model.setDubberPinned(targetPin, dubberID: dubber.id)
+                    environment.playback.episodeCache.invalidate(releaseID: release.id)
+                    let api = environment.api
+                    let releaseID = release.id
+                    let typeID = dubber.id
+                    Task {
+                        if targetPin {
+                            _ = try? await api.pinDubber(releaseId: releaseID, typeId: typeID)
+                        } else {
+                            _ = try? await api.unpinDubber(releaseId: releaseID, typeId: typeID)
+                        }
+                    }
+                } label: {
+                    Label(
+                        dubber.pinned ? "Открепить озвучку" : "Закрепить озвучку",
+                        systemImage: dubber.pinned ? "pin.slash" : "pin"
+                    )
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Действия со списком серий")
     }
 
     private func dubberPickerSubtitle(
@@ -369,7 +536,7 @@ struct ReleaseEpisodesSheet: View {
             $0.release.id == release.id && $0.episode.position == episode.position
         }
         let fraction = record?.progressFraction ?? 0
-        let watched = record?.isCompleted ?? false
+        let watched = episode.isWatched || (record?.isCompleted ?? false)
 
         return Button {
             if let dubberID = model?.dubber?.id {
@@ -378,7 +545,19 @@ struct ReleaseEpisodesSheet: View {
             if let sourceID = model?.source?.id {
                 environment.playback.preferences.setPreferredSource(sourceID, for: release.id)
             }
-            onSelect(episode.position)
+            let context: PreloadedPlaybackContext? = {
+                guard let model,
+                      let dubber = model.dubber,
+                      let source = model.source else { return nil }
+                return PreloadedPlaybackContext(
+                    dubbers: model.dubbers,
+                    selectedDubber: dubber,
+                    sources: model.sources,
+                    selectedSource: source,
+                    episodes: model.episodes
+                )
+            }()
+            onSelect(episode.position, context)
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 ZStack(alignment: .bottomLeading) {
@@ -435,8 +614,47 @@ struct ReleaseEpisodesSheet: View {
             }
         }
         .buttonStyle(.plain)
-        .contextMenu { downloadAction(episode) }
+        .contextMenu {
+            watchToggleAction(episode, watched: watched)
+            downloadAction(episode)
+        }
         .accessibilityLabel(accessibilityLabel(for: episode, watched: watched, fraction: fraction))
+    }
+
+    @ViewBuilder
+    private func watchToggleAction(_ episode: Episode, watched: Bool) -> some View {
+        if let model, let source = model.source {
+            Button {
+                let targetWatched = !watched
+                AnixraHaptics.bookmark()
+                model.setEpisodeWatched(position: episode.position, watched: targetWatched)
+                environment.playback.episodeCache.markEpisodeWatched(
+                    releaseID: release.id,
+                    sourceID: source.id,
+                    position: episode.position,
+                    isWatched: targetWatched
+                )
+                if !targetWatched {
+                    environment.library.removeEpisodeProgress(releaseID: release.id, episodePosition: episode.position)
+                }
+                if environment.session.isSignedIn {
+                    let sync = environment.playback.watchSync
+                    Task {
+                        await sync.enqueue(
+                            kind: targetWatched ? .watchEpisode : .unwatchEpisode,
+                            releaseID: release.id,
+                            sourceID: source.id,
+                            position: episode.position
+                        )
+                    }
+                }
+            } label: {
+                Label(
+                    watched ? "Снять отметку просмотра" : "Отметить просмотренной",
+                    systemImage: watched ? "eye.slash" : "checkmark.circle"
+                )
+            }
+        }
     }
 
     @ViewBuilder

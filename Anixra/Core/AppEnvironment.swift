@@ -184,7 +184,12 @@ final class AppEnvironment {
             offline: downloads
         )
         self.notifications = NotificationBadgeStore(api: api, account: session)
-        Task { try? await api.refreshMirrors() }
+        Task {
+            try? await api.refreshMirrors()
+            if let toggles = try? await api.configToggles() {
+                ExtractorConfigStore.shared.update(from: toggles)
+            }
+        }
     }
 
     func setBookmark(_ release: AnimeRelease, status: BookmarkStatus?) async throws {

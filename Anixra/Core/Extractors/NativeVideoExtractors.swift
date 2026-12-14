@@ -60,8 +60,58 @@ struct SibnetExtractor: VideoStreamExtractor {
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
-        let (html, _) = try await ExtractorHTTP.fetchString(url: url, session: session)
-        return try Self.parse(html: html, originalURL: url)
+        let userAgent = ExtractorConfigStore.shared.snapshot().sibnetUserAgent
+        let (html, _) = try await ExtractorHTTP.fetchString(
+            url: url,
+            headers: ["User-Agent": userAgent],
+            session: session
+        )
+        let parsed = try Self.parse(html: html, originalURL: url)
+        guard let first = parsed.first else { throw ExtractorError.noStreams }
+
+        let headers = [
+            "User-Agent": userAgent,
+            "Referer": url.absoluteString,
+        ]
+        // Follow up to 2 redirects manually with Referer preserved, matching
+        // Android SibnetParser so AVPlayer receives the direct CDN MP4 URL.
+        let redirectDelegate = SibnetNoRedirectDelegate()
+        var currentURL = first.url
+        for hop in 0..<2 {
+            var req = URLRequest(url: currentURL, timeoutInterval: 20)
+            req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            if hop == 0 {
+                req.setValue(url.absoluteString, forHTTPHeaderField: "Referer")
+            }
+            guard let (_, response) = try? await session.data(for: req, delegate: redirectDelegate),
+                  let http = response as? HTTPURLResponse,
+                  (300..<400).contains(http.statusCode),
+                  let location = http.value(forHTTPHeaderField: "Location"),
+                  let resolved = Self.cleanCDNURL(location, relativeTo: currentURL) else {
+                break
+            }
+            currentURL = resolved
+        }
+        return [VideoStream(
+            quality: first.quality,
+            url: currentURL,
+            headers: headers,
+            kind: first.kind,
+            opening: nil,
+            ending: nil
+        )]
+    }
+
+    static func cleanCDNURL(_ rawLocation: String, relativeTo base: URL) -> URL? {
+        var cleaned = rawLocation.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("//") {
+            cleaned = "https:" + cleaned
+        }
+        cleaned = cleaned.replacingOccurrences(of: ":443", with: "")
+        if cleaned.hasPrefix("/") {
+            return URL(string: cleaned, relativeTo: base)?.absoluteURL
+        }
+        return URL(string: cleaned)
     }
 
     static func parse(html: String, originalURL: URL) throws -> [VideoStream] {
@@ -215,8 +265,58 @@ struct OKExtractor: VideoStreamExtractor {
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
-        let (html, _) = try await ExtractorHTTP.fetchString(url: url, session: session)
-        return try Self.parse(html: html, originalURL: url)
+        let userAgent = ExtractorConfigStore.shared.snapshot().sibnetUserAgent
+        let (html, _) = try await ExtractorHTTP.fetchString(
+            url: url,
+            headers: ["User-Agent": userAgent],
+            session: session
+        )
+        let parsed = try Self.parse(html: html, originalURL: url)
+        guard let first = parsed.first else { throw ExtractorError.noStreams }
+
+        let headers = [
+            "User-Agent": userAgent,
+            "Referer": url.absoluteString,
+        ]
+        // Follow up to 2 redirects manually with Referer preserved, matching
+        // Android SibnetParser so AVPlayer receives the direct CDN MP4 URL.
+        let redirectDelegate = SibnetNoRedirectDelegate()
+        var currentURL = first.url
+        for hop in 0..<2 {
+            var req = URLRequest(url: currentURL, timeoutInterval: 20)
+            req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            if hop == 0 {
+                req.setValue(url.absoluteString, forHTTPHeaderField: "Referer")
+            }
+            guard let (_, response) = try? await session.data(for: req, delegate: redirectDelegate),
+                  let http = response as? HTTPURLResponse,
+                  (300..<400).contains(http.statusCode),
+                  let location = http.value(forHTTPHeaderField: "Location"),
+                  let resolved = Self.cleanCDNURL(location, relativeTo: currentURL) else {
+                break
+            }
+            currentURL = resolved
+        }
+        return [VideoStream(
+            quality: first.quality,
+            url: currentURL,
+            headers: headers,
+            kind: first.kind,
+            opening: nil,
+            ending: nil
+        )]
+    }
+
+    static func cleanCDNURL(_ rawLocation: String, relativeTo base: URL) -> URL? {
+        var cleaned = rawLocation.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("//") {
+            cleaned = "https:" + cleaned
+        }
+        cleaned = cleaned.replacingOccurrences(of: ":443", with: "")
+        if cleaned.hasPrefix("/") {
+            return URL(string: cleaned, relativeTo: base)?.absoluteURL
+        }
+        return URL(string: cleaned)
     }
 
     static func parse(html: String, originalURL: URL) throws -> [VideoStream] {
@@ -444,8 +544,58 @@ struct AllVideoExtractor: VideoStreamExtractor {
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
-        let (html, _) = try await ExtractorHTTP.fetchString(url: url, session: session)
-        return try Self.parse(html: html, originalURL: url)
+        let userAgent = ExtractorConfigStore.shared.snapshot().sibnetUserAgent
+        let (html, _) = try await ExtractorHTTP.fetchString(
+            url: url,
+            headers: ["User-Agent": userAgent],
+            session: session
+        )
+        let parsed = try Self.parse(html: html, originalURL: url)
+        guard let first = parsed.first else { throw ExtractorError.noStreams }
+
+        let headers = [
+            "User-Agent": userAgent,
+            "Referer": url.absoluteString,
+        ]
+        // Follow up to 2 redirects manually with Referer preserved, matching
+        // Android SibnetParser so AVPlayer receives the direct CDN MP4 URL.
+        let redirectDelegate = SibnetNoRedirectDelegate()
+        var currentURL = first.url
+        for hop in 0..<2 {
+            var req = URLRequest(url: currentURL, timeoutInterval: 20)
+            req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            if hop == 0 {
+                req.setValue(url.absoluteString, forHTTPHeaderField: "Referer")
+            }
+            guard let (_, response) = try? await session.data(for: req, delegate: redirectDelegate),
+                  let http = response as? HTTPURLResponse,
+                  (300..<400).contains(http.statusCode),
+                  let location = http.value(forHTTPHeaderField: "Location"),
+                  let resolved = Self.cleanCDNURL(location, relativeTo: currentURL) else {
+                break
+            }
+            currentURL = resolved
+        }
+        return [VideoStream(
+            quality: first.quality,
+            url: currentURL,
+            headers: headers,
+            kind: first.kind,
+            opening: nil,
+            ending: nil
+        )]
+    }
+
+    static func cleanCDNURL(_ rawLocation: String, relativeTo base: URL) -> URL? {
+        var cleaned = rawLocation.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("//") {
+            cleaned = "https:" + cleaned
+        }
+        cleaned = cleaned.replacingOccurrences(of: ":443", with: "")
+        if cleaned.hasPrefix("/") {
+            return URL(string: cleaned, relativeTo: base)?.absoluteURL
+        }
+        return URL(string: cleaned)
     }
 
     static func parse(html: String, originalURL: URL) throws -> [VideoStream] {
@@ -481,7 +631,22 @@ struct AllVideoExtractor: VideoStreamExtractor {
 
 // MARK: - VK Video (vk.com / vkvideo.ru)
 
+private final class SibnetNoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
 struct VKVideoExtractor: VideoStreamExtractor {
+    private static let mobileClientID = "51552953"
+    private static let mobileClientSecret = "qgr0yWwXCrsxA1jnRtRX"
+    private static let mobileUserAgent = "com.vk.vkvideo.prod/822 (iPhone, iOS 16.7.7, iPhone10,4, Scale/2.0) SAK/1.119"
     private let session: URLSession
 
     init(session: URLSession = .shared) {
@@ -489,12 +654,147 @@ struct VKVideoExtractor: VideoStreamExtractor {
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
+        if let identity = Self.extractVideoIdentity(from: url),
+           let apiStreams = try? await extractViaMobileAPI(identity: identity, originalURL: url),
+           !apiStreams.isEmpty {
+            return apiStreams
+        }
         let headers = [
             "Referer": "https://vkvideo.ru/",
             "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
         ]
         let (html, _) = try await ExtractorHTTP.fetchString(url: url, headers: headers, session: session)
         return try Self.parse(html: html, originalURL: url)
+    }
+
+    static func extractVideoIdentity(from url: URL) -> (ownerID: String, videoID: String, accessKey: String?)? {
+        let raw = url.absoluteString
+        let decoded = raw.removingPercentEncoding ?? raw
+
+        if decoded.contains("video_ext.php"),
+           let oidMatch = ExtractorHTTP.firstCapture(pattern: #"[?&]oid=(-?\d+)"#, in: decoded),
+           oidMatch.count > 1,
+           let idMatch = ExtractorHTTP.firstCapture(pattern: #"[?&]id=(\d+)"#, in: decoded),
+           idMatch.count > 1 {
+            let hashMatch = ExtractorHTTP.firstCapture(pattern: #"[?&]hash=([a-f0-9]+)"#, in: decoded)
+            let accessKey = (hashMatch?.count ?? 0) > 1 ? hashMatch?[1] : nil
+            return (oidMatch[1], idMatch[1], accessKey)
+        }
+
+        if let match = ExtractorHTTP.firstCapture(
+            pattern: #"(?:video|clip)(-?\d+)_(\d+)(?:_([a-f0-9]+))?"#,
+            in: decoded
+        ), match.count > 2 {
+            let accessKey = match.count > 3 && !match[3].isEmpty ? match[3] : nil
+            return (match[1], match[2], accessKey)
+        }
+
+        if let zMatch = ExtractorHTTP.firstCapture(pattern: #"[?&]z=([^&]+)"#, in: raw),
+           zMatch.count > 1 {
+            let zDecoded = zMatch[1].removingPercentEncoding ?? zMatch[1]
+            if let match = ExtractorHTTP.firstCapture(
+                pattern: #"(?:video|clip)(-?\d+)_(\d+)(?:_([a-f0-9]+))?"#,
+                in: zDecoded
+            ), match.count > 2 {
+                let accessKey = match.count > 3 && !match[3].isEmpty ? match[3] : nil
+                return (match[1], match[2], accessKey)
+            }
+        }
+        return nil
+    }
+
+    private func extractViaMobileAPI(
+        identity: (ownerID: String, videoID: String, accessKey: String?),
+        originalURL: URL
+    ) async throws -> [VideoStream] {
+        let deviceID = UUID().uuidString.uppercased()
+        var tokenComponents = URLComponents(string: "https://oauth.vk.com/oauth/get_anonym_token")
+        tokenComponents?.queryItems = [
+            URLQueryItem(name: "client_id", value: Self.mobileClientID),
+            URLQueryItem(name: "client_secret", value: Self.mobileClientSecret),
+            URLQueryItem(name: "device_id", value: deviceID),
+        ]
+        guard let tokenURL = tokenComponents?.url else { throw ExtractorError.invalidLink }
+
+        var tokenRequest = URLRequest(url: tokenURL, timeoutInterval: 20)
+        tokenRequest.setValue(Self.mobileUserAgent, forHTTPHeaderField: "User-Agent")
+        let (tokenData, tokenResp) = try await session.data(for: tokenRequest)
+        guard let http = tokenResp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw ExtractorError.invalidResponse
+        }
+        struct TokenResponse: Decodable { var token: String? }
+        guard let anonToken = try JSONDecoder().decode(TokenResponse.self, from: tokenData).token,
+              !anonToken.isEmpty else {
+            throw ExtractorError.invalidResponse
+        }
+
+        var videoSpec = "\(identity.ownerID)_\(identity.videoID)"
+        if let accessKey = identity.accessKey, !accessKey.isEmpty {
+            videoSpec += "_\(accessKey)"
+        }
+        guard let videoURL = URL(string: "https://api.vk.com/method/video.get") else {
+            throw ExtractorError.invalidLink
+        }
+        var form = URLComponents()
+        form.queryItems = [
+            URLQueryItem(name: "anonymous_token", value: anonToken),
+            URLQueryItem(name: "device_id", value: deviceID),
+            URLQueryItem(name: "lang", value: "en"),
+            URLQueryItem(name: "v", value: "5.244"),
+            URLQueryItem(name: "videos", value: videoSpec),
+        ]
+        var videoRequest = URLRequest(url: videoURL, timeoutInterval: 20)
+        videoRequest.httpMethod = "POST"
+        videoRequest.setValue(Self.mobileUserAgent, forHTTPHeaderField: "User-Agent")
+        videoRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        videoRequest.httpBody = Data((form.percentEncodedQuery ?? "").utf8)
+
+        let (videoData, videoResp) = try await session.data(for: videoRequest)
+        guard let vHttp = videoResp as? HTTPURLResponse, (200..<300).contains(vHttp.statusCode) else {
+            throw ExtractorError.invalidResponse
+        }
+        return try Self.parseMobileAPI(data: videoData, originalURL: originalURL)
+    }
+
+    static func parseMobileAPI(data: Data, originalURL: URL) throws -> [VideoStream] {
+        struct Payload: Decodable {
+            struct Body: Decodable {
+                struct Item: Decodable {
+                    var files: [String: String]?
+                }
+                var items: [Item]?
+            }
+            var response: Body?
+        }
+
+        let payload = try JSONDecoder().decode(Payload.self, from: data)
+        guard let files = payload.response?.items?.first?.files else {
+            throw ExtractorError.noStreams
+        }
+
+        let headers = [
+            "User-Agent": KodikExtractor.browserUserAgent,
+            "Referer": originalURL.absoluteString,
+        ]
+        let keys: [(key: String, quality: String)] = [
+            ("mp4_2160", "2160p"),
+            ("mp4_1440", "1440p"),
+            ("mp4_1080", "1080p"),
+            ("mp4_720", "720p"),
+            ("mp4_480", "480p"),
+            ("mp4_360", "360p"),
+        ]
+        var streams: [VideoStream] = []
+        for entry in keys {
+            if let raw = files[entry.key], !raw.isEmpty, let streamURL = URL(string: raw) {
+                streams.append(VideoStream(quality: entry.quality, url: streamURL, headers: headers, kind: .mp4, opening: nil, ending: nil))
+            }
+        }
+        if streams.isEmpty, let hlsRaw = files["hls"], !hlsRaw.isEmpty, let hlsURL = URL(string: hlsRaw) {
+            streams.append(VideoStream(quality: "Auto", url: hlsURL, headers: headers, kind: .hls, opening: nil, ending: nil))
+        }
+        guard !streams.isEmpty else { throw ExtractorError.noStreams }
+        return streams
     }
 
     static func parse(html: String, originalURL: URL) throws -> [VideoStream] {
@@ -532,5 +832,47 @@ struct VKVideoExtractor: VideoStreamExtractor {
         }
         guard !streams.isEmpty else { throw ExtractorError.noStreams }
         return streams.sorted { $0.height > $1.height }
+    }
+}
+
+// MARK: - Myvi (myvi.top)
+
+struct MyviExtractor: VideoStreamExtractor {
+    private let session: URLSession
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    func extract(from url: URL) async throws -> [VideoStream] {
+        let (html, _) = try await ExtractorHTTP.fetchString(url: url, session: session)
+        return try Self.parse(html: html, originalURL: url)
+    }
+
+    static func parse(html: String, originalURL: URL) throws -> [VideoStream] {
+        guard let match = ExtractorHTTP.firstCapture(
+            pattern: #"CreatePlayer\("v=(.*?)\\u0026"#,
+            in: html
+        ), match.count > 1 else {
+            throw ExtractorError.noStreams
+        }
+        let encoded = match[1].trimmingCharacters(in: .whitespacesAndNewlines)
+        let decoded = (encoded.removingPercentEncoding ?? encoded)
+            .replacingOccurrences(of: "\\/", with: "/")
+        let resolved = decoded.hasPrefix("//") ? "https:" + decoded : decoded
+        guard let streamURL = URL(string: resolved) else { throw ExtractorError.invalidLink }
+        let kind: VideoStreamKind = resolved.lowercased().contains(".m3u8") ? .hls : .mp4
+        let headers = [
+            "User-Agent": KodikExtractor.browserUserAgent,
+            "Referer": originalURL.absoluteString,
+        ]
+        return [VideoStream(
+            quality: "Default",
+            url: streamURL,
+            headers: headers,
+            kind: kind,
+            opening: nil,
+            ending: nil
+        )]
     }
 }

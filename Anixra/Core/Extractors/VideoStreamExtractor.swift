@@ -52,6 +52,7 @@ struct VideoExtractorResolver: Sendable {
     private let studiomir = StudioMirExtractor()
     private let allvideo = AllVideoExtractor()
     private let vkvideo = VKVideoExtractor()
+    private let myvi = MyviExtractor()
     private let fallback = WebFallbackExtractor()
 
     func streams(for url: URL) async throws -> [VideoStream] {
@@ -93,6 +94,9 @@ struct VideoExtractorResolver: Sendable {
         }
         if host.contains("studiomir.club") {
             return try await studiomir.extract(from: url)
+        }
+        if host == "myvi.top" || host.hasSuffix(".myvi.top") {
+            return try await myvi.extract(from: url)
         }
         return try await fallback.extract(from: url)
     }

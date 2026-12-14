@@ -4,8 +4,70 @@ struct APIResult: Codable, Sendable { var code: Int }
 
 struct ConfigToggles: Codable, Sendable {
     var kodikVideoLinksUrl: String?
+    var iframeEmbedUrl: String?
+    var sibnetUserAgent: String?
+    var sibnetRandUserAgent: Bool?
+    var torlookUrl: String?
     var apiUrl: String?
     var apiAltUrl: String?
+
+    init(
+        kodikVideoLinksUrl: String? = nil,
+        iframeEmbedUrl: String? = nil,
+        sibnetUserAgent: String? = nil,
+        sibnetRandUserAgent: Bool? = nil,
+        torlookUrl: String? = nil,
+        apiUrl: String? = nil,
+        apiAltUrl: String? = nil
+    ) {
+        self.kodikVideoLinksUrl = kodikVideoLinksUrl
+        self.iframeEmbedUrl = iframeEmbedUrl
+        self.sibnetUserAgent = sibnetUserAgent
+        self.sibnetRandUserAgent = sibnetRandUserAgent
+        self.torlookUrl = torlookUrl
+        self.apiUrl = apiUrl
+        self.apiAltUrl = apiAltUrl
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kodikVideoLinksUrl, iframeEmbedUrl, sibnetUserAgent, sibnetRandUserAgent, torlookUrl, apiUrl, apiAltUrl
+        case snakeKodik = "kodik_video_links_url"
+        case snakeIframe = "iframe_embed_url"
+        case snakeSibnetUA = "sibnet_user_agent"
+        case snakeSibnetRand = "sibnet_rand_user_agent"
+        case snakeTorlook = "torlook_url"
+        case snakeApiUrl = "api_url"
+        case snakeApiAltUrl = "api_alt_url"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kodikVideoLinksUrl = (try? c.decodeIfPresent(String.self, forKey: .kodikVideoLinksUrl))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .snakeKodik))
+        iframeEmbedUrl = (try? c.decodeIfPresent(String.self, forKey: .iframeEmbedUrl))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .snakeIframe))
+        sibnetUserAgent = (try? c.decodeIfPresent(String.self, forKey: .sibnetUserAgent))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .snakeSibnetUA))
+        sibnetRandUserAgent = (try? c.decodeIfPresent(Bool.self, forKey: .sibnetRandUserAgent))
+            ?? (try? c.decodeIfPresent(Bool.self, forKey: .snakeSibnetRand))
+        torlookUrl = (try? c.decodeIfPresent(String.self, forKey: .torlookUrl))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .snakeTorlook))
+        apiUrl = (try? c.decodeIfPresent(String.self, forKey: .apiUrl))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .snakeApiUrl))
+        apiAltUrl = (try? c.decodeIfPresent(String.self, forKey: .apiAltUrl))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .snakeApiAltUrl))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(kodikVideoLinksUrl, forKey: .kodikVideoLinksUrl)
+        try c.encodeIfPresent(iframeEmbedUrl, forKey: .iframeEmbedUrl)
+        try c.encodeIfPresent(sibnetUserAgent, forKey: .sibnetUserAgent)
+        try c.encodeIfPresent(sibnetRandUserAgent, forKey: .sibnetRandUserAgent)
+        try c.encodeIfPresent(torlookUrl, forKey: .torlookUrl)
+        try c.encodeIfPresent(apiUrl, forKey: .apiUrl)
+        try c.encodeIfPresent(apiAltUrl, forKey: .apiAltUrl)
+    }
 }
 
 struct ConfigUrls: Codable, Sendable {

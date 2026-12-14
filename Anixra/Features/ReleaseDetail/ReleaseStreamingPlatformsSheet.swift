@@ -121,6 +121,7 @@ struct ReleaseStreamingPlatformsSheet: View {
                     } else {
                         Button {
                             if thirdPartyConfirmed {
+                                environment.playback.preferences.markThirdPartyUnlocked(for: release.id)
                                 dismiss()
                                 onOpenThirdPartyEpisodes()
                             } else {
@@ -195,6 +196,7 @@ struct ReleaseStreamingPlatformsSheet: View {
             .alert("Подтверждение", isPresented: $showsThirdPartyConfirm) {
                 Button("Да, искать") {
                     thirdPartyConfirmed = true
+                    environment.playback.preferences.markThirdPartyUnlocked(for: release.id)
                     dismiss()
                     onOpenThirdPartyEpisodes()
                 }

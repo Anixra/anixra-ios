@@ -6,6 +6,7 @@ struct PlaybackStreamSet: Sendable {
     var direct: [VideoStream]
     var webURL: URL?
     var providerName: String?
+    var isIframe: Bool = true
 }
 
 enum PlayerLoadError: LocalizedError, Sendable {
@@ -13,7 +14,7 @@ enum PlayerLoadError: LocalizedError, Sendable {
     case noSources
     case noEpisodes
     case noStreams
-    case webOnly(provider: String, url: URL?)
+    case webOnly(provider: String, url: URL?, isIframe: Bool = true)
     case episodeUnavailable(position: Int, dubber: String)
 
     var errorDescription: String? {
@@ -26,8 +27,8 @@ enum PlayerLoadError: LocalizedError, Sendable {
             "Источник пока не отдал ни одной серии"
         case .noStreams:
             "Для этой серии нет доступных потоков"
-        case .webOnly(let provider, _):
-            "\(provider) отдаёт только веб-плеер. AVPlayer не может показать HTML-страницу."
+        case .webOnly(let provider, _, _):
+            "\(provider) отдаёт только веб-плеер."
         case .episodeUnavailable(let position, let dubber):
             "У озвучки «\(dubber)» нет серии \(position). Выберите другую озвучку или серию."
         }
@@ -93,6 +94,7 @@ struct PlaybackResolver: PlaybackResolving {
             throw ExtractorError.invalidLink
         }
 
+        let isIframe = target.url.isEmpty ? episode.iframe : target.iframe
         let resolved = try await withTimeout(seconds: Self.requestTimeout) {
             try await extractor.streams(for: url)
         }
@@ -101,10 +103,11 @@ struct PlaybackResolver: PlaybackResolving {
             return PlaybackStreamSet(
                 direct: [],
                 webURL: url,
-                providerName: VideoProvider.displayName(for: url) ?? "Этот источник"
+                providerName: VideoProvider.displayName(for: url) ?? "Этот источник",
+                isIframe: isIframe
             )
         }
-        return PlaybackStreamSet(direct: direct, webURL: nil, providerName: nil)
+        return PlaybackStreamSet(direct: direct, webURL: nil, providerName: nil, isIframe: isIframe)
     }
 }
 
@@ -132,14 +135,19 @@ enum PlaybackSelectionPolicy {
 
     /// Orders dubbers for auto-selection and display:
     /// 1. Explicitly preferred dubber (when present for a watched title).
-    /// 2. Voiceovers ALWAYS ahead of subtitles, even when subtitles have more episodes.
-    /// 3. Highest `episodesCount` first, then `viewCount`, preserving server order on ties.
+    /// 2. Server-pinned dubber (`pinned == true`).
+    /// 3. Voiceovers ALWAYS ahead of subtitles, even when subtitles have more episodes.
+    /// 4. Highest `episodesCount` first, then `viewCount`, preserving server order on ties.
     static func orderedDubbers(_ dubbers: [Dubber], preferredID: Int?) -> [Dubber] {
         guard !dubbers.isEmpty else { return [] }
         let scored = dubbers.enumerated().sorted { lhs, rhs in
             let lPreferred = preferredID != nil && lhs.element.id == preferredID
             let rPreferred = preferredID != nil && rhs.element.id == preferredID
             if lPreferred != rPreferred { return lPreferred }
+
+            if lhs.element.pinned != rhs.element.pinned {
+                return lhs.element.pinned
+            }
 
             let lSub = isSubtitle(lhs.element)
             let rSub = isSubtitle(rhs.element)

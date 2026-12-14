@@ -282,7 +282,7 @@ struct ReleaseDetailView: View {
     @State private var franchiseExpanded = false
     @State private var bookmarkError: String?
     @State private var showsEpisodes = false
-    @State private var pendingEpisode: Int?
+    @State private var pendingEpisodeSelection: (position: Int, preloaded: PreloadedPlaybackContext?)?
     @State private var didAutoOpenEpisodes = false
     @State private var selectedScreenshotIndex: Int?
     @State private var showsAddToCollection = false
@@ -355,13 +355,19 @@ struct ReleaseDetailView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showsEpisodes, onDismiss: {
-            guard let position = pendingEpisode, let release = model?.release else { return }
-            pendingEpisode = nil
-            openPlayback(release, preferredEpisode: position, forceAllowThirdParty: true, fromEpisodesSheet: true)
+            guard let selection = pendingEpisodeSelection, let release = model?.release else { return }
+            pendingEpisodeSelection = nil
+            openPlayback(
+                release,
+                preferredEpisode: selection.position,
+                preloaded: selection.preloaded,
+                forceAllowThirdParty: true,
+                fromEpisodesSheet: true
+            )
         }) {
             if let release = model?.release {
-                ReleaseEpisodesSheet(release: release) { position in
-                    pendingEpisode = position
+                ReleaseEpisodesSheet(release: release) { position, preloaded in
+                    pendingEpisodeSelection = (position, preloaded)
                     showsEpisodes = false
                 }
             }
@@ -512,13 +518,25 @@ struct ReleaseDetailView: View {
     private func openPlayback(
         _ release: AnimeRelease,
         preferredEpisode: Int? = nil,
+        preloaded: PreloadedPlaybackContext? = nil,
         forceAllowThirdParty: Bool = false,
         fromEpisodesSheet: Bool = false
     ) {
+        let prefs = environment.playback.preferences
+        let canBypassPlatformsSheet = forceAllowThirdParty
+            || prefs.skipStreamingPlatforms
+            || prefs.isThirdPartyUnlocked(for: release.id)
+            || environment.library.history.contains { $0.release.id == release.id }
+            || release.lastViewEpisode != nil
         switch release.watchAccess {
         case .announcement:
             return
-        case .blocked, .disabled, .officialPlatformsOnly:
+        case .blocked, .disabled:
+            if !canBypassPlatformsSheet {
+                showsStreamingPlatforms = true
+                return
+            }
+        case .officialPlatformsOnly:
             if !forceAllowThirdParty {
                 showsStreamingPlatforms = true
                 return
@@ -529,13 +547,17 @@ struct ReleaseDetailView: View {
         // When System Player (AVPlayerViewController) is selected as default,
         // open the episodes/dubber/source picker first so the user can confirm
         // or change their voiceover, source, and episode before fullscreen playback.
-        if environment.playback.preferences.playerEngine == .system, !fromEpisodesSheet {
+        if prefs.playerEngine == .system, !fromEpisodesSheet {
             AnixraHaptics.light()
             showsEpisodes = true
             return
         }
         AnixraHaptics.watchStart()
-        environment.playback.present(release: release, preferredEpisode: preferredEpisode)
+        environment.playback.present(
+            release: release,
+            preferredEpisode: preferredEpisode,
+            preloaded: preloaded
+        )
     }
 
     private func autoOpenPlaybackIfRequested() async {
@@ -802,13 +824,25 @@ struct ReleaseDetailView: View {
 
     private func watchContainer(_ release: AnimeRelease) -> some View {
         let record = environment.library.history.first { $0.release.id == release.id }
+        let lastSelection = environment.playback.preferences.lastSelection(for: release.id)
         let fraction = record?.progressFraction ?? 0
         let access = release.watchAccess
         let updateLine = release.episodeLastUpdate?.summaryLine
+        let prefs = environment.playback.preferences
+        let canDirectWatch = access == .available
+            || ((access == .blocked || access == .disabled) && (
+                prefs.skipStreamingPlatforms
+                    || prefs.isThirdPartyUnlocked(for: release.id)
+                    || record != nil
+                    || release.lastViewEpisode != nil
+            ))
+        let resumeEpisode = record?.episode.position
+            ?? lastSelection?.episodePosition
+            ?? release.lastViewEpisode?.position
+        let subtitleLine = watchSubtitle(release: release, record: record, lastSelection: lastSelection)
 
         return VStack(spacing: 0) {
-            switch access {
-            case .announcement:
+            if access == .announcement {
                 HStack(spacing: 10) {
                     Image(systemName: "clock.badge.exclamationmark")
                         .font(.headline)
@@ -824,55 +858,22 @@ struct ReleaseDetailView: View {
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: 54)
                 .background(Color(uiColor: .secondarySystemGroupedBackground))
-
-            case .blocked, .disabled, .officialPlatformsOnly:
-                Button {
-                    showsStreamingPlatforms = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "play.tv.fill")
-                            .font(.headline)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Где посмотреть")
-                                .font(.headline)
-                            Text(access == .officialPlatformsOnly
-                                 ? "Доступно только на официальных платформах"
-                                 : "Официальные сервисы и другие источники")
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.84))
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.8))
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .foregroundStyle(.white)
-                    .background(Color.accentColor)
-                }
-                .buttonStyle(.plain)
-
-            case .available:
+            } else if canDirectWatch {
                 HStack(spacing: 0) {
                     Button {
-                        openPlayback(release, preferredEpisode: record?.episode.position)
+                        openPlayback(release, preferredEpisode: resumeEpisode, forceAllowThirdParty: access != .available)
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "play.fill")
                                 .font(.headline)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(playTitle(record: record))
+                                Text(playTitle(record: record, lastSelection: lastSelection, release: release))
                                     .font(.headline)
-                                if let record {
-                                    Text(HomeView.formattedEpisodeLabel(
-                                        position: record.episode.position,
-                                        name: record.episode.name
-                                    ))
-                                    .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.82))
-                                    .lineLimit(1)
+                                if let subtitleLine {
+                                    Text(subtitleLine)
+                                        .font(.caption)
+                                        .foregroundStyle(.white.opacity(0.82))
+                                        .lineLimit(1)
                                 }
                             }
                             Spacer(minLength: 8)
@@ -906,9 +907,37 @@ struct ReleaseDetailView: View {
                 }
                 .foregroundStyle(.white)
                 .background(Color.accentColor)
+            } else {
+                Button {
+                    showsStreamingPlatforms = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "play.tv.fill")
+                            .font(.headline)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Где посмотреть")
+                                .font(.headline)
+                            Text(access == .officialPlatformsOnly
+                                 ? "Доступно только на официальных платформах"
+                                 : "Официальные сервисы и другие источники")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.84))
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .foregroundStyle(.white)
+                    .background(Color.accentColor)
+                }
+                .buttonStyle(.plain)
             }
 
-            if let updateLine, access == .available {
+            if let updateLine, canDirectWatch {
                 Button {
                     showsEpisodes = true
                 } label: {
@@ -1050,9 +1079,40 @@ struct ReleaseDetailView: View {
         .anixraCardSurface(cornerRadius: 14)
     }
 
-    private func playTitle(record: WatchRecord?) -> String {
+    private func playTitle(
+        record: WatchRecord?,
+        lastSelection: LastWatchedSelection?,
+        release: AnimeRelease
+    ) -> String {
         if let record, !record.isCompleted { return "Продолжить" }
+        if lastSelection != nil || release.lastViewEpisode != nil { return "Продолжить" }
         return "Смотреть"
+    }
+
+    private func watchSubtitle(
+        release: AnimeRelease,
+        record: WatchRecord?,
+        lastSelection: LastWatchedSelection?
+    ) -> String? {
+        if let record {
+            let ep = HomeView.formattedEpisodeLabel(position: record.episode.position, name: record.episode.name)
+            if let lastSelection, lastSelection.episodePosition == record.episode.position {
+                return "\(ep) · \(lastSelection.dubberName) · \(lastSelection.sourceName)"
+            }
+            return ep
+        }
+        if let lastSelection {
+            let ep = HomeView.formattedEpisodeLabel(position: lastSelection.episodePosition, name: lastSelection.episodeName)
+            return "\(ep) · \(lastSelection.dubberName) · \(lastSelection.sourceName)"
+        }
+        if let serverEp = release.lastViewEpisode {
+            let ep = HomeView.formattedEpisodeLabel(position: serverEp.position, name: serverEp.name)
+            if let typeName = release.lastViewEpisodeTypeName, !typeName.isEmpty {
+                return "\(ep) · \(typeName)"
+            }
+            return ep
+        }
+        return nil
     }
 
     private func updateBookmark(_ release: AnimeRelease, status: BookmarkStatus?) {

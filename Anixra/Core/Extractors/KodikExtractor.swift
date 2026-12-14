@@ -21,13 +21,14 @@ struct KodikExtractor: VideoStreamExtractor {
         return try Self.parse(data: data, originalURL: url)
     }
 
-    static func resolverURL(for original: URL) -> URL? {
+    static func resolverURL(for original: URL, endpoint: String? = nil) -> URL? {
+        let baseEndpoint = endpoint ?? ExtractorConfigStore.shared.snapshot().kodikVideoLinksURL
         let absolute = original.absoluteString
         let parts = absolute.components(separatedBy: "d=")
         var link = parts[0]
         if !link.isEmpty { link.removeLast() }
         link = link.replacingOccurrences(of: "https://", with: "//")
-        var result = "\(endpoint)?p=\(publicClientKey)&link=\(link)"
+        var result = "\(baseEndpoint)?p=\(publicClientKey)&link=\(link)"
         if parts.count > 1 {
             result += "&d=" + parts.dropFirst().joined(separator: "d=")
         }
