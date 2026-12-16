@@ -9,7 +9,15 @@ import Observation
 @Observable
 @MainActor
 final class OfflineDownloadManager: OfflineLibraryReading {
+    struct BatchEnqueueResult: Sendable, Equatable {
+        var enqueued: Int = 0
+        var skippedExisting: Int = 0
+        var failed: Int = 0
+        var firstError: String?
+    }
+
     private(set) var records: [OfflineDownloadRecord] = []
+    private(set) var serverWatchedKeys: Set<OfflineEpisodeKey> = []
     /// The last reason a download could not start, for an alert. Set only by
     /// an explicit user action, never by a background refresh.
     private(set) var lastError: String?
@@ -66,6 +74,36 @@ final class OfflineDownloadManager: OfflineLibraryReading {
 
     func clearError() {
         lastError = nil
+    }
+
+    func isServerWatched(_ key: OfflineEpisodeKey) -> Bool {
+        serverWatchedKeys.contains(key)
+    }
+
+    func applyWatchedResponse(_ response: EpisodeWatchedResponse) {
+        var updated: Set<OfflineEpisodeKey> = []
+        for source in response.sources {
+            for position in source.positions {
+                updated.insert(OfflineEpisodeKey(
+                    releaseId: source.releaseId,
+                    sourceId: source.sourceId,
+                    position: position
+                ))
+            }
+        }
+        serverWatchedKeys = updated
+        persistWatched()
+    }
+
+    func syncWatchedPositions(using api: AnixartAPIClient) async {
+        let releaseIDs = Array(Set(records.map(\.key.releaseId)))
+        guard !releaseIDs.isEmpty else {
+            serverWatchedKeys = []
+            persistWatched()
+            return
+        }
+        guard let response = try? await api.watchedEpisodes(releaseIDs: releaseIDs) else { return }
+        applyWatchedResponse(response)
     }
 
     // MARK: - Enqueue
@@ -126,6 +164,94 @@ final class OfflineDownloadManager: OfflineLibraryReading {
             lastError = message
             return message
         }
+    }
+
+    func enqueueBatch(
+        release: AnimeRelease,
+        dubber: Dubber,
+        source: VideoSource,
+        episodes: [Episode]
+    ) async -> BatchEnqueueResult {
+        var result = BatchEnqueueResult()
+        let ordered = episodes.sorted { $0.position < $1.position }
+        for episode in ordered {
+            let key = OfflineEpisodeKey(
+                releaseId: release.id,
+                sourceId: source.id,
+                position: episode.position
+            )
+            if let existing = record(for: key) {
+                switch existing.state {
+                case .queued, .downloading, .completed:
+                    result.skippedExisting += 1
+                    continue
+                case .failed:
+                    removeRecord(key)
+                }
+            }
+            do {
+                let stream = try await resolver.downloadableStream(
+                    releaseId: key.releaseId,
+                    sourceId: key.sourceId,
+                    position: key.position
+                )
+                let record = OfflineDownloadRecord(
+                    key: key,
+                    releaseTitle: release.title,
+                    releaseImage: release.image,
+                    episodeName: episode.name,
+                    dubberID: dubber.id,
+                    dubberName: dubber.name,
+                    sourceName: source.name,
+                    kind: stream.kind,
+                    state: .queued,
+                    progress: 0,
+                    bytes: 0,
+                    createdAt: Date(),
+                    fileName: nil,
+                    error: nil
+                )
+                records.append(record)
+                preparedStreams[key.id] = stream
+                result.enqueued += 1
+            } catch {
+                result.failed += 1
+                let msg = Self.message(for: error)
+                if result.firstError == nil {
+                    result.firstError = msg
+                }
+                if Self.shouldAbortBatch(on: error) {
+                    break
+                }
+            }
+        }
+        if result.enqueued > 0 {
+            persist()
+            pump()
+        } else if let firstError = result.firstError, result.failed > 0 {
+            lastError = firstError
+        }
+        return result
+    }
+
+    private static func shouldAbortBatch(on error: Error) -> Bool {
+        if let err = error as? OfflineDownloadError {
+            switch err {
+            case .restrictedAccount, .restrictedSource, .needsSignIn:
+                return true
+            case .unavailable, .progressiveNotSupported, .noStreams:
+                return false
+            }
+        }
+        if let err = error as? AnixartError {
+            switch err {
+            case .api(401), .api(403), .httpStatus(401), .httpStatus(403):
+                return true
+            default:
+                return false
+            }
+        }
+        return false
     }
 
     func retry(_ key: OfflineEpisodeKey) {
@@ -326,10 +452,26 @@ final class OfflineDownloadManager: OfflineLibraryReading {
         if reconciled != saved {
             persist()
         }
+        restoreWatched()
     }
 
     private func persist() {
         try? index.save(records)
+    }
+
+    private var watchedURL: URL {
+        directory.appendingPathComponent("watched.json")
+    }
+
+    private func restoreWatched() {
+        guard let data = try? Data(contentsOf: watchedURL),
+              let decoded = try? JSONDecoder().decode([OfflineEpisodeKey].self, from: data) else { return }
+        serverWatchedKeys = Set(decoded)
+    }
+
+    private func persistWatched() {
+        guard let data = try? JSONEncoder().encode(Array(serverWatchedKeys)) else { return }
+        try? data.write(to: watchedURL, options: [.atomic])
     }
 
     private func update(_ key: OfflineEpisodeKey, _ body: (inout OfflineDownloadRecord) -> Void) {

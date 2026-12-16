@@ -197,13 +197,26 @@ final class ReleaseEpisodesViewModel {
 /// The episode list as rectangular cards with interactive dubber & source pickers
 /// (e.g. AniLiberty / Liberty / Kodik / Sibnet) right at the top.
 struct ReleaseEpisodesSheet: View {
+    enum DubberKindFilter: String, CaseIterable, Identifiable {
+        case all
+        case voiceovers
+        case subtitles
+
+        var id: String { rawValue }
+    }
+
     let release: AnimeRelease
+    var onOpenChannel: ((Int) -> Void)? = nil
     let onSelect: (Int, PreloadedPlaybackContext?) -> Void
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var model: ReleaseEpisodesViewModel?
     @State private var sortAscending = true
+    @State private var kindFilter: DubberKindFilter = .all
+    @State private var studioChannels: [Int: TypeChannelResponse] = [:]
+    @State private var hiddenStudioIDs: Set<Int> = []
+    @State private var isBatchDownloading = false
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
@@ -266,6 +279,9 @@ struct ReleaseEpisodesSheet: View {
             }
             await model?.load()
         }
+        .task(id: model?.dubber?.id) {
+            await loadStudioChannelIfNeeded()
+        }
         .alert("Не удалось скачать", isPresented: Binding(
             get: { environment.downloads.lastError != nil },
             set: { if !$0 { environment.downloads.clearError() } }
@@ -309,6 +325,7 @@ struct ReleaseEpisodesSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let model {
                     selectorsBar(model)
+                    studioChannelWidget(model)
                 }
                 if let caption {
                     HStack(spacing: 8) {
@@ -334,17 +351,23 @@ struct ReleaseEpisodesSheet: View {
     @ViewBuilder
     private func selectorsBar(_ model: ReleaseEpisodesViewModel) -> some View {
         let groups = PlaybackSelectionPolicy.partitionedDubbers(model.dubbers)
+        let showVoiceovers = kindFilter == .all || kindFilter == .voiceovers
+        let showSubtitles = kindFilter == .all || kindFilter == .subtitles
         VStack(alignment: .leading, spacing: 10) {
+            if !groups.voiceovers.isEmpty && !groups.subtitles.isEmpty {
+                dubberKindFilterBar(groups: groups, model: model)
+            }
+
             if !model.dubbers.isEmpty {
                 Menu {
-                    if !groups.voiceovers.isEmpty {
+                    if showVoiceovers && !groups.voiceovers.isEmpty {
                         Section("Озвучки (\(groups.voiceovers.count))") {
                             ForEach(groups.voiceovers) { item in
                                 dubberMenuRow(item, model: model)
                             }
                         }
                     }
-                    if !groups.subtitles.isEmpty {
+                    if showSubtitles && !groups.subtitles.isEmpty {
                         Section("Субтитры (\(groups.subtitles.count))") {
                             ForEach(groups.subtitles) { item in
                                 dubberMenuRow(item, model: model)
@@ -414,6 +437,142 @@ struct ReleaseEpisodesSheet: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private func dubberKindFilterBar(
+        groups: (voiceovers: [Dubber], subtitles: [Dubber]),
+        model: ReleaseEpisodesViewModel
+    ) -> some View {
+        let total = groups.voiceovers.count + groups.subtitles.count
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                kindFilterChip(.all, title: "Все · \(total)", model: model, groups: groups)
+                kindFilterChip(.voiceovers, title: "Озвучка · \(groups.voiceovers.count)", model: model, groups: groups)
+                kindFilterChip(.subtitles, title: "Субтитры · \(groups.subtitles.count)", model: model, groups: groups)
+            }
+        }
+    }
+
+    private func kindFilterChip(
+        _ target: DubberKindFilter,
+        title: String,
+        model: ReleaseEpisodesViewModel,
+        groups: (voiceovers: [Dubber], subtitles: [Dubber])
+    ) -> some View {
+        let selected = kindFilter == target
+        return Button {
+            AnixraHaptics.chipToggle(isSelected: !selected)
+            kindFilter = target
+            switch target {
+            case .all:
+                break
+            case .voiceovers:
+                if let current = model.dubber, PlaybackSelectionPolicy.isSubtitle(current),
+                   let firstVoice = groups.voiceovers.first {
+                    environment.playback.preferences.setPreferredDubber(firstVoice.id, for: release.id)
+                    Task { await model.selectDubber(firstVoice) }
+                }
+            case .subtitles:
+                if let current = model.dubber, !PlaybackSelectionPolicy.isSubtitle(current),
+                   let firstSub = groups.subtitles.first {
+                    environment.playback.preferences.setPreferredDubber(firstSub.id, for: release.id)
+                    Task { await model.selectDubber(firstSub) }
+                }
+            }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .foregroundStyle(selected ? .white : .primary)
+                .background(
+                    selected ? Color.accentColor : Color(uiColor: .secondarySystemFill),
+                    in: Capsule()
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func studioChannelWidget(_ model: ReleaseEpisodesViewModel) -> some View {
+        if let dubber = model.dubber,
+           !hiddenStudioIDs.contains(dubber.id),
+           let response = studioChannels[dubber.id],
+           response.shouldDisplayWidget,
+           let channel = response.channel {
+            let latestPreview = response.articles.first?.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            HStack(spacing: 10) {
+                Button {
+                    AnixraHaptics.navigationTap()
+                    onOpenChannel?(channel.id)
+                } label: {
+                    HStack(spacing: 10) {
+                        ProfileAvatar(url: channel.avatarURL, size: 38)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text(channel.title.isEmpty ? dubber.name : channel.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                if channel.isVerified {
+                                    Image(systemName: "checkmark.seal.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                            Text((latestPreview?.isEmpty == false ? latestPreview : nil) ?? "Канал студии озвучки")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Menu {
+                    Button {
+                        hideStudioWidget(dubberID: dubber.id, permanent: false)
+                    } label: {
+                        Label("Скрыть сейчас", systemImage: "eye.slash")
+                    }
+                    if environment.session.isSignedIn {
+                        Button(role: .destructive) {
+                            hideStudioWidget(dubberID: dubber.id, permanent: true)
+                        } label: {
+                            Label("Скрыть навсегда", systemImage: "nosign")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("Параметры виджета студии")
+            }
+            .padding(12)
+            .anixraCardSurface(cornerRadius: 14)
+        }
+    }
+
+    private func loadStudioChannelIfNeeded() async {
+        guard let dubberID = model?.dubber?.id else { return }
+        if studioChannels[dubberID] != nil || hiddenStudioIDs.contains(dubberID) { return }
+        guard let response = try? await environment.api.typeChannel(typeId: dubberID) else { return }
+        studioChannels[dubberID] = response
+    }
+
+    private func hideStudioWidget(dubberID: Int, permanent: Bool) {
+        hiddenStudioIDs.insert(dubberID)
+        AnixraHaptics.light()
+        if environment.session.isSignedIn {
+            let api = environment.api
+            Task {
+                _ = try? await api.hideTypeWidget(typeId: dubberID, permanent: permanent)
             }
         }
     }
@@ -502,10 +661,59 @@ struct ReleaseEpisodesSheet: View {
                     )
                 }
             }
+
+            if model.dubber != nil, model.source != nil, !model.episodes.isEmpty {
+                Divider()
+                Section("Офлайн-загрузка") {
+                    Button {
+                        Task { await downloadBatch(model.episodes, model: model) }
+                    } label: {
+                        Label("Скачать все серии (\(model.episodes.count))", systemImage: "arrow.down.circle")
+                    }
+                    .disabled(isBatchDownloading)
+
+                    let unwatched = model.episodes.filter { !isEpisodeCompleted($0) }
+                    if !unwatched.isEmpty && unwatched.count < model.episodes.count {
+                        Button {
+                            Task { await downloadBatch(unwatched, model: model) }
+                        } label: {
+                            Label("Скачать непросмотренные (\(unwatched.count))", systemImage: "arrow.down.to.line")
+                        }
+                        .disabled(isBatchDownloading)
+                    }
+                }
+            }
         } label: {
-            Image(systemName: "ellipsis.circle")
+            Image(systemName: isBatchDownloading ? "arrow.down.circle.dotted" : "ellipsis.circle")
         }
         .accessibilityLabel("Действия со списком серий")
+    }
+
+    private func isEpisodeCompleted(_ episode: Episode) -> Bool {
+        if episode.isWatched { return true }
+        return environment.library.history.contains {
+            $0.release.id == release.id && $0.episode.position == episode.position && $0.isCompleted
+        }
+    }
+
+    private func downloadBatch(_ episodes: [Episode], model: ReleaseEpisodesViewModel) async {
+        guard let dubber = model.dubber, let source = model.source, !isBatchDownloading else { return }
+        isBatchDownloading = true
+        defer { isBatchDownloading = false }
+        let result = await environment.downloads.enqueueBatch(
+            release: release,
+            dubber: dubber,
+            source: source,
+            episodes: episodes
+        )
+        if result.enqueued > 0 {
+            AnixraHaptics.success()
+            environment.toast.success("В очереди загрузки: \(result.enqueued)")
+        } else if let error = result.firstError {
+            environment.toast.error(error)
+        } else {
+            environment.toast.show("Все выбранные серии уже скачаны", style: .info)
+        }
     }
 
     private func dubberPickerSubtitle(

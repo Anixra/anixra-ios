@@ -14,6 +14,35 @@ struct CollectionCreateEditRequest: Encodable, Sendable {
     }
 }
 
+enum CollectionValidation: Sendable {
+    static let minTitleLength = 10
+    static let maxTitleLength = 60
+    static let maxDescriptionLength = 5000
+    static let minReleases = 1
+    static let maxReleases = 100
+
+    static func validate(title: String, description: String, releaseCount: Int) -> String? {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedTitle.count < minTitleLength {
+            return "Название должно содержать минимум \(minTitleLength) символов."
+        }
+        if trimmedTitle.count > maxTitleLength {
+            return "Название должно содержать максимум \(maxTitleLength) символов."
+        }
+        let trimmedDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedDescription.count > maxDescriptionLength {
+            return "Описание слишком длинное (максимум \(maxDescriptionLength) символов)."
+        }
+        if releaseCount < minReleases {
+            return "Добавьте хотя бы один тайтл в коллекцию."
+        }
+        if releaseCount > maxReleases {
+            return "В коллекции может быть не более \(maxReleases) тайтлов."
+        }
+        return nil
+    }
+}
+
 struct CollectionCreateEditResponse: Decodable, Sendable {
     var code: Int = 0
     var collection: ProfileCollection?
@@ -29,6 +58,51 @@ struct CollectionCreateEditResponse: Decodable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         code = c.decodeLossyInt(forKey: .code)
         collection = try? c.decodeIfPresent(ProfileCollection.self, forKey: .collection)
+    }
+
+    static func errorMessage(for code: Int) -> String {
+        switch code {
+        case 2: "Название должно содержать от 10 до 60 символов."
+        case 3: "Описание слишком длинное (максимум 5000 символов)."
+        case 4: "Добавьте хотя бы один тайтл в коллекцию (до 100 тайтлов)."
+        case 5: "Достигнут недельный лимит создания коллекций."
+        case 6: "Коллекция не найдена."
+        case 7: "Вы не являетесь автором этой коллекции."
+        case 8: "Коллекция была удалена."
+        case 9: "В коллекции может быть не более 100 тайтлов."
+        default: "Не удалось сохранить коллекцию (код \(code))."
+        }
+    }
+}
+
+struct CollectionEditImageResponse: Decodable, Sendable, Equatable {
+    static let collectionNotFoundCode = 2
+
+    var code: Int = 0
+    var url: String?
+
+    enum CodingKeys: String, CodingKey { case code, url }
+
+    init(code: Int = 0, url: String? = nil) {
+        self.code = code
+        self.url = url
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = c.decodeLossyInt(forKey: .code)
+        url = try? c.decodeIfPresent(String.self, forKey: .url)
+    }
+}
+
+enum CollectionDeleteErrorMapper: Sendable {
+    static func message(for code: Int) -> String {
+        switch code {
+        case 2: "Коллекция не найдена."
+        case 3: "Вы не являетесь автором этой коллекции."
+        case 4: "Коллекция уже удалена."
+        default: "Не удалось удалить коллекцию (код \(code))."
+        }
     }
 }
 

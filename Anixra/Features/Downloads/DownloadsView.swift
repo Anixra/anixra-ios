@@ -24,6 +24,16 @@ struct DownloadsView: View {
         }
         .navigationTitle("Загрузки")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if environment.session.isSignedIn {
+                await environment.downloads.syncWatchedPositions(using: environment.api)
+            }
+        }
+        .refreshable {
+            if environment.session.isSignedIn {
+                await environment.downloads.syncWatchedPositions(using: environment.api)
+            }
+        }
     }
 
     private var visibleRecords: [OfflineDownloadRecord] {
@@ -47,13 +57,23 @@ struct DownloadsView: View {
                     Text(OfflineDownloadRecord.formatted(bytes: visibleRecords.reduce(0) { $0 + $1.bytes }))
                 }
             } footer: {
-                Text("Загрузки хранятся в контейнере приложения и не синхронизируются с сервером. Удаление серии освобождает место сразу.")
+                Text("Загрузки хранятся локально в контейнере приложения, а отметки просмотра синхронизируются с сервером при наличии сети.")
             }
         }
     }
 
+    private func isWatched(_ record: OfflineDownloadRecord) -> Bool {
+        if environment.downloads.isServerWatched(record.key) { return true }
+        return environment.library.history.contains {
+            $0.release.id == record.key.releaseId
+                && $0.episode.position == record.key.position
+                && $0.isCompleted
+        }
+    }
+
     private func row(_ record: OfflineDownloadRecord) -> some View {
-        Button {
+        let watched = isWatched(record)
+        return Button {
             play(record)
         } label: {
             HStack(alignment: .top, spacing: 12) {
@@ -62,17 +82,25 @@ struct DownloadsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(episodeTitle(record))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(episodeTitle(record))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if watched {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(Color.accentColor)
+                                .accessibilityLabel("Просмотрено")
+                        }
+                    }
                     Text([record.dubberName, record.sourceName]
                         .filter { !$0.isEmpty }
                         .joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    status(record)
+                    status(record, watched: watched)
                 }
                 Spacer(minLength: 0)
                 if record.state == .completed {
@@ -132,7 +160,7 @@ struct DownloadsView: View {
     }
 
     @ViewBuilder
-    private func status(_ record: OfflineDownloadRecord) -> some View {
+    private func status(_ record: OfflineDownloadRecord, watched: Bool) -> some View {
         switch record.state {
         case .queued:
             Text("В очереди")
@@ -148,7 +176,9 @@ struct DownloadsView: View {
                     .monospacedDigit()
             }
         case .completed:
-            Text(["Скачано", record.formattedSize].compactMap { $0 }.joined(separator: " · "))
+            let parts = ["Скачано", record.formattedSize, watched ? "Просмотрено" : nil]
+                .compactMap { $0 }
+            Text(parts.joined(separator: " · "))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .failed:

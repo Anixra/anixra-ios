@@ -1,7 +1,10 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 struct CreateCollectionSheet: View {
     let initialReleaseID: Int?
+    let initialRelease: AnimeRelease?
     let onCreated: (ProfileCollection) -> Void
 
     @Environment(AppEnvironment.self) private var environment
@@ -9,11 +12,21 @@ struct CreateCollectionSheet: View {
     @State private var title = ""
     @State private var description = ""
     @State private var isPrivate = false
+    @State private var selectedReleases: [AnimeRelease] = []
+    @State private var pickedCoverItem: PhotosPickerItem?
+    @State private var pickedCoverData: Data?
+    @State private var pickedCoverImage: UIImage?
+    @State private var showsReleasePicker = false
     @State private var isSaving = false
     @State private var errorMessage: String?
 
-    init(initialReleaseID: Int? = nil, onCreated: @escaping (ProfileCollection) -> Void) {
+    init(
+        initialReleaseID: Int? = nil,
+        initialRelease: AnimeRelease? = nil,
+        onCreated: @escaping (ProfileCollection) -> Void
+    ) {
         self.initialReleaseID = initialReleaseID
+        self.initialRelease = initialRelease
         self.onCreated = onCreated
     }
 
@@ -21,23 +34,22 @@ struct CreateCollectionSheet: View {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var validationError: String? {
+        CollectionValidation.validate(
+            title: title,
+            description: description,
+            releaseCount: selectedReleases.count
+        )
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section("Название") {
-                    TextField("Например: Любимый сёнэн", text: $title)
-                }
-
-                Section("Описание") {
-                    TextField("Необязательно", text: $description, axis: .vertical)
-                        .lineLimit(3...6)
-                }
-
-                Section {
-                    Toggle("Приватная коллекция", isOn: $isPrivate)
-                } footer: {
-                    Text("Приватные коллекции видны только вам.")
-                }
+                titleSection
+                descriptionSection
+                releasesSection
+                coverSection
+                privacySection
 
                 if let errorMessage {
                     Section {
@@ -63,13 +75,142 @@ struct CreateCollectionSheet: View {
                             Text("Создать")
                         }
                     }
-                    .disabled(trimmedTitle.count < 2 || isSaving)
+                    .disabled(validationError != nil || isSaving)
+                }
+            }
+            .sheet(isPresented: $showsReleasePicker) {
+                CollectionReleasePickerSheet(
+                    selectedIDs: Set(selectedReleases.map(\.id)),
+                    maxCount: CollectionValidation.maxReleases
+                ) { release in
+                    toggleRelease(release)
+                }
+                .environment(environment)
+            }
+            .onChange(of: pickedCoverItem) { _, item in
+                Task { await loadPickedCover(item) }
+            }
+            .task {
+                if let initialRelease, !selectedReleases.contains(where: { $0.id == initialRelease.id }) {
+                    selectedReleases.insert(initialRelease, at: 0)
+                } else if let initialReleaseID,
+                          !selectedReleases.contains(where: { $0.id == initialReleaseID }),
+                          let loaded = try? await environment.api.release(id: initialReleaseID) {
+                    selectedReleases.insert(loaded, at: 0)
                 }
             }
         }
     }
 
+    private var titleSection: some View {
+        Section {
+            TextField("Например: Лучшие сёнэны всех времён", text: $title)
+        } header: {
+            Text("Название")
+        } footer: {
+            Text("\(trimmedTitle.count)/\(CollectionValidation.maxTitleLength) · от \(CollectionValidation.minTitleLength) до \(CollectionValidation.maxTitleLength) символов")
+                .foregroundStyle(trimmedTitle.count >= CollectionValidation.minTitleLength && trimmedTitle.count <= CollectionValidation.maxTitleLength ? Color.secondary : Color.orange)
+        }
+    }
+
+    private var descriptionSection: some View {
+        Section {
+            TextField("Необязательно", text: $description, axis: .vertical)
+                .lineLimit(3...6)
+        } header: {
+            Text("Описание")
+        } footer: {
+            if !description.isEmpty {
+                Text("\(description.trimmingCharacters(in: .whitespacesAndNewlines).count)/\(CollectionValidation.maxDescriptionLength)")
+            }
+        }
+    }
+
+    private var releasesSection: some View {
+        Section {
+            ForEach(selectedReleases) { release in
+                collectionReleaseFormRow(release)
+            }
+            .onDelete { offsets in
+                selectedReleases.remove(atOffsets: offsets)
+            }
+
+            Button {
+                showsReleasePicker = true
+            } label: {
+                Label("Добавить тайтл", systemImage: "plus.circle.fill")
+            }
+            .disabled(selectedReleases.count >= CollectionValidation.maxReleases)
+        } header: {
+            Text("Тайтлы (\(selectedReleases.count))")
+        } footer: {
+            Text("По правилам Anixart в коллекции должен быть минимум 1 тайтл (максимум 100).")
+                .foregroundStyle(selectedReleases.isEmpty ? Color.orange : Color.secondary)
+        }
+    }
+
+    private var coverSection: some View {
+        Section {
+            if let pickedCoverImage {
+                HStack(spacing: 12) {
+                    Image(uiImage: pickedCoverImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 96, height: 54)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Обложка выбрана")
+                            .font(.subheadline.weight(.medium))
+                        Button("Убрать", role: .destructive) {
+                            pickedCoverItem = nil
+                            pickedCoverData = nil
+                            self.pickedCoverImage = nil
+                        }
+                        .font(.caption)
+                    }
+                }
+            }
+            PhotosPicker(selection: $pickedCoverItem, matching: .images) {
+                Label(pickedCoverImage == nil ? "Выбрать обложку" : "Заменить обложку", systemImage: "photo")
+            }
+        } header: {
+            Text("Обложка")
+        }
+    }
+
+    private var privacySection: some View {
+        Section {
+            Toggle("Приватная коллекция", isOn: $isPrivate)
+        } footer: {
+            Text("Приватные коллекции видны только вам.")
+        }
+    }
+
+    private func toggleRelease(_ release: AnimeRelease) {
+        if let idx = selectedReleases.firstIndex(where: { $0.id == release.id }) {
+            selectedReleases.remove(at: idx)
+        } else if selectedReleases.count < CollectionValidation.maxReleases {
+            selectedReleases.append(release)
+        }
+    }
+
+    private func loadPickedCover(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        guard let raw = try? await item.loadTransferable(type: Data.self),
+              let image = UIImage(data: raw),
+              let jpeg = image.jpegData(compressionQuality: 0.85) else {
+            errorMessage = "Не удалось прочитать выбранное изображение."
+            return
+        }
+        pickedCoverImage = image
+        pickedCoverData = jpeg
+    }
+
     private func create() async {
+        if let validationError {
+            errorMessage = validationError
+            return
+        }
         isSaving = true
         errorMessage = nil
         defer { isSaving = false }
@@ -77,19 +218,442 @@ struct CreateCollectionSheet: View {
             title: trimmedTitle,
             description: description.trimmingCharacters(in: .whitespacesAndNewlines),
             isPrivate: isPrivate,
-            releases: initialReleaseID.map { [$0] } ?? []
+            releases: selectedReleases.map(\.id)
         )
         do {
             let response = try await environment.api.createCollection(request)
-            if let collection = response.collection {
-                onCreated(collection)
-                dismiss()
-            } else {
-                errorMessage = "Не удалось создать коллекцию (код \(response.code))."
+            guard response.code == 0, var collection = response.collection else {
+                errorMessage = CollectionCreateEditResponse.errorMessage(for: response.code)
+                return
             }
+            if let coverData = pickedCoverData {
+                if let imageRes = try? await environment.api.editCollectionImage(collectionId: collection.id, imageData: coverData),
+                   imageRes.code == 0,
+                   let uploadedURL = imageRes.url, !uploadedURL.isEmpty {
+                    collection.image = uploadedURL
+                } else {
+                    environment.toast.show("Коллекция создана, но обложку не удалось загрузить", style: .warning)
+                }
+            }
+            AnixraHaptics.success()
+            onCreated(collection)
+            dismiss()
         } catch {
             errorMessage = descriptiveMessage(for: error)
         }
+    }
+}
+
+struct EditCollectionSheet: View {
+    let collection: CollectionDetail
+    let initialReleases: [AnimeRelease]
+    let onSaved: () -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var title: String
+    @State private var description: String
+    @State private var isPrivate: Bool
+    @State private var selectedReleases: [AnimeRelease]
+    @State private var isLoadingReleases = false
+    @State private var showsReleasePicker = false
+    @State private var pickedCoverItem: PhotosPickerItem?
+    @State private var pickedCoverData: Data?
+    @State private var pickedCoverImage: UIImage?
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    init(
+        collection: CollectionDetail,
+        initialReleases: [AnimeRelease],
+        onSaved: @escaping () -> Void
+    ) {
+        self.collection = collection
+        self.initialReleases = initialReleases
+        self.onSaved = onSaved
+        _title = State(initialValue: collection.title)
+        _description = State(initialValue: collection.details)
+        _isPrivate = State(initialValue: collection.isPrivate)
+        _selectedReleases = State(initialValue: initialReleases)
+    }
+
+    private var trimmedTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var validationError: String? {
+        CollectionValidation.validate(
+            title: title,
+            description: description,
+            releaseCount: selectedReleases.count
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Название коллекции", text: $title)
+                } header: {
+                    Text("Название")
+                } footer: {
+                    Text("\(trimmedTitle.count)/\(CollectionValidation.maxTitleLength) · от \(CollectionValidation.minTitleLength) до \(CollectionValidation.maxTitleLength) символов")
+                        .foregroundStyle(trimmedTitle.count >= CollectionValidation.minTitleLength && trimmedTitle.count <= CollectionValidation.maxTitleLength ? Color.secondary : Color.orange)
+                }
+
+                Section {
+                    TextField("Необязательно", text: $description, axis: .vertical)
+                        .lineLimit(3...6)
+                } header: {
+                    Text("Описание")
+                }
+
+                coverSection
+                releasesSection
+
+                Section {
+                    Toggle("Приватная коллекция", isOn: $isPrivate)
+                } footer: {
+                    Text("Приватные коллекции видны только вам.")
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("Редактировать")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        Task { await save() }
+                    } label: {
+                        if isSaving { ProgressView() } else { Text("Сохранить") }
+                    }
+                    .disabled(validationError != nil || isSaving)
+                }
+            }
+            .sheet(isPresented: $showsReleasePicker) {
+                CollectionReleasePickerSheet(
+                    selectedIDs: Set(selectedReleases.map(\.id)),
+                    maxCount: CollectionValidation.maxReleases
+                ) { release in
+                    if let idx = selectedReleases.firstIndex(where: { $0.id == release.id }) {
+                        selectedReleases.remove(at: idx)
+                    } else if selectedReleases.count < CollectionValidation.maxReleases {
+                        selectedReleases.append(release)
+                    }
+                }
+                .environment(environment)
+            }
+            .onChange(of: pickedCoverItem) { _, item in
+                Task { await loadPickedCover(item) }
+            }
+            .task {
+                await loadAllReleases()
+            }
+        }
+    }
+
+    private var coverSection: some View {
+        Section("Обложка") {
+            if let pickedCoverImage {
+                HStack(spacing: 12) {
+                    Image(uiImage: pickedCoverImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 96, height: 54)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Новая обложка")
+                            .font(.subheadline.weight(.medium))
+                        Button("Сбросить выбор", role: .destructive) {
+                            pickedCoverItem = nil
+                            pickedCoverData = nil
+                            self.pickedCoverImage = nil
+                        }
+                        .font(.caption)
+                    }
+                }
+            } else if let currentURL = collection.imageURL {
+                HStack(spacing: 12) {
+                    PosterImage(url: currentURL)
+                        .frame(width: 96, height: 54)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text("Текущая обложка")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            PhotosPicker(selection: $pickedCoverItem, matching: .images) {
+                Label("Загрузить новую обложку", systemImage: "photo")
+            }
+        }
+    }
+
+    private var releasesSection: some View {
+        Section {
+            if isLoadingReleases && selectedReleases.isEmpty {
+                ProgressView("Загружаем тайтлы…")
+            } else {
+                ForEach(selectedReleases) { release in
+                    collectionReleaseFormRow(release)
+                }
+                .onDelete { offsets in
+                    selectedReleases.remove(atOffsets: offsets)
+                }
+                .onMove { from, to in
+                    selectedReleases.move(fromOffsets: from, toOffset: to)
+                }
+            }
+
+            Button {
+                showsReleasePicker = true
+            } label: {
+                Label("Добавить тайтл", systemImage: "plus.circle.fill")
+            }
+            .disabled(selectedReleases.count >= CollectionValidation.maxReleases)
+        } header: {
+            HStack {
+                Text("Тайтлы (\(selectedReleases.count))")
+                Spacer()
+                if selectedReleases.count > 1 {
+                    EditButton()
+                        .font(.caption)
+                }
+            }
+        } footer: {
+            Text("Минимум 1 тайтл, максимум 100.")
+                .foregroundStyle(selectedReleases.isEmpty ? Color.orange : Color.secondary)
+        }
+    }
+
+    private func loadAllReleases() async {
+        isLoadingReleases = true
+        defer { isLoadingReleases = false }
+        if let page = try? await environment.api.myCollectionReleases(collectionId: collection.id),
+           !page.content.isEmpty {
+            selectedReleases = page.content
+        }
+    }
+
+    private func loadPickedCover(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        guard let raw = try? await item.loadTransferable(type: Data.self),
+              let image = UIImage(data: raw),
+              let jpeg = image.jpegData(compressionQuality: 0.85) else {
+            errorMessage = "Не удалось прочитать выбранное изображение."
+            return
+        }
+        pickedCoverImage = image
+        pickedCoverData = jpeg
+    }
+
+    private func save() async {
+        if let validationError {
+            errorMessage = validationError
+            return
+        }
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        let request = CollectionCreateEditRequest(
+            title: trimmedTitle,
+            description: description.trimmingCharacters(in: .whitespacesAndNewlines),
+            isPrivate: isPrivate,
+            releases: selectedReleases.map(\.id)
+        )
+        do {
+            let response = try await environment.api.editCollection(id: collection.id, request: request)
+            guard response.code == 0 else {
+                errorMessage = CollectionCreateEditResponse.errorMessage(for: response.code)
+                return
+            }
+            if let coverData = pickedCoverData {
+                let imageRes = try? await environment.api.editCollectionImage(collectionId: collection.id, imageData: coverData)
+                if imageRes?.code != 0 {
+                    environment.toast.show("Коллекция обновлена, но обложку не удалось загрузить", style: .warning)
+                }
+            }
+            AnixraHaptics.success()
+            onSaved()
+            dismiss()
+        } catch {
+            errorMessage = descriptiveMessage(for: error)
+        }
+    }
+}
+
+private func collectionReleaseFormRow(_ release: AnimeRelease) -> some View {
+    HStack(spacing: 10) {
+        PosterImage(url: release.imageURL)
+            .frame(width: 36, height: 50)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        VStack(alignment: .leading, spacing: 2) {
+            Text(release.title)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+            let subtitle = [release.year, release.category?.name].compactMap { $0 }.joined(separator: " • ")
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+struct CollectionReleasePickerSheet: View {
+    let selectedIDs: Set<Int>
+    let maxCount: Int
+    let onToggle: (AnimeRelease) -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [AnimeRelease] = []
+    @State private var isSearching = false
+    @State private var localSelected: Set<Int>
+
+    init(selectedIDs: Set<Int>, maxCount: Int, onToggle: @escaping (AnimeRelease) -> Void) {
+        self.selectedIDs = selectedIDs
+        self.maxCount = maxCount
+        self.onToggle = onToggle
+        _localSelected = State(initialValue: selectedIDs)
+    }
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var suggestions: [AnimeRelease] {
+        var seen: Set<Int> = []
+        var list: [AnimeRelease] = []
+        for item in environment.library.history where seen.insert(item.release.id).inserted {
+            list.append(item.release)
+        }
+        for item in environment.library.bookmarks where seen.insert(item.release.id).inserted {
+            list.append(item.release)
+        }
+        return Array(list.prefix(25))
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    AnixraInlineSearchField(text: $query, prompt: "Название аниме…")
+                        .padding(.horizontal, 16)
+
+                    if trimmedQuery.isEmpty {
+                        if suggestions.isEmpty {
+                            ContentUnavailableView(
+                                "Найдите аниме",
+                                systemImage: "magnifyingglass",
+                                description: Text("Введите название, чтобы добавить тайтл в коллекцию")
+                            )
+                            .frame(maxWidth: .infinity, minHeight: 220)
+                        } else {
+                            Text("Недавние и в списках")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 16)
+                            ForEach(suggestions) { release in
+                                pickerRow(release)
+                            }
+                        }
+                    } else if isSearching && results.isEmpty {
+                        ProgressView("Поиск…")
+                            .frame(maxWidth: .infinity, minHeight: 220)
+                    } else if results.isEmpty {
+                        ContentUnavailableView(
+                            "Ничего не найдено",
+                            systemImage: "magnifyingglass",
+                            description: Text("Попробуйте другое название")
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 220)
+                    } else {
+                        ForEach(results) { release in
+                            pickerRow(release)
+                        }
+                    }
+                }
+                .padding(.vertical, 10)
+            }
+            .navigationTitle("Выбрать тайтл")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+            .task(id: trimmedQuery) {
+                let q = trimmedQuery
+                guard !q.isEmpty else {
+                    results = []
+                    isSearching = false
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                isSearching = true
+                defer { isSearching = false }
+                if let response = try? await environment.api.search(q, page: 0), !Task.isCancelled {
+                    results = response.releases
+                }
+            }
+        }
+    }
+
+    private func pickerRow(_ release: AnimeRelease) -> some View {
+        let isSelected = localSelected.contains(release.id)
+        return Button {
+            AnixraHaptics.selection()
+            if isSelected {
+                localSelected.remove(release.id)
+                onToggle(release)
+            } else if localSelected.count < maxCount {
+                localSelected.insert(release.id)
+                onToggle(release)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                PosterImage(url: release.imageURL)
+                    .frame(width: 44, height: 62)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(release.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    let subtitle = [release.year, release.category?.name].compactMap { $0 }.joined(separator: " • ")
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle")
+                    .font(.title3)
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isSelected && localSelected.count >= maxCount)
     }
 }
 
@@ -188,7 +752,7 @@ struct AddToCollectionSheet: View {
                 }
             }
             .sheet(isPresented: $showsCreate) {
-                CreateCollectionSheet(initialReleaseID: release.id) { created in
+                CreateCollectionSheet(initialReleaseID: release.id, initialRelease: release) { created in
                     myCollections.insert(created, at: 0)
                     containingIDs.insert(created.id)
                 }

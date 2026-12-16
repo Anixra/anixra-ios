@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 @Observable
 @MainActor
@@ -154,6 +156,46 @@ final class CollectionDetailViewModel {
         detail = current
     }
 
+    func updateCoverURL(_ url: String) {
+        guard var current = detail else { return }
+        current.image = url
+        detail = current
+    }
+
+    func removeRelease(_ release: AnimeRelease, client: AnixartAPIClient) async -> String? {
+        guard let idx = releases.firstIndex(where: { $0.id == release.id }) else { return nil }
+        let removed = releases.remove(at: idx)
+        var oldCount = 0
+        if var current = detail {
+            oldCount = current.releaseCount
+            current.releaseCount = max(0, oldCount - 1)
+            detail = current
+        }
+        if releases.isEmpty { phase = .empty }
+
+        do {
+            let res = try await client.removeReleaseFromCollection(collectionId: collectionID, releaseId: release.id)
+            if res.code == 0 {
+                return nil
+            }
+            releases.insert(removed, at: min(idx, releases.count))
+            if var current = detail {
+                current.releaseCount = oldCount
+                detail = current
+            }
+            phase = .loaded
+            return "Не удалось удалить релиз из коллекции (код \(res.code))."
+        } catch {
+            releases.insert(removed, at: min(idx, releases.count))
+            if var current = detail {
+                current.releaseCount = oldCount
+                detail = current
+            }
+            phase = .loaded
+            return descriptiveMessage(for: error)
+        }
+    }
+
     static func hasMore(received: Int, added: Int, loaded: Int, totalCount: Int) -> Bool {
         guard received == pageSize, added > 0 else { return false }
         if totalCount > 0 && loaded >= totalCount { return false }
@@ -172,12 +214,26 @@ struct CollectionDetailView: View {
     var previewImage: URL? = nil
 
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
     @State private var model: CollectionDetailViewModel?
     @State private var showsComments = false
     @State private var showsAuth = false
+    @State private var showsEdit = false
+    @State private var showsDeleteAlert = false
+    @State private var showsCoverPicker = false
+    @State private var pickedCoverItem: PhotosPickerItem?
+    @State private var isUploadingCover = false
+    @State private var isDeleting = false
 
     private var shareURL: URL {
         URL(string: "https://anixart.tv/collection/\(collectionID)")!
+    }
+
+    private var isOwnCollection: Bool {
+        guard environment.session.isSignedIn,
+              let myID = environment.session.profile?.id,
+              let creatorID = model?.detail?.creator?.id else { return false }
+        return myID == creatorID
     }
 
     var body: some View {
@@ -205,6 +261,35 @@ struct CollectionDetailView: View {
                 }
                 .accessibilityLabel("Поделиться коллекцией")
             }
+            if isOwnCollection {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ownCollectionMenu
+                }
+            }
+        }
+        .photosPicker(isPresented: $showsCoverPicker, selection: $pickedCoverItem, matching: .images)
+        .onChange(of: pickedCoverItem) { _, item in
+            guard let item else { return }
+            Task { await uploadCover(item: item) }
+        }
+        .alert("Удалить коллекцию?", isPresented: $showsDeleteAlert) {
+            Button("Удалить", role: .destructive) {
+                Task { await deleteCollection() }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Коллекция «\(model?.detail?.title ?? previewTitle)» будет удалена без возможности восстановления.")
+        }
+        .sheet(isPresented: $showsEdit) {
+            if let detail = model?.detail {
+                EditCollectionSheet(
+                    collection: detail,
+                    initialReleases: model?.releases ?? []
+                ) {
+                    Task { await model?.load(refresh: true) }
+                }
+                .environment(environment)
+            }
         }
         .sheet(isPresented: $showsComments) {
             CollectionCommentsSheet(
@@ -219,6 +304,92 @@ struct CollectionDetailView: View {
             AuthView(initialMode: .password)
                 .environment(environment)
                 .environment(environment.session)
+        }
+    }
+
+    private var ownCollectionMenu: some View {
+        Menu {
+            Button {
+                AnixraHaptics.sheetPresent()
+                showsEdit = true
+            } label: {
+                Label("Редактировать", systemImage: "pencil")
+            }
+
+            Button {
+                showsCoverPicker = true
+            } label: {
+                Label(isUploadingCover ? "Загружаем обложку…" : "Изменить обложку", systemImage: "photo")
+            }
+            .disabled(isUploadingCover)
+
+            Divider()
+
+            Button(role: .destructive) {
+                AnixraHaptics.warning()
+                showsDeleteAlert = true
+            } label: {
+                Label("Удалить коллекцию", systemImage: "trash")
+            }
+            .disabled(isDeleting)
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Управление коллекцией")
+    }
+
+    private func uploadCover(item: PhotosPickerItem) async {
+        defer { pickedCoverItem = nil }
+        guard let raw = try? await item.loadTransferable(type: Data.self),
+              let image = UIImage(data: raw),
+              let jpeg = image.jpegData(compressionQuality: 0.85) else {
+            environment.toast.error("Не удалось прочитать изображение")
+            return
+        }
+        isUploadingCover = true
+        defer { isUploadingCover = false }
+        do {
+            let response = try await environment.api.editCollectionImage(collectionId: collectionID, imageData: jpeg)
+            if response.code == 0 {
+                if let url = response.url, !url.isEmpty {
+                    model?.updateCoverURL(url)
+                } else {
+                    await model?.load(refresh: true)
+                }
+                AnixraHaptics.success()
+                environment.toast.success("Обложка обновлена")
+            } else {
+                environment.toast.error("Не удалось обновить обложку (код \(response.code))")
+            }
+        } catch {
+            environment.toast.error(descriptiveMessage(for: error))
+        }
+    }
+
+    private func deleteCollection() async {
+        guard !isDeleting else { return }
+        isDeleting = true
+        defer { isDeleting = false }
+        do {
+            let res = try await environment.api.deleteCollection(id: collectionID)
+            if res.code == 0 {
+                AnixraHaptics.success()
+                environment.toast.show("Коллекция удалена", style: .info, icon: "trash")
+                dismiss()
+            } else {
+                environment.toast.error(CollectionDeleteErrorMapper.message(for: res.code))
+            }
+        } catch {
+            environment.toast.error(descriptiveMessage(for: error))
+        }
+    }
+
+    private func removeRelease(_ release: AnimeRelease, from model: CollectionDetailViewModel) async {
+        if let error = await model.removeRelease(release, client: environment.api) {
+            environment.toast.error(error)
+        } else {
+            AnixraHaptics.voteClear()
+            environment.toast.show("Убрано из коллекции", style: .info, icon: "minus.circle")
         }
     }
 
@@ -378,6 +549,11 @@ struct CollectionDetailView: View {
                 case .loaded:
                     EmptyView()
                 }
+            } else if isOwnCollection {
+                OwnCollectionReleaseGrid(releases: model.releases) { release in
+                    Task { await removeRelease(release, from: model) }
+                }
+                footer(model)
             } else {
                 ReleaseGrid(releases: model.releases)
                 footer(model)
@@ -425,6 +601,32 @@ struct CollectionDetailView: View {
                 .frame(height: 1)
                 .onAppear { Task { await model.loadMore() } }
         }
+    }
+}
+
+private struct OwnCollectionReleaseGrid: View {
+    let releases: [AnimeRelease]
+    let onRemove: (AnimeRelease) -> Void
+
+    private let columns = [
+        GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 14, alignment: .top)
+    ]
+
+    var body: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+            ForEach(releases) { release in
+                ReleaseCard(release: release)
+                    .id(release.id)
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            onRemove(release)
+                        } label: {
+                            Label("Удалить из коллекции", systemImage: "trash")
+                        }
+                    }
+            }
+        }
+        .padding(.horizontal, 16)
     }
 }
 

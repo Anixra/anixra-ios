@@ -233,7 +233,55 @@ actor AnixartAPIClient {
     }
 
     func createCollection(_ request: CollectionCreateEditRequest) async throws -> CollectionCreateEditResponse {
-        try await send(Endpoint(method: .post, path: "collectionMy/create", body: .json(request)))
+        try await send(Endpoint(
+            method: .post,
+            path: "collectionMy/create",
+            body: .json(request),
+            allowedCodes: [0, 2, 3, 4, 5, 6, 7, 8, 9]
+        ))
+    }
+
+    func editCollection(id: Int, request: CollectionCreateEditRequest) async throws -> CollectionCreateEditResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "collectionMy/edit/\(id)",
+            body: .json(request),
+            allowedCodes: [0, 2, 3, 4, 5, 6, 7, 8, 9]
+        ))
+    }
+
+    @discardableResult
+    func deleteCollection(id: Int) async throws -> APIResult {
+        try await send(Endpoint(
+            path: "collectionMy/delete/\(id)",
+            allowedCodes: [0, 2, 3, 4]
+        ))
+    }
+
+    func editCollectionImage(collectionId: Int, imageData: Data) async throws -> CollectionEditImageResponse {
+        let boundary = "AnixraBoundary-\(UUID().uuidString)"
+        var body = Data()
+        func append(_ string: String) {
+            if let data = string.data(using: .utf8) { body.append(data) }
+        }
+        append("--\(boundary)\r\n")
+        append("Content-Disposition: form-data; name=\"name\"\r\n\r\n")
+        append("cover.jpg\r\n")
+        append("--\(boundary)\r\n")
+        append("Content-Disposition: form-data; name=\"image\"; filename=\"cover.jpg\"\r\n")
+        append("Content-Type: image/jpeg\r\n\r\n")
+        body.append(imageData)
+        append("\r\n--\(boundary)--\r\n")
+        return try await send(Endpoint(
+            method: .post,
+            path: "collectionMy/editImage/\(collectionId)",
+            body: .multipart(body, boundary: boundary),
+            allowedCodes: [0, CollectionEditImageResponse.collectionNotFoundCode]
+        ))
+    }
+
+    func myCollectionReleases(collectionId: Int) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(path: "collectionMy/\(collectionId)/releases"))
     }
 
     @discardableResult
@@ -1165,6 +1213,54 @@ actor AnixartAPIClient {
     @discardableResult
     func unpinDubber(releaseId: Int, typeId: Int) async throws -> APIResult {
         try await send(Endpoint(path: "type/unpin/\(releaseId)/\(typeId)"))
+    }
+
+    func episodeUpdates(releaseId: Int, page: Int = 0) async throws -> Page<EpisodeUpdateItem> {
+        try await send(Endpoint(
+            path: "episode/updates/\(releaseId)/\(page)",
+            includesToken: false
+        ))
+    }
+
+    func watchedEpisodes(releaseIDs: [Int]) async throws -> EpisodeWatchedResponse {
+        var uniqueIDs: [Int] = []
+        var seen: Set<Int> = []
+        for id in releaseIDs where seen.insert(id).inserted {
+            uniqueIDs.append(id)
+        }
+        guard !uniqueIDs.isEmpty else {
+            return EpisodeWatchedResponse(code: 0, sources: [])
+        }
+        var allSources: [EpisodeWatchedResponse.WatchedSource] = []
+        var index = 0
+        while index < uniqueIDs.count {
+            let end = min(index + 50, uniqueIDs.count)
+            let chunk = uniqueIDs[index..<end].map(String.init).joined(separator: ",")
+            let response: EpisodeWatchedResponse = try await send(Endpoint(
+                path: "episode/watched",
+                query: ["release_ids": chunk]
+            ))
+            allSources.append(contentsOf: response.sources)
+            index = end
+        }
+        return EpisodeWatchedResponse(code: 0, sources: allSources)
+    }
+
+    func typeChannel(typeId: Int) async throws -> TypeChannelResponse {
+        try await send(Endpoint(path: "type/\(typeId)/channel"))
+    }
+
+    @discardableResult
+    func hideTypeWidget(typeId: Int, permanent: Bool) async throws -> APIResult {
+        try await send(Endpoint(
+            path: "type/widget/hide/\(typeId)",
+            query: ["permanent": permanent ? "true" : "false"]
+        ))
+    }
+
+    @discardableResult
+    func unhideTypeWidget(typeId: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "type/widget/unhide/\(typeId)"))
     }
 
     func episodeTarget(releaseId: Int, sourceId: Int, position: Int) async throws -> Episode {

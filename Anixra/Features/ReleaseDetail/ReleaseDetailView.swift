@@ -283,6 +283,8 @@ struct ReleaseDetailView: View {
     @State private var bookmarkError: String?
     @State private var showsEpisodes = false
     @State private var pendingEpisodeSelection: (position: Int, preloaded: PreloadedPlaybackContext?)?
+    @State private var pendingChannelID: Int?
+    @State private var showsEpisodeUpdates = false
     @State private var didAutoOpenEpisodes = false
     @State private var selectedScreenshotIndex: Int?
     @State private var showsAddToCollection = false
@@ -355,6 +357,11 @@ struct ReleaseDetailView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showsEpisodes, onDismiss: {
+            if let channelID = pendingChannelID {
+                pendingChannelID = nil
+                environment.router.push(.channel(channelID))
+                return
+            }
             guard let selection = pendingEpisodeSelection, let release = model?.release else { return }
             pendingEpisodeSelection = nil
             openPlayback(
@@ -366,7 +373,13 @@ struct ReleaseDetailView: View {
             )
         }) {
             if let release = model?.release {
-                ReleaseEpisodesSheet(release: release) { position, preloaded in
+                ReleaseEpisodesSheet(
+                    release: release,
+                    onOpenChannel: { channelID in
+                        pendingChannelID = channelID
+                        showsEpisodes = false
+                    }
+                ) { position, preloaded in
                     pendingEpisodeSelection = (position, preloaded)
                     showsEpisodes = false
                 }
@@ -415,44 +428,23 @@ struct ReleaseDetailView: View {
                 )
             }
         }
-        .sheet(isPresented: $showsAddToCollection) {
-            if let release = model?.release {
-                AddToCollectionSheet(release: release)
-                    .environment(environment)
-            }
-        }
-        .sheet(isPresented: $showsReleaseCollections) {
-            if let release = model?.release {
-                ReleaseCollectionsSheet(releaseID: release.id)
-                    .environment(environment)
-            }
-        }
-        .sheet(isPresented: $showsReportSheet) {
-            if let release = model?.release {
-                ReleaseReportSheet(releaseID: release.id, releaseTitle: release.title)
-                    .environment(environment)
-            }
-        }
-        .sheet(item: $reportingComment) { target in
-            CommentReportSheet(comment: target) { reason, message in
+        .modifier(SecondarySheetsProxy(
+            showsAddToCollection: $showsAddToCollection,
+            showsReleaseCollections: $showsReleaseCollections,
+            showsReportSheet: $showsReportSheet,
+            showsEpisodeUpdates: $showsEpisodeUpdates,
+            reportingComment: $reportingComment,
+            deletingComment: $deletingComment,
+            releaseID: releaseID,
+            release: model?.release,
+            environment: environment,
+            onReportComment: { target, reason, message in
                 await model?.reportPreviewComment(target, reason: reason, message: message) ?? false
+            },
+            onDeleteComment: { target in
+                await model?.deletePreviewComment(target)
             }
-        }
-        .alert(
-            "Удалить комментарий?",
-            isPresented: Binding(
-                get: { deletingComment != nil },
-                set: { if !$0 { deletingComment = nil } }
-            )
-        ) {
-            Button("Удалить", role: .destructive) {
-                if let target = deletingComment {
-                    deletingComment = nil
-                    Task { await model?.deletePreviewComment(target) }
-                }
-            }
-            Button("Отмена", role: .cancel) { deletingComment = nil }
-        }
+        ))
         .toolbar {
             if let release = model?.release {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -466,6 +458,11 @@ struct ReleaseDetailView: View {
                             } label: {
                                 Label("Скопировать ссылку", systemImage: "link")
                             }
+                        }
+                        Button {
+                            showsEpisodeUpdates = true
+                        } label: {
+                            Label("История обновлений", systemImage: "clock.arrow.circlepath")
                         }
                         if environment.session.isSignedIn {
                             Divider()
@@ -939,7 +936,8 @@ struct ReleaseDetailView: View {
 
             if let updateLine, canDirectWatch {
                 Button {
-                    showsEpisodes = true
+                    AnixraHaptics.sheetPresent()
+                    showsEpisodeUpdates = true
                 } label: {
                     HStack(spacing: 8) {
                         Text("Новая")
@@ -953,6 +951,9 @@ struct ReleaseDetailView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         Spacer(minLength: 4)
+                        Text("История")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.tertiary)
@@ -2025,6 +2026,70 @@ struct ReleaseDetailView: View {
         }
         .padding(12)
         .anixraCardSurface(cornerRadius: 16)
+    }
+}
+
+@MainActor
+private struct SecondarySheetsProxy: ViewModifier {
+    @Binding var showsAddToCollection: Bool
+    @Binding var showsReleaseCollections: Bool
+    @Binding var showsReportSheet: Bool
+    @Binding var showsEpisodeUpdates: Bool
+    @Binding var reportingComment: ReleaseComment?
+    @Binding var deletingComment: ReleaseComment?
+    let releaseID: Int
+    let release: AnimeRelease?
+    let environment: AppEnvironment
+    let onReportComment: @MainActor (ReleaseComment, Int, String) async -> Bool
+    let onDeleteComment: @MainActor (ReleaseComment) async -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showsAddToCollection) {
+                if let release {
+                    AddToCollectionSheet(release: release)
+                        .environment(environment)
+                }
+            }
+            .sheet(isPresented: $showsReleaseCollections) {
+                if let release {
+                    ReleaseCollectionsSheet(releaseID: release.id)
+                        .environment(environment)
+                }
+            }
+            .sheet(isPresented: $showsReportSheet) {
+                if let release {
+                    ReleaseReportSheet(releaseID: release.id, releaseTitle: release.title)
+                        .environment(environment)
+                }
+            }
+            .sheet(isPresented: $showsEpisodeUpdates) {
+                ReleaseEpisodeUpdatesSheet(
+                    releaseID: releaseID,
+                    releaseTitle: release?.title ?? ""
+                )
+                .environment(environment)
+            }
+            .sheet(item: $reportingComment) { target in
+                CommentReportSheet(comment: target) { reason, message in
+                    await onReportComment(target, reason, message)
+                }
+            }
+            .alert(
+                "Удалить комментарий?",
+                isPresented: Binding(
+                    get: { deletingComment != nil },
+                    set: { if !$0 { deletingComment = nil } }
+                )
+            ) {
+                Button("Удалить", role: .destructive) {
+                    if let target = deletingComment {
+                        deletingComment = nil
+                        Task { await onDeleteComment(target) }
+                    }
+                }
+                Button("Отмена", role: .cancel) { deletingComment = nil }
+            }
     }
 }
 
