@@ -30,7 +30,7 @@ struct BackgroundNotificationState: Codable, Equatable, Sendable {
 @MainActor
 final class BackgroundRefreshManager: NSObject, UNUserNotificationCenterDelegate {
     static let shared = BackgroundRefreshManager()
-    static let stateFileName = "notifications_state.json"
+    nonisolated static let stateFileName = "notifications_state.json"
     private static let enabledKey = "settings.backgroundNotifications.v1"
 
     var onOpenNotifications: (() -> Void)?
