@@ -195,6 +195,7 @@ final class AppEnvironment {
     func setBookmark(_ release: AnimeRelease, status: BookmarkStatus?) async throws {
         let previous = library.status(for: release.id)
         library.setBookmark(release, status: status)
+        Task { await syncWidgetsAndSpotlight() }
         guard session.isSignedIn else { return }
         if let status {
             try await api.addBookmark(releaseId: release.id, status: status.rawValue)
@@ -205,6 +206,7 @@ final class AppEnvironment {
 
     func removeBookmark(_ release: AnimeRelease, previous: BookmarkStatus) async throws {
         library.setBookmark(release, status: nil)
+        Task { await syncWidgetsAndSpotlight() }
         if session.isSignedIn {
             try await api.deleteBookmark(releaseId: release.id, status: previous.rawValue)
         }
@@ -218,6 +220,7 @@ final class AppEnvironment {
     func clearBookmarks() async -> Int {
         let removed = library.bookmarks
         library.clearBookmarks()
+        Task { await syncWidgetsAndSpotlight() }
         guard session.isSignedIn else { return 0 }
         var failures = 0
         for record in removed {
@@ -245,12 +248,38 @@ final class AppEnvironment {
                 library.mergeRemote(releases ?? [], status: status)
             }
         }
+        await syncWidgetsAndSpotlight()
     }
 
     func recordHistory(release: AnimeRelease, episode: Episode) async {
+        WidgetSnapshotSync.syncContinueWatching(
+            history: library.history,
+            hiddenReleaseIDs: library.hiddenContinueReleaseIDs
+        )
         guard session.isSignedIn else { return }
         try? await api.addHistory(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
         try? await api.watchEpisode(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
+    }
+
+    /// Updates WidgetKit snapshots and CoreSpotlight entries inside the
+    /// isolated `<container>/Anixra/<module>/` folders.
+    @discardableResult
+    func syncWidgetsAndSpotlight(refreshScheduleIfStale: Bool = false) async -> Int {
+        WidgetSnapshotSync.syncContinueWatching(
+            history: library.history,
+            hiddenReleaseIDs: library.hiddenContinueReleaseIDs
+        )
+        let indexed = await SpotlightIndexer.reindex(
+            bookmarks: library.bookmarks,
+            history: library.history,
+            downloads: downloads.records,
+            enabled: settings.spotlightIndexingEnabled
+        )
+        if refreshScheduleIfStale, WidgetSnapshotSync.isScheduleSnapshotStale(),
+           let response = try? await api.schedule() {
+            WidgetSnapshotSync.syncSchedule(response)
+        }
+        return indexed
     }
 
     // MARK: - Search & URL Routing

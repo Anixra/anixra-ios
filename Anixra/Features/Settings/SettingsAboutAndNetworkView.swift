@@ -662,8 +662,14 @@ struct SettingsDiagnosticsView: View {
         Form {
             Section {
                 if let diagnostics {
+                    let containerDiag = AnixraSharedContainer.shared.diagnostics
                     LabeledContent("Версия", value: "\(diagnostics.appVersion) (\(diagnostics.build))")
                     LabeledContent("Bundle ID", value: Bundle.main.bundleIdentifier ?? "app.anixra.ios")
+                    LabeledContent("Хранилище", value: containerDiag.mode.title)
+                    if let groupID = containerDiag.appGroupID {
+                        LabeledContent("App Group", value: groupID)
+                    }
+                    LabeledContent("Папка Anixra", value: "Anixra/{widgets,background,spotlight}")
                     LabeledContent("API", value: "11 BETA 3 · \(diagnostics.apiVersionCode)")
                     LabeledContent("Зеркало", value: "\(diagnostics.mirrorHost) · из \(diagnostics.mirrorCount)")
                     LabeledContent("Прокси", value: environment.settings.proxy.isEnabled ? environment.settings.proxy.type.title : "Выключен")

@@ -321,7 +321,9 @@ struct ScheduleScreenView: View {
         errorMessage = nil
         defer { isLoading = false }
         do {
-            schedule = try await environment.api.schedule()
+            let loaded = try await environment.api.schedule()
+            schedule = loaded
+            WidgetSnapshotSync.syncSchedule(loaded)
         } catch {
             if !(error is CancellationError) {
                 errorMessage = descriptiveMessage(for: error)

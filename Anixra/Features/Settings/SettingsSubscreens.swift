@@ -667,6 +667,7 @@ struct SettingsDataView: View {
     @State private var pendingClear: LibraryClearTarget?
     @State private var dataMessage: String?
     @State private var diskCacheBytes: Int64 = 0
+    @State private var isSyncingSystemIntegration = false
 
     var body: some View {
         let footprint = environment.library.footprint()
@@ -690,6 +691,8 @@ struct SettingsDataView: View {
                     LabeledContent("Лимит кэша", value: environment.settings.imageCacheLimit.title)
                 }
             }
+
+            systemIntegrationSection
 
             Section {
                 Button("Очистить кэш изображений") {
@@ -741,6 +744,53 @@ struct SettingsDataView: View {
             Button("Отмена", role: .cancel) {}
         } message: { target in
             Text(target.message)
+        }
+    }
+
+    private var systemIntegrationSection: some View {
+        let diag = AnixraSharedContainer.shared.diagnostics
+        return Section {
+            Toggle(
+                "Индексировать релизы в Spotlight",
+                isOn: Binding(
+                    get: { environment.settings.spotlightIndexingEnabled },
+                    set: { enabled in
+                        environment.settings.setSpotlightIndexingEnabled(enabled)
+                        Task {
+                            let count = await environment.syncWidgetsAndSpotlight()
+                            dataMessage = enabled
+                                ? "Spotlight обновлён: \(count) релизов"
+                                : "Индекс Spotlight очищен"
+                        }
+                    }
+                )
+            )
+
+            Button {
+                guard !isSyncingSystemIntegration else { return }
+                isSyncingSystemIntegration = true
+                Task {
+                    let count = await environment.syncWidgetsAndSpotlight(refreshScheduleIfStale: true)
+                    isSyncingSystemIntegration = false
+                    AnixraHaptics.success()
+                    dataMessage = "Виджеты и Spotlight обновлены (\(count) релизов)"
+                }
+            } label: {
+                Label(
+                    isSyncingSystemIntegration ? "Обновляем…" : "Обновить виджеты и Spotlight",
+                    systemImage: "arrow.triangle.2.circlepath"
+                )
+            }
+            .disabled(isSyncingSystemIntegration)
+
+            LabeledContent("Контейнер", value: diag.mode.title)
+            if let groupID = diag.appGroupID {
+                LabeledContent("App Group", value: groupID)
+            }
+        } header: {
+            Text("Интеграция с iOS (виджеты и Spotlight)")
+        } footer: {
+            Text("Данные изолированы внутри папки Anixra/{widgets,background,spotlight} и не пересекаются с другими приложениями в общей App Group (GBox / ESign / AltStore).")
         }
     }
 
@@ -987,12 +1037,33 @@ struct SettingsNotificationPreferencesView: View {
     @State private var isLoading = false
     @State private var busyToggle: NotificationPreferenceToggle?
     @State private var errorMessage: String?
+    @State private var backgroundStatusMessage: String?
 
     var body: some View {
         Form {
             Section {
                 NavigationLink(value: AppRoute.notifications) {
                     Label("История уведомлений", systemImage: "bell")
+                }
+            }
+
+            Section {
+                Toggle(
+                    "Проверять уведомления в фоне",
+                    isOn: Binding(
+                        get: { environment.settings.backgroundNotificationsEnabled },
+                        set: { enabled in
+                            Task { await updateBackgroundNotifications(enabled) }
+                        }
+                    )
+                )
+            } header: {
+                Text("Фоновые уведомления (iOS)")
+            } footer: {
+                if let backgroundStatusMessage {
+                    Text(backgroundStatusMessage)
+                } else {
+                    Text("Использует BGAppRefreshTask для проверки новых уведомлений без удалённого push-сервера. Работает при включённом «Обновлении контента» в настройках iOS.")
                 }
             }
 
@@ -1072,6 +1143,25 @@ struct SettingsNotificationPreferencesView: View {
             if !(error is CancellationError) {
                 errorMessage = descriptiveMessage(for: error)
             }
+        }
+    }
+
+    private func updateBackgroundNotifications(_ enabled: Bool) async {
+        if enabled {
+            let granted = await BackgroundRefreshManager.shared.requestAuthorization()
+            if granted {
+                environment.settings.setBackgroundNotificationsEnabled(true)
+                BackgroundRefreshManager.shared.scheduleIfNeeded(enabled: true)
+                backgroundStatusMessage = "Фоновая проверка включена."
+            } else {
+                environment.settings.setBackgroundNotificationsEnabled(false)
+                BackgroundRefreshManager.shared.scheduleIfNeeded(enabled: false)
+                backgroundStatusMessage = "Разрешите уведомления для Anixra в настройках iOS."
+            }
+        } else {
+            environment.settings.setBackgroundNotificationsEnabled(false)
+            BackgroundRefreshManager.shared.scheduleIfNeeded(enabled: false)
+            backgroundStatusMessage = "Фоновая проверка выключена."
         }
     }
 

@@ -69,6 +69,10 @@ enum AnixartLinkRouter {
             return .ignore
         case "filter":
             return .catalogFilter
+        case "schedule":
+            return .route(.schedule)
+        case "notifications":
+            return .route(.notifications)
         default:
             if let route = matchEntity(kind: host, pathParts: parts, url: url) {
                 return .route(route)

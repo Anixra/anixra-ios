@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 import UIKit
 
@@ -26,6 +27,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         ErrorTracking.start()
+        BackgroundRefreshManager.shared.register()
         return true
     }
 
@@ -333,15 +335,39 @@ struct RootTabView: View {
         .onOpenURL { url in
             _ = environment.handleURL(url)
         }
+        .onContinueUserActivity(CSSearchableItemActionType) { userActivity in
+            guard let identifier = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                  let releaseID = SpotlightIndexer.releaseID(fromUniqueIdentifier: identifier) else {
+                return
+            }
+            environment.router.push(.release(releaseID))
+        }
         .task {
+            BackgroundRefreshManager.shared.onOpenNotifications = { [weak environment] in
+                environment?.router.push(.notifications)
+            }
             await environment.session.refreshOwnProfileIfSignedIn()
             await environment.notifications.refresh()
+            BackgroundRefreshManager.shared.syncForegroundUnreadCount(environment.notifications.unread)
+            await environment.syncWidgetsAndSpotlight(refreshScheduleIfStale: true)
         }
         .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else { return }
-            Task {
-                await environment.notifications.refresh()
-                await environment.playback.watchSync.flushIfNeeded()
+            switch phase {
+            case .active:
+                Task {
+                    await environment.notifications.refresh()
+                    BackgroundRefreshManager.shared.syncForegroundUnreadCount(environment.notifications.unread)
+                    await environment.playback.watchSync.flushIfNeeded()
+                }
+            case .background:
+                BackgroundRefreshManager.shared.scheduleIfNeeded(
+                    enabled: environment.settings.backgroundNotificationsEnabled
+                )
+                Task {
+                    await environment.syncWidgetsAndSpotlight()
+                }
+            default:
+                break
             }
         }
         .alert(
