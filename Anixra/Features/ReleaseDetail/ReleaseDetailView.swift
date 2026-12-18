@@ -290,6 +290,7 @@ struct ReleaseDetailView: View {
     @State private var showsAddToCollection = false
     @State private var showsReleaseCollections = false
     @State private var showsReportSheet = false
+    @State private var showsVideosSheet = false
     @State private var showsStreamingPlatforms = false
     @State private var pendingOpenEpisodesAfterPlatforms = false
     @State private var showsAuth = false
@@ -433,10 +434,12 @@ struct ReleaseDetailView: View {
             showsReleaseCollections: $showsReleaseCollections,
             showsReportSheet: $showsReportSheet,
             showsEpisodeUpdates: $showsEpisodeUpdates,
+            showsVideosSheet: $showsVideosSheet,
             reportingComment: $reportingComment,
             deletingComment: $deletingComment,
             releaseID: releaseID,
             release: model?.release,
+            initialVideos: model?.videosResponse?.lastVideos ?? [],
             environment: environment,
             onReportComment: { target, reason, message in
                 await model?.reportPreviewComment(target, reason: reason, message: message) ?? false
@@ -463,6 +466,11 @@ struct ReleaseDetailView: View {
                             showsEpisodeUpdates = true
                         } label: {
                             Label("История обновлений", systemImage: "clock.arrow.circlepath")
+                        }
+                        Button {
+                            showsVideosSheet = true
+                        } label: {
+                            Label("Видео и трейлеры", systemImage: "play.rectangle.on.rectangle")
                         }
                         if environment.session.isSignedIn {
                             Divider()
@@ -1226,7 +1234,23 @@ struct ReleaseDetailView: View {
         let videos = model?.videosResponse?.lastVideos ?? []
         if !videos.isEmpty {
             VStack(spacing: 10) {
-                SectionTitle(title: "Видео и трейлеры")
+                HStack {
+                    Text("Видео и трейлеры")
+                        .font(.title3.weight(.bold))
+                    Spacer()
+                    Button {
+                        showsVideosSheet = true
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("Все")
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .padding(.horizontal, 16)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 12) {
                         ForEach(videos) { video in
@@ -2035,10 +2059,12 @@ private struct SecondarySheetsProxy: ViewModifier {
     @Binding var showsReleaseCollections: Bool
     @Binding var showsReportSheet: Bool
     @Binding var showsEpisodeUpdates: Bool
+    @Binding var showsVideosSheet: Bool
     @Binding var reportingComment: ReleaseComment?
     @Binding var deletingComment: ReleaseComment?
     let releaseID: Int
     let release: AnimeRelease?
+    let initialVideos: [ProfileVideo]
     let environment: AppEnvironment
     let onReportComment: @MainActor (ReleaseComment, Int, String) async -> Bool
     let onDeleteComment: @MainActor (ReleaseComment) async -> Void
@@ -2067,6 +2093,14 @@ private struct SecondarySheetsProxy: ViewModifier {
                 ReleaseEpisodeUpdatesSheet(
                     releaseID: releaseID,
                     releaseTitle: release?.title ?? ""
+                )
+                .environment(environment)
+            }
+            .sheet(isPresented: $showsVideosSheet) {
+                ReleaseVideosSheet(
+                    releaseID: releaseID,
+                    releaseTitle: release?.title ?? "",
+                    initialVideos: initialVideos
                 )
                 .environment(environment)
             }

@@ -224,6 +224,8 @@ struct CollectionDetailView: View {
     @State private var pickedCoverItem: PhotosPickerItem?
     @State private var isUploadingCover = false
     @State private var isDeleting = false
+    @State private var isPickingRandom = false
+    @State private var showsReport = false
 
     private var shareURL: URL {
         URL(string: "https://anixart.tv/collection/\(collectionID)")!
@@ -265,6 +267,19 @@ struct CollectionDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     ownCollectionMenu
                 }
+            } else if environment.session.isSignedIn {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(role: .destructive) {
+                            showsReport = true
+                        } label: {
+                            Label("Пожаловаться на коллекцию", systemImage: "exclamationmark.triangle")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("Действия с коллекцией")
+                }
             }
         }
         .photosPicker(isPresented: $showsCoverPicker, selection: $pickedCoverItem, matching: .images)
@@ -304,6 +319,13 @@ struct CollectionDetailView: View {
             AuthView(initialMode: .password)
                 .environment(environment)
                 .environment(environment.session)
+        }
+        .sheet(isPresented: $showsReport) {
+            CollectionReportSheet(
+                collectionID: collectionID,
+                collectionTitle: model?.detail?.title ?? previewTitle
+            )
+            .environment(environment)
         }
     }
 
@@ -393,6 +415,18 @@ struct CollectionDetailView: View {
         }
     }
 
+    private func openRandomCollectionRelease(_ model: CollectionDetailViewModel) async {
+        guard !isPickingRandom else { return }
+        AnixraHaptics.dockRandomRoll()
+        isPickingRandom = true
+        defer { isPickingRandom = false }
+        if let pick = try? await environment.api.randomCollectionRelease(collectionId: collectionID) {
+            environment.router.push(.release(pick.id))
+        } else if let fallback = model.releases.randomElement() {
+            environment.router.push(.release(fallback.id))
+        }
+    }
+
     private var header: some View {
         let detail = model?.detail
         return VStack(alignment: .leading, spacing: 14) {
@@ -442,15 +476,23 @@ struct CollectionDetailView: View {
 
             if let model, !model.releases.isEmpty {
                 Button {
-                    if let pick = model.releases.randomElement() {
-                        environment.router.push(.release(pick.id))
-                    }
+                    Task { await openRandomCollectionRelease(model) }
                 } label: {
-                    Label("Случайный релиз из коллекции", systemImage: "dice.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
+                    HStack(spacing: 8) {
+                        if isPickingRandom {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "dice.fill")
+                        }
+                        Text("Случайный релиз из коллекции")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
                 }
+                .disabled(isPickingRandom)
                 .buttonStyle(.borderedProminent)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }

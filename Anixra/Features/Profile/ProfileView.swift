@@ -2527,6 +2527,9 @@ private struct ProfileHealthSheet: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var status: ProfileHealthStatusResponse?
+    @State private var accountEnforcements: [ProfileEnforcementItem] = []
+    @State private var contentEnforcements: [ProfileEnforcementItem] = []
+    @State private var appealingItem: ProfileEnforcementItem?
     @State private var isLoading = false
     @State private var errorMessage: String?
 
@@ -2555,6 +2558,29 @@ private struct ProfileHealthSheet: View {
                             }
                         }
                     }
+
+                    if !accountEnforcements.isEmpty {
+                        Section("Нарушения аккаунта") {
+                            ForEach(accountEnforcements) { item in
+                                enforcementRow(item)
+                            }
+                        }
+                    }
+
+                    if !contentEnforcements.isEmpty {
+                        Section("Ограничения контента") {
+                            ForEach(contentEnforcements) { item in
+                                enforcementRow(item)
+                            }
+                        }
+                    }
+
+                    if accountEnforcements.isEmpty && contentEnforcements.isEmpty {
+                        Section("История нарушений") {
+                            Text("Нарушений не обнаружено")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 } else if isLoading {
                     ProgressView("Проверяем аккаунт…")
                 } else if let errorMessage {
@@ -2571,9 +2597,64 @@ private struct ProfileHealthSheet: View {
                     Button("Закрыть") { dismiss() }
                 }
             }
+            .sheet(item: $appealingItem) { item in
+                EnforcementAppealSheet(enforcement: item) {
+                    Task { await load() }
+                }
+                .environment(environment)
+            }
             .task { await load() }
         }
         .presentationDetents([.large])
+    }
+
+    private func enforcementRow(_ item: ProfileEnforcementItem) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(item.localizedTypeTitle)
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if item.isRevoked {
+                    Text("Снято")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.green)
+                } else {
+                    Text(item.localizedAppealStatus)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if !item.reason.isEmpty {
+                Text(item.reason)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                if item.creationTimestamp > 0 {
+                    Text(AnixraFormatters.dateTime(unixSeconds: item.creationTimestamp))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                if let exp = item.expirationTimestamp, exp > 0 {
+                    Text("до \(AnixraFormatters.dateTime(unixSeconds: exp))")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+            }
+            if let moderatorNote = item.appealProcessMessage, !moderatorNote.isEmpty {
+                Text("Ответ: \(moderatorNote)")
+                    .font(.caption)
+                    .foregroundStyle(.primary)
+            }
+            if item.canSubmitMessageAppeal {
+                Button("Подать апелляцию") {
+                    appealingItem = item
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.top, 2)
+            }
+        }
+        .padding(.vertical, 3)
     }
 
     private func load() async {
@@ -2581,7 +2662,90 @@ private struct ProfileHealthSheet: View {
         errorMessage = nil
         defer { isLoading = false }
         do {
-            status = try await environment.api.profileHealthStatus()
+            async let statusTask = environment.api.profileHealthStatus()
+            async let accountTask = try? environment.api.accountEnforcements(page: 0)
+            async let contentTask = try? environment.api.contentEnforcements(page: 0)
+            status = try await statusTask
+            accountEnforcements = await accountTask ?? []
+            contentEnforcements = await contentTask ?? []
+        } catch {
+            errorMessage = descriptiveMessage(for: error)
+        }
+    }
+}
+
+private struct EnforcementAppealSheet: View {
+    let enforcement: ProfileEnforcementItem
+    let onSubmitted: () -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var message = ""
+    @State private var isSending = false
+    @State private var errorMessage: String?
+
+    private var trimmed: String {
+        message.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Нарушение") {
+                    Text(enforcement.localizedTypeTitle)
+                        .font(.subheadline.weight(.semibold))
+                    if !enforcement.reason.isEmpty {
+                        Text(enforcement.reason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("Текст апелляции") {
+                    TextField("Опишите, почему ограничение стоит пересмотреть", text: $message, axis: .vertical)
+                        .lineLimit(4...8)
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("Апелляция")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        Task { await submit() }
+                    } label: {
+                        if isSending { ProgressView() } else { Text("Отправить") }
+                    }
+                    .disabled(trimmed.count < 5 || isSending)
+                }
+            }
+        }
+    }
+
+    private func submit() async {
+        isSending = true
+        errorMessage = nil
+        defer { isSending = false }
+        do {
+            let res = try await environment.api.submitEnforcementAppeal(enforcementId: enforcement.id, message: trimmed)
+            if res.code == 0 {
+                AnixraHaptics.success()
+                environment.toast.success("Апелляция отправлена")
+                onSubmitted()
+                dismiss()
+            } else {
+                errorMessage = "Не удалось отправить апелляцию (код \(res.code))."
+            }
         } catch {
             errorMessage = descriptiveMessage(for: error)
         }

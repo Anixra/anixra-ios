@@ -9,6 +9,7 @@ struct ProfilePreferenceResponse: Decodable, Sendable {
     var privacySocial: Int = 0
     var privacyFriendRequests: Int = 0
     var isIncognito: Bool = false
+    var episodeChannelWidgetsHidden: Bool = false
     var isLoginChanged: Bool = false
     var isChangeLoginBanned: Bool = false
     var isChangeAvatarBanned: Bool = false
@@ -25,6 +26,7 @@ struct ProfilePreferenceResponse: Decodable, Sendable {
         case privacySocial = "privacy_social"
         case privacyFriendRequests = "privacy_friend_requests"
         case isIncognito = "is_incognito"
+        case episodeChannelWidgetsHidden = "episode_channel_widgets_hidden"
         case isLoginChanged = "is_login_changed"
         case isChangeLoginBanned = "is_change_login_banned"
         case isChangeAvatarBanned = "is_change_avatar_banned"
@@ -45,6 +47,7 @@ struct ProfilePreferenceResponse: Decodable, Sendable {
         privacySocial = c.decodeLossyInt(forKey: .privacySocial)
         privacyFriendRequests = c.decodeLossyInt(forKey: .privacyFriendRequests)
         isIncognito = c.decodeDefault(Bool.self, forKey: .isIncognito, default: false)
+        episodeChannelWidgetsHidden = c.decodeDefault(Bool.self, forKey: .episodeChannelWidgetsHidden, default: false)
         isLoginChanged = c.decodeDefault(Bool.self, forKey: .isLoginChanged, default: false)
         isChangeLoginBanned = c.decodeDefault(Bool.self, forKey: .isChangeLoginBanned, default: false)
         isChangeAvatarBanned = c.decodeDefault(Bool.self, forKey: .isChangeAvatarBanned, default: false)

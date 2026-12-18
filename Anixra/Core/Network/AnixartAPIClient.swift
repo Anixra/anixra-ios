@@ -353,6 +353,106 @@ actor AnixartAPIClient {
         try await send(Endpoint(path: "video/release/\(releaseId)"))
     }
 
+    func releaseVideosPage(releaseId: Int, page: Int = 0) async throws -> Page<ProfileVideo> {
+        try await send(Endpoint(path: "video/release/\(releaseId)/\(page)", includesToken: false))
+    }
+
+    func releaseVideoCategories() async throws -> [ReleaseVideoCategory] {
+        let response: ReleaseVideoCategoriesResponse = try await send(Endpoint(
+            path: "video/release/categories",
+            includesToken: false
+        ))
+        return response.categories
+    }
+
+    func favoriteVideos(profileId: Int, page: Int = 0) async throws -> Page<ProfileVideo> {
+        try await send(Endpoint(path: "releaseVideoFavorite/all/\(profileId)/\(page)"))
+    }
+
+    @discardableResult
+    func addFavoriteVideo(id: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "releaseVideoFavorite/add/\(id)"))
+    }
+
+    @discardableResult
+    func deleteFavoriteVideo(id: Int) async throws -> APIResult {
+        try await send(Endpoint(path: "releaseVideoFavorite/delete/\(id)"))
+    }
+
+    func videoAppeals(page: Int = 0) async throws -> Page<ProfileVideo> {
+        try await send(Endpoint(path: "video/appeal/profile/\(page)"))
+    }
+
+    func addVideoAppeal(_ request: ReleaseVideoAppealRequest) async throws -> ReleaseVideoAppealResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "video/appeal/add",
+            body: .json(request),
+            allowedCodes: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        ))
+    }
+
+    func deleteVideoAppeal(appealId: Int) async throws -> ReleaseVideoAppealResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "video/appeal/delete/\(appealId)",
+            allowedCodes: [0, 8, 9]
+        ))
+    }
+
+    func episodeReportReasons() async throws -> [ReleaseReportReason] {
+        try await send(Endpoint(path: "report/episode/reasons", allowedCodes: []))
+    }
+
+    @discardableResult
+    func reportEpisode(_ request: EpisodeReportRequest) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "report/episode",
+            body: .json(request)
+        ))
+    }
+
+    func collectionReportReasons() async throws -> [ReleaseReportReason] {
+        try await send(Endpoint(path: "report/collection/reasons", allowedCodes: []))
+    }
+
+    @discardableResult
+    func reportCollection(collectionId: Int, reasonId: Int, message: String) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "report/collection",
+            body: .json(ReleaseCommentReportRequest(entityId: collectionId, message: message, reason: reasonId))
+        ))
+    }
+
+    func randomFavoriteRelease() async throws -> AnimeRelease {
+        let response: ReleaseResponse = try await send(Endpoint(
+            path: "release/random/favorite",
+            query: ["extended_mode": "true"]
+        ))
+        guard let release = response.release else { throw AnixartError.missingData("release") }
+        return release
+    }
+
+    func randomProfileListRelease(profileId: Int, status: Int) async throws -> AnimeRelease {
+        let response: ReleaseResponse = try await send(Endpoint(
+            path: "release/random/profile/list/\(profileId)/\(status)",
+            query: ["extended_mode": "true"]
+        ))
+        guard let release = response.release else { throw AnixartError.missingData("release") }
+        return release
+    }
+
+    func randomCollectionRelease(collectionId: Int) async throws -> AnimeRelease {
+        let response: ReleaseResponse = try await send(Endpoint(
+            path: "release/collection/\(collectionId)/random",
+            query: ["extended_mode": "true"]
+        ))
+        guard let release = response.release else { throw AnixartError.missingData("release") }
+        return release
+    }
+
     func releaseStreamingPlatforms(releaseId: Int) async throws -> Page<ReleaseStreamingPlatform> {
         try await send(Endpoint(path: "release/streaming/platform/\(releaseId)"))
     }
@@ -817,6 +917,22 @@ actor AnixartAPIClient {
         try await send(Endpoint(method: .post, path: "search/collections/\(page)", body: .json(SearchRequest(query: query))))
     }
 
+    func searchFavorites(query: String, page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(method: .post, path: "search/favorites/\(page)", body: .json(SearchRequest(query: query))))
+    }
+
+    func searchHistory(query: String, page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(method: .post, path: "search/history/\(page)", body: .json(SearchRequest(query: query))))
+    }
+
+    func searchProfileList(status: Int, query: String, page: Int = 0) async throws -> Page<AnimeRelease> {
+        try await send(Endpoint(method: .post, path: "search/profile/list/\(status)/\(page)", body: .json(SearchRequest(query: query))))
+    }
+
+    func searchFavoriteCollections(query: String, page: Int = 0) async throws -> Page<ProfileCollection> {
+        try await send(Endpoint(method: .post, path: "search/favoriteCollections/\(page)", body: .json(SearchRequest(query: query))))
+    }
+
     func searchFeed(query: String, searchBy: Int = 0, page: Int = 0) async throws -> FeedSearchResponse {
         try await send(Endpoint(
             method: .post,
@@ -1027,6 +1143,49 @@ actor AnixartAPIClient {
 
     func profileHealthStatus() async throws -> ProfileHealthStatusResponse {
         try await send(Endpoint(path: "profile/health/status"))
+    }
+
+    func accountEnforcements(page: Int = 0) async throws -> [ProfileEnforcementItem] {
+        try await send(Endpoint(path: "profile/health/enforcement/account/all/\(page)", allowedCodes: []))
+    }
+
+    func contentEnforcements(page: Int = 0) async throws -> [ProfileEnforcementItem] {
+        try await send(Endpoint(path: "profile/health/enforcement/content/all/\(page)", allowedCodes: []))
+    }
+
+    func enforcementDetail(id: Int) async throws -> ProfileEnforcementDetailResponse {
+        try await send(Endpoint(path: "profile/health/enforcement/\(id)"))
+    }
+
+    @discardableResult
+    func submitEnforcementAppeal(enforcementId: Int, message: String) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "profile/health/enforcement/\(enforcementId)/appeal",
+            body: .json(ProfileEnforcementAppealRequest(message: message)),
+            allowedCodes: [0, 2, 3, 4, 5]
+        ))
+    }
+
+    @discardableResult
+    func editEpisodeWidgetPreference(hidden: Bool) async throws -> APIResult {
+        try await send(Endpoint(
+            method: .post,
+            path: "profile/preference/episode-widget/edit",
+            query: ["hidden": hidden ? "true" : "false"]
+        ))
+    }
+
+    func exportBookmarks(profileLists: [Int], sort: Int? = nil) async throws -> BookmarksExportResponse {
+        var query: [String: String] = [:]
+        if let sort { query["sort"] = String(sort) }
+        return try await send(Endpoint(
+            method: .post,
+            path: "export/bookmarks",
+            query: query,
+            body: .json(BookmarksExportRequest(bookmarksExportProfileLists: profileLists)),
+            allowedCodes: [0, 2, 3]
+        ))
     }
 
     func profileLoginHistory(id: Int, page: Int = 0) async throws -> Page<ProfileLoginHistoryItem> {

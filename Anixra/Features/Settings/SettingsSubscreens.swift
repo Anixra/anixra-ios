@@ -404,6 +404,8 @@ struct SettingsBehaviorView: View {
 struct SettingsPlaybackView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var resetMessage: String?
+    @State private var showStudioWidgets = true
+    @State private var isUpdatingStudioWidgets = false
 
     var body: some View {
         let preferences = environment.playback.preferences
@@ -487,6 +489,16 @@ struct SettingsPlaybackView: View {
                     set: { preferences.setSkipStreamingPlatforms($0) }
                 ))
 
+                if environment.session.isSignedIn {
+                    Toggle("Виджеты каналов озвучки", isOn: Binding(
+                        get: { showStudioWidgets },
+                        set: { newValue in
+                            Task { await updateStudioWidgets(show: newValue) }
+                        }
+                    ))
+                    .disabled(isUpdatingStudioWidgets)
+                }
+
                 Button("Сбросить запомненные озвучки", role: .destructive) {
                     preferences.resetRememberedSelections()
                     AnixraHaptics.voteClear()
@@ -504,6 +516,29 @@ struct SettingsPlaybackView: View {
         }
         .navigationTitle("Видеоплеер")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if environment.session.isSignedIn,
+               let prefs = try? await environment.api.profilePreferences() {
+                showStudioWidgets = !prefs.episodeChannelWidgetsHidden
+            }
+        }
+    }
+
+    private func updateStudioWidgets(show: Bool) async {
+        let previous = showStudioWidgets
+        showStudioWidgets = show
+        isUpdatingStudioWidgets = true
+        defer { isUpdatingStudioWidgets = false }
+        do {
+            let res = try await environment.api.editEpisodeWidgetPreference(hidden: !show)
+            if res.code != 0 {
+                showStudioWidgets = previous
+                environment.toast.error("Не удалось сохранить настройку (код \(res.code))")
+            }
+        } catch {
+            showStudioWidgets = previous
+            environment.toast.error(descriptiveMessage(for: error))
+        }
     }
 
     private func rateLabel(_ rate: Double) -> String {
@@ -715,6 +750,8 @@ struct SettingsBackupView: View {
     @State private var isExporting = false
     @State private var isImporting = false
     @State private var statusMessage: String?
+    @State private var selectedServerLists: Set<BookmarkStatus> = Set(BookmarkStatus.allCases)
+    @State private var isExportingFromServer = false
 
     var body: some View {
         let hasBookmarks = !environment.library.bookmarks.isEmpty
@@ -762,6 +799,10 @@ struct SettingsBackupView: View {
                     Text("При импорте записи объединяются по дате изменения без потери существующих закладок.")
                 }
             }
+
+            if environment.session.isSignedIn {
+                serverExportSection
+            }
         }
         .navigationTitle("Резервная копия")
         .navigationBarTitleDisplayMode(.inline)
@@ -785,6 +826,81 @@ struct SettingsBackupView: View {
             case .failure(let error):
                 statusMessage = error.localizedDescription
             }
+        }
+    }
+
+    private var serverExportSection: some View {
+        Section {
+            ForEach(BookmarkStatus.allCases) { status in
+                Toggle(status.title, isOn: Binding(
+                    get: { selectedServerLists.contains(status) },
+                    set: { enabled in
+                        if enabled {
+                            selectedServerLists.insert(status)
+                        } else {
+                            selectedServerLists.remove(status)
+                        }
+                    }
+                ))
+            }
+
+            Button {
+                Task { await prepareServerExport(format: .json) }
+            } label: {
+                Label(isExportingFromServer ? "Загружаем с сервера…" : "Экспорт с сервера (JSON)", systemImage: "icloud.and.arrow.down")
+            }
+            .disabled(selectedServerLists.isEmpty || isExportingFromServer)
+
+            Button {
+                Task { await prepareServerExport(format: .csv) }
+            } label: {
+                Label("Экспорт с сервера (CSV)", systemImage: "tablecells")
+            }
+            .disabled(selectedServerLists.isEmpty || isExportingFromServer)
+
+            Button {
+                Task { await prepareServerExport(format: .txt) }
+            } label: {
+                Label("Экспорт с сервера (TXT)", systemImage: "doc.plaintext")
+            }
+            .disabled(selectedServerLists.isEmpty || isExportingFromServer)
+        } header: {
+            Text("Серверный экспорт (Anixart)")
+        } footer: {
+            Text("Загружает полные списки напрямую с сервера Anixart (POST export/bookmarks) и сохраняет файл.")
+        }
+    }
+
+    private func prepareServerExport(format: BookmarkExportFormat) async {
+        guard !selectedServerLists.isEmpty, !isExportingFromServer else { return }
+        isExportingFromServer = true
+        defer { isExportingFromServer = false }
+        let listIDs = selectedServerLists.map(\.rawValue).sorted()
+        let fallbackStatus = selectedServerLists.first ?? .watching
+        do {
+            let response = try await environment.api.exportBookmarks(profileLists: listIDs)
+            guard response.code == 0 else {
+                statusMessage = BookmarksExportResponse.errorMessage(for: response.code)
+                return
+            }
+            let now = Date()
+            let records = response.releases.map { release in
+                BookmarkRecord(
+                    release: release,
+                    status: release.profileListStatus.flatMap(BookmarkStatus.init(rawValue:)) ?? fallbackStatus,
+                    updatedAt: now
+                )
+            }
+            guard !records.isEmpty else {
+                statusMessage = "На сервере в выбранных списках нет релизов."
+                return
+            }
+            let data = try format.encode(bookmarks: records)
+            exportFormat = format
+            exportDocument = BookmarkArchiveDocument(data: data)
+            isExporting = true
+        } catch {
+            statusMessage = descriptiveMessage(for: error)
         }
     }
 

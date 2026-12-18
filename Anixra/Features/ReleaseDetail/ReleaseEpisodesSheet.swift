@@ -217,6 +217,7 @@ struct ReleaseEpisodesSheet: View {
     @State private var studioChannels: [Int: TypeChannelResponse] = [:]
     @State private var hiddenStudioIDs: Set<Int> = []
     @State private var isBatchDownloading = false
+    @State private var reportingEpisode: Episode?
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
@@ -289,6 +290,14 @@ struct ReleaseEpisodesSheet: View {
             Button("Закрыть", role: .cancel) { environment.downloads.clearError() }
         } message: {
             Text(environment.downloads.lastError ?? "")
+        }
+        .sheet(item: $reportingEpisode) { episode in
+            EpisodeReportSheet(
+                releaseID: release.id,
+                sourceID: model?.source?.id ?? episode.sourceId,
+                episode: episode
+            )
+            .environment(environment)
         }
     }
 
@@ -825,6 +834,14 @@ struct ReleaseEpisodesSheet: View {
         .contextMenu {
             watchToggleAction(episode, watched: watched)
             downloadAction(episode)
+            if environment.session.isSignedIn {
+                Divider()
+                Button(role: .destructive) {
+                    reportingEpisode = episode
+                } label: {
+                    Label("Пожаловаться на серию", systemImage: "exclamationmark.triangle")
+                }
+            }
         }
         .accessibilityLabel(accessibilityLabel(for: episode, watched: watched, fraction: fraction))
     }

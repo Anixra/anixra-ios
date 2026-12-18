@@ -168,6 +168,12 @@ struct BookmarksView: View {
     @State private var showsCreateCollection = false
     @State private var isReorderingLists = false
     @State private var showsClearHistoryConfirm = false
+    @State private var historyQuery = ""
+    @State private var remoteHistorySearch: [AnimeRelease] = []
+    @State private var isSearchingHistory = false
+    @State private var collectionsQuery = ""
+    @State private var remoteSavedCollectionSearch: [ProfileCollection] = []
+    @State private var isSearchingCollections = false
     @Namespace private var glassTabNamespace
 
     var body: some View {
@@ -309,6 +315,36 @@ struct BookmarksView: View {
                       let requested = BookmarksViewModel.Mode(rawValue: raw) {
                 model?.mode = requested
                 environment.router.pendingBookmarksMode = nil
+            }
+        }
+        .task(id: historyQuery.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            let q = historyQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !q.isEmpty, environment.session.isSignedIn else {
+                remoteHistorySearch = []
+                isSearchingHistory = false
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            isSearchingHistory = true
+            defer { isSearchingHistory = false }
+            if let page = try? await environment.api.searchHistory(query: q, page: 0), !Task.isCancelled {
+                remoteHistorySearch = page.content
+            }
+        }
+        .task(id: collectionsQuery.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            let q = collectionsQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !q.isEmpty, environment.session.isSignedIn else {
+                remoteSavedCollectionSearch = []
+                isSearchingCollections = false
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            isSearchingCollections = true
+            defer { isSearchingCollections = false }
+            if let page = try? await environment.api.searchFavoriteCollections(query: q, page: 0), !Task.isCancelled {
+                remoteSavedCollectionSearch = page.content
             }
         }
     }
@@ -543,9 +579,9 @@ struct BookmarksView: View {
     private func historyContent(_ model: BookmarksViewModel) -> some View {
         let localRecords = environment.library.latestHistoryByRelease
         let localIDs = Set(localRecords.map(\.release.id))
-        let remoteOnly = model.remoteHistory.filter { !localIDs.contains($0.id) }
+        let trimmed = historyQuery.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if localRecords.isEmpty && remoteOnly.isEmpty {
+        if localRecords.isEmpty && model.remoteHistory.isEmpty && trimmed.isEmpty {
             ContentUnavailableView(
                 "История пуста",
                 systemImage: "clock.arrow.circlepath",
@@ -553,21 +589,57 @@ struct BookmarksView: View {
             )
             .frame(maxWidth: .infinity, minHeight: 260)
         } else {
+            let matchingLocal = trimmed.isEmpty ? localRecords : localRecords.filter {
+                $0.release.title.localizedCaseInsensitiveContains(trimmed)
+                    || $0.release.titleOriginal.localizedCaseInsensitiveContains(trimmed)
+            }
+            let matchingLocalIDs = Set(matchingLocal.map(\.release.id))
+            let remoteOnly: [AnimeRelease] = {
+                if trimmed.isEmpty {
+                    return model.remoteHistory.filter { !localIDs.contains($0.id) }
+                }
+                var seen = matchingLocalIDs
+                var combined: [AnimeRelease] = []
+                for item in model.remoteHistory where (item.title.localizedCaseInsensitiveContains(trimmed) || item.titleOriginal.localizedCaseInsensitiveContains(trimmed)) && seen.insert(item.id).inserted {
+                    combined.append(item)
+                }
+                for item in remoteHistorySearch where seen.insert(item.id).inserted {
+                    combined.append(item)
+                }
+                return combined
+            }()
+
             LazyVStack(spacing: 12) {
-                ForEach(localRecords) { record in
-                    localHistoryCard(record, model: model)
-                }
-                ForEach(remoteOnly) { release in
-                    remoteHistoryCard(release, model: model)
-                        .task {
-                            if release.id == remoteOnly.last?.id {
-                                await model.loadMoreHistory(environment)
+                AnixraInlineSearchField(text: $historyQuery, prompt: "Поиск по истории")
+
+                if matchingLocal.isEmpty && remoteOnly.isEmpty {
+                    if isSearchingHistory {
+                        ProgressView("Поиск по истории…")
+                            .padding(.vertical, 36)
+                    } else {
+                        ContentUnavailableView(
+                            "Ничего не найдено",
+                            systemImage: "magnifyingglass",
+                            description: Text("По запросу «\(trimmed)» в истории пусто")
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 200)
+                    }
+                } else {
+                    ForEach(matchingLocal) { record in
+                        localHistoryCard(record, model: model)
+                    }
+                    ForEach(remoteOnly) { release in
+                        remoteHistoryCard(release, model: model)
+                            .task {
+                                if trimmed.isEmpty && release.id == remoteOnly.last?.id {
+                                    await model.loadMoreHistory(environment)
+                                }
                             }
-                        }
-                }
-                if model.isLoadingMoreHistory {
-                    ProgressView()
-                        .padding(.vertical, 8)
+                    }
+                    if (trimmed.isEmpty && model.isLoadingMoreHistory) || isSearchingHistory {
+                        ProgressView()
+                            .padding(.vertical, 8)
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -593,8 +665,31 @@ struct BookmarksView: View {
             .frame(maxWidth: .infinity, minHeight: 260)
             .padding(.horizontal, 16)
         } else {
+            let trimmed = collectionsQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            let visibleMy = trimmed.isEmpty ? model.myCollections : model.myCollections.filter {
+                $0.title.localizedCaseInsensitiveContains(trimmed)
+                    || $0.details.localizedCaseInsensitiveContains(trimmed)
+            }
+            let visibleSaved: [ProfileCollection] = {
+                if trimmed.isEmpty { return model.savedCollections }
+                var seen: Set<Int> = []
+                var combined: [ProfileCollection] = []
+                for item in model.savedCollections where (item.title.localizedCaseInsensitiveContains(trimmed) || item.details.localizedCaseInsensitiveContains(trimmed)) && seen.insert(item.id).inserted {
+                    combined.append(item)
+                }
+                for item in remoteSavedCollectionSearch where seen.insert(item.id).inserted {
+                    combined.append(item)
+                }
+                return combined
+            }()
+
             VStack(alignment: .leading, spacing: 18) {
-                if model.savedCollections.isEmpty && model.myCollections.isEmpty {
+                if !model.savedCollections.isEmpty || !model.myCollections.isEmpty || !trimmed.isEmpty {
+                    AnixraInlineSearchField(text: $collectionsQuery, prompt: "Поиск по коллекциям")
+                        .padding(.horizontal, 16)
+                }
+
+                if model.savedCollections.isEmpty && model.myCollections.isEmpty && trimmed.isEmpty {
                     ContentUnavailableView {
                         Label("Коллекций пока нет", systemImage: "square.stack.3d.up")
                     } description: {
@@ -609,12 +704,30 @@ struct BookmarksView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 240)
                     .padding(.horizontal, 16)
-                } else {
-                    if !model.myCollections.isEmpty {
-                        collectionGroup(title: "Мои коллекции", items: model.myCollections, isPagedSaved: false, model: model)
+                } else if visibleMy.isEmpty && visibleSaved.isEmpty {
+                    if isSearchingCollections {
+                        ProgressView("Поиск коллекций…")
+                            .frame(maxWidth: .infinity, minHeight: 160)
+                    } else {
+                        ContentUnavailableView(
+                            "Ничего не найдено",
+                            systemImage: "square.stack.3d.up",
+                            description: Text("По запросу «\(trimmed)» коллекции не найдены")
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 200)
+                        .padding(.horizontal, 16)
                     }
-                    if !model.savedCollections.isEmpty {
-                        collectionGroup(title: "Сохранённые коллекции", items: model.savedCollections, isPagedSaved: true, model: model)
+                } else {
+                    if !visibleMy.isEmpty {
+                        collectionGroup(title: "Мои коллекции", items: visibleMy, isPagedSaved: false, model: model)
+                    }
+                    if !visibleSaved.isEmpty {
+                        collectionGroup(title: "Сохранённые коллекции", items: visibleSaved, isPagedSaved: trimmed.isEmpty, model: model)
+                    }
+                    if isSearchingCollections {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
                     }
                 }
             }
@@ -1035,13 +1148,32 @@ struct BookmarkListDetailView: View {
     @State private var sortOption: SortOption = .recent
     @State private var isCompactList = false
     @State private var hideAnnounced = false
+    @State private var serverSearchResults: [AnimeRelease] = []
+    @State private var isSearchingServer = false
+    @State private var isPickingRandom = false
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredReleases: [AnimeRelease] {
+        var items = filteredRecords.map(\.release)
+        if !trimmedQuery.isEmpty && !serverSearchResults.isEmpty {
+            var seen = Set(items.map(\.id))
+            for remote in serverSearchResults where seen.insert(remote.id).inserted {
+                if hideAnnounced && remote.statusId == 3 { continue }
+                items.append(remote)
+            }
+        }
+        return items
+    }
 
     private var filteredRecords: [BookmarkRecord] {
         var items = environment.library.bookmarks.filter { $0.status == status }
         if hideAnnounced {
             items = items.filter { $0.release.statusId != 3 }
         }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = trimmedQuery
         if !trimmed.isEmpty {
             items = items.filter {
                 $0.release.title.localizedCaseInsensitiveContains(trimmed)
@@ -1066,24 +1198,29 @@ struct BookmarkListDetailView: View {
             AnixraInlineSearchField(text: $query, prompt: "Поиск в списке")
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-            let items = filteredRecords
+            let items = filteredReleases
             if items.isEmpty {
-                ContentUnavailableView(
-                    query.isEmpty ? "Список пуст" : "Ничего не найдено",
-                    systemImage: status.symbolName,
-                    description: Text(query.isEmpty ? "Добавьте релизы со страницы аниме" : "Измените запрос или фильтры")
-                )
-                .frame(maxWidth: .infinity, minHeight: 280)
+                if isSearchingServer {
+                    ProgressView("Поиск по списку…")
+                        .frame(maxWidth: .infinity, minHeight: 240)
+                } else {
+                    ContentUnavailableView(
+                        trimmedQuery.isEmpty ? "Список пуст" : "Ничего не найдено",
+                        systemImage: status.symbolName,
+                        description: Text(trimmedQuery.isEmpty ? "Добавьте релизы со страницы аниме" : "Измените запрос или фильтры")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 280)
+                }
             } else if isCompactList {
                 LazyVStack(spacing: 10) {
-                    ForEach(items) { record in
-                        compactRow(record.release)
+                    ForEach(items) { release in
+                        compactRow(release)
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             } else {
-                ReleaseGrid(releases: items.map(\.release))
+                ReleaseGrid(releases: items)
                     .padding(.vertical, 12)
             }
         }
@@ -1091,6 +1228,19 @@ struct BookmarkListDetailView: View {
         .navigationTitle(status.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await openRandomRelease() }
+                } label: {
+                    if isPickingRandom {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "dice.fill")
+                    }
+                }
+                .disabled(isPickingRandom || (filteredReleases.isEmpty && !environment.session.isSignedIn))
+                .accessibilityLabel("Случайный релиз из списка")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Сортировка", selection: $sortOption) {
@@ -1113,6 +1263,39 @@ struct BookmarkListDetailView: View {
                 }
                 .accessibilityLabel("Сортировка и вид")
             }
+        }
+        .task(id: trimmedQuery) {
+            let q = trimmedQuery
+            guard !q.isEmpty, environment.session.isSignedIn else {
+                serverSearchResults = []
+                isSearchingServer = false
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            isSearchingServer = true
+            defer { isSearchingServer = false }
+            if let page = try? await environment.api.searchProfileList(status: status.rawValue, query: q, page: 0), !Task.isCancelled {
+                serverSearchResults = page.content
+            }
+        }
+    }
+
+    private func openRandomRelease() async {
+        guard !isPickingRandom else { return }
+        AnixraHaptics.dockRandomRoll()
+        if environment.session.isSignedIn, let profileID = environment.session.profile?.id {
+            isPickingRandom = true
+            defer { isPickingRandom = false }
+            if let pick = try? await environment.api.randomProfileListRelease(profileId: profileID, status: status.rawValue) {
+                environment.router.push(.release(pick.id))
+                return
+            }
+        }
+        if let fallback = filteredReleases.randomElement() {
+            environment.router.push(.release(fallback.id))
+        } else {
+            environment.toast.show("В списке пока нет тайтлов", style: .info)
         }
     }
 
@@ -1156,6 +1339,10 @@ struct BookmarkListDetailView: View {
 struct FavoriteReleasesDetailView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var releases: [AnimeRelease] = []
+    @State private var query = ""
+    @State private var searchResults: [AnimeRelease] = []
+    @State private var isSearching = false
+    @State private var isPickingRandom = false
     @State private var isLoading = false
     @State private var isLoadingMore = false
     @State private var hasMore = false
@@ -1164,9 +1351,32 @@ struct FavoriteReleasesDetailView: View {
     @State private var hideAnnounced = false
     @State private var errorMessage: String?
 
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var body: some View {
         ScrollView {
-            if isLoading && releases.isEmpty {
+            AnixraInlineSearchField(text: $query, prompt: "Поиск в избранном")
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+
+            if !trimmedQuery.isEmpty {
+                if isSearching && searchResults.isEmpty {
+                    ProgressView("Поиск в избранном…")
+                        .frame(maxWidth: .infinity, minHeight: 240)
+                } else if searchResults.isEmpty {
+                    ContentUnavailableView(
+                        "Ничего не найдено",
+                        systemImage: "magnifyingglass",
+                        description: Text("По запросу «\(trimmedQuery)» в избранном пусто")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 240)
+                } else {
+                    ReleaseGrid(releases: searchResults)
+                        .padding(.vertical, 12)
+                }
+            } else if isLoading && releases.isEmpty {
                 ProgressView("Загрузка избранного…")
                     .frame(maxWidth: .infinity, minHeight: 280)
             } else if let errorMessage, releases.isEmpty {
@@ -1195,6 +1405,19 @@ struct FavoriteReleasesDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await openRandomFavorite() }
+                } label: {
+                    if isPickingRandom {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "dice.fill")
+                    }
+                }
+                .disabled(isPickingRandom || !environment.session.isSignedIn)
+                .accessibilityLabel("Случайный релиз из избранного")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Сортировка", selection: $sort) {
                         Text("По умолчанию").tag(0)
@@ -1211,8 +1434,37 @@ struct FavoriteReleasesDetailView: View {
         .refreshable { await load(refresh: true) }
         .onChange(of: sort) { _, _ in Task { await load(refresh: true) } }
         .onChange(of: hideAnnounced) { _, _ in Task { await load(refresh: true) } }
+        .task(id: trimmedQuery) {
+            let q = trimmedQuery
+            guard !q.isEmpty, environment.session.isSignedIn else {
+                searchResults = []
+                isSearching = false
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            isSearching = true
+            defer { isSearching = false }
+            if let page = try? await environment.api.searchFavorites(query: q, page: 0), !Task.isCancelled {
+                searchResults = page.content
+            }
+        }
         .task {
             if releases.isEmpty { await load(refresh: true) }
+        }
+    }
+
+    private func openRandomFavorite() async {
+        guard !isPickingRandom else { return }
+        AnixraHaptics.dockRandomRoll()
+        isPickingRandom = true
+        defer { isPickingRandom = false }
+        if let pick = try? await environment.api.randomFavoriteRelease() {
+            environment.router.push(.release(pick.id))
+        } else if let fallback = releases.randomElement() {
+            environment.router.push(.release(fallback.id))
+        } else {
+            environment.toast.show("В избранном пока нет тайтлов", style: .info)
         }
     }
 
