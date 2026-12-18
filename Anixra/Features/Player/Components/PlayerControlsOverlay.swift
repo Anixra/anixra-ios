@@ -143,9 +143,11 @@ struct PlayerTopBar: View {
                 pip.toggle()
             }
 
-            PlayerRoutePicker()
-                .frame(width: 44, height: 44)
-                .accessibilityLabel("AirPlay")
+            if model.preferences.showAirPlayButton {
+                PlayerRoutePicker()
+                    .frame(width: 44, height: 44)
+                    .accessibilityLabel("AirPlay")
+            }
 
             PlayerIconButton(
                 symbol: "gearshape",

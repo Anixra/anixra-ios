@@ -153,6 +153,46 @@ struct PlayerSettingsPanel: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                section("Жесты и интерфейс") {
+                    VStack(spacing: 0) {
+                        toggleRow(
+                            "Двойной тап — перемотка",
+                            isOn: model.preferences.doubleTapSeekEnabled
+                        ) {
+                            model.toggleDoubleTapSeek()
+                        }
+                        toggleRow(
+                            "Удержание — скорость 2×",
+                            isOn: model.preferences.longPressSpeedBoostEnabled
+                        ) {
+                            model.toggleLongPressSpeedBoost()
+                        }
+                        toggleRow(
+                            "Свайпы яркости и громкости",
+                            isOn: model.preferences.brightnessVolumeGesturesEnabled
+                        ) {
+                            model.toggleBrightnessVolumeGestures()
+                        }
+                        toggleRow(
+                            "Щипок — растянуть видео",
+                            isOn: model.preferences.pinchToFillEnabled
+                        ) {
+                            model.togglePinchToFill()
+                        }
+                        toggleRow(
+                            "Кнопка AirPlay",
+                            isOn: model.preferences.showAirPlayButton
+                        ) {
+                            model.toggleShowAirPlayButton()
+                        }
+                    }
+
+                    Text("Свайп вверх/вниз по левой половине плеера меняет яркость экрана, по правой — громкость видео.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 section("Системный плеер") {
                     Button {
                         AnixraHaptics.tabSwitch()

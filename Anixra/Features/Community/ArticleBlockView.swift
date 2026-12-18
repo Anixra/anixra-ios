@@ -679,6 +679,8 @@ struct CommunityArticleCard: View {
             if article.isSigned, let author = article.author {
                 signedAuthorPill(author)
             }
+            Divider()
+                .opacity(0.25)
             footerRow
             if let popular = article.popularComment, !popular.isDeleted {
                 popularCommentPreview(popular)
@@ -690,6 +692,11 @@ struct CommunityArticleCard: View {
             Color(uiColor: .secondarySystemGroupedBackground),
             in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color(uiColor: .separator).opacity(0.28), lineWidth: 0.75)
+                .allowsHitTesting(false)
+        }
         .clipped()
     }
 
@@ -985,10 +992,20 @@ struct CommunityArticleCard: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .padding(11)
+        .padding(.leading, 4)
         .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .leading) {
+            Capsule()
+                .fill(Color.accentColor.opacity(0.6))
+                .frame(width: 3)
+                .padding(.vertical, 8)
+                .padding(.leading, 4)
+                .allowsHitTesting(false)
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.75)
+                .allowsHitTesting(false)
         }
     }
 
@@ -1032,7 +1049,7 @@ struct CommunityArticleCard: View {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 4) {
                 Button {
                     if article.vote == 1 {
                         AnixraHaptics.voteClear()
@@ -1042,7 +1059,7 @@ struct CommunityArticleCard: View {
                     onVote?(1)
                 } label: {
                     Image(systemName: "chevron.down")
-                        .font(.subheadline.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(article.vote == 1 ? .red : .secondary)
                         .frame(minWidth: 28, minHeight: 28)
                         .contentShape(Rectangle())
@@ -1055,10 +1072,10 @@ struct CommunityArticleCard: View {
                     onShowVotes?()
                 } label: {
                     Text("\(article.voteCount)")
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(voteScoreColor)
                         .contentTransition(.numericText())
-                        .padding(.horizontal, 2)
+                        .padding(.horizontal, 4)
                 }
                 .buttonStyle(.plain)
 
@@ -1071,7 +1088,7 @@ struct CommunityArticleCard: View {
                     onVote?(2)
                 } label: {
                     Image(systemName: "chevron.up")
-                        .font(.subheadline.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(article.vote == 2 ? .green : .secondary)
                         .frame(minWidth: 28, minHeight: 28)
                         .contentShape(Rectangle())
@@ -1079,6 +1096,9 @@ struct CommunityArticleCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Нравится")
             }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1)
+            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
         }
         .padding(.top, 2)
     }
@@ -1094,9 +1114,12 @@ struct CommunityArticleCard: View {
                     HStack(spacing: 6) {
                         Text(comment.profile?.login ?? "Комментарий")
                             .font(.caption.weight(.semibold))
-                        Text("Популярный")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        Text("Топ")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Color.accentColor.opacity(0.14), in: Capsule())
                     }
                     Text(comment.isSpoiler ? "Спойлер · откройте запись, чтобы прочитать" : comment.message)
                         .font(.caption)
@@ -1108,6 +1131,11 @@ struct CommunityArticleCard: View {
             }
             .padding(10)
             .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color(uiColor: .separator).opacity(0.25), lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            }
         }
         .buttonStyle(.plain)
     }

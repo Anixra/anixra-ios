@@ -55,6 +55,7 @@ final class PlayerViewModel {
     private(set) var sleepTimer: SleepTimerOption = .off
     private(set) var sleepRemainingSeconds: Int?
     private(set) var isSpeedBoostActive = false
+    private(set) var currentVolume: Double = 1.0
 
     var onRequestClose: (() -> Void)?
     var onOpenExternalPlatforms: (() -> Void)?
@@ -908,6 +909,7 @@ final class PlayerViewModel {
     }
 
     func setSpeedBoost(_ active: Bool) {
+        if active && !preferences.longPressSpeedBoostEnabled { return }
         guard isSpeedBoostActive != active else { return }
         isSpeedBoostActive = active
         if active {
@@ -924,6 +926,53 @@ final class PlayerViewModel {
                 gestureFeedback = nil
             }
         }
+    }
+
+    func adjustVolumeByGesture(_ level: Double) {
+        let clamped = min(max(level, 0), 1)
+        currentVolume = clamped
+        (manager as? PlayerManager)?.setVolume(Float(clamped))
+        presentGestureFeedback(.volume(clamped))
+        if controlsVisible { scheduleControlsHide() }
+    }
+
+    func showBrightnessGestureFeedback(_ level: Double) {
+        let clamped = min(max(level, 0), 1)
+        presentGestureFeedback(.brightness(clamped))
+        if controlsVisible { scheduleControlsHide() }
+    }
+
+    func toggleDoubleTapSeek() {
+        let next = !preferences.doubleTapSeekEnabled
+        AnixraHaptics.chipToggle(isSelected: next)
+        preferences.setDoubleTapSeekEnabled(next)
+    }
+
+    func toggleLongPressSpeedBoost() {
+        let next = !preferences.longPressSpeedBoostEnabled
+        AnixraHaptics.chipToggle(isSelected: next)
+        preferences.setLongPressSpeedBoostEnabled(next)
+        if !next && isSpeedBoostActive {
+            setSpeedBoost(false)
+        }
+    }
+
+    func togglePinchToFill() {
+        let next = !preferences.pinchToFillEnabled
+        AnixraHaptics.chipToggle(isSelected: next)
+        preferences.setPinchToFillEnabled(next)
+    }
+
+    func toggleBrightnessVolumeGestures() {
+        let next = !preferences.brightnessVolumeGesturesEnabled
+        AnixraHaptics.chipToggle(isSelected: next)
+        preferences.setBrightnessVolumeGesturesEnabled(next)
+    }
+
+    func toggleShowAirPlayButton() {
+        let next = !preferences.showAirPlayButton
+        AnixraHaptics.chipToggle(isSelected: next)
+        preferences.setShowAirPlayButton(next)
     }
 
     func setSeekStepSeconds(_ seconds: Int) {

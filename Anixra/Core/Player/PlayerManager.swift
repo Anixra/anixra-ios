@@ -220,6 +220,12 @@ final class PlayerManager: PlaybackEngine {
         player.pause()
     }
 
+    var volume: Float { player.volume }
+
+    func setVolume(_ value: Float) {
+        player.volume = min(max(value, 0), 1)
+    }
+
     func setRate(_ rate: Double) {
         let clamped = min(max(rate, 0.25), 3)
         storedRate = clamped

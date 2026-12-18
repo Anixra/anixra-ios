@@ -41,10 +41,50 @@ struct PlayerGestureFeedbackOverlay: View {
                     .padding(.top, 16)
                     Spacer(minLength: 0)
                 }
+            case .brightness(let level):
+                levelPill(
+                    symbol: level < 0.35 ? "sun.min.fill" : "sun.max.fill",
+                    level: level
+                )
+            case .volume(let level):
+                levelPill(
+                    symbol: volumeSymbol(for: level),
+                    level: level
+                )
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func levelPill(symbol: String, level: Double) -> some View {
+        let clamped = min(max(level, 0), 1)
+        return VStack {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 20)
+                ProgressView(value: clamped)
+                    .tint(.white)
+                    .frame(width: 96)
+                Text("\(Int((clamped * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .frame(width: 36, alignment: .trailing)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(.black.opacity(0.72), in: Capsule())
+            .padding(.top, 16)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func volumeSymbol(for level: Double) -> String {
+        if level <= 0.01 { return "speaker.slash.fill" }
+        if level < 0.45 { return "speaker.wave.1.fill" }
+        return "speaker.wave.3.fill"
     }
 
     private func seekZone(direction: PlayerSeekDirection, seconds: Double, width: CGFloat) -> some View {

@@ -39,6 +39,11 @@ final class PlaybackPreferences {
     private(set) var seekStepSeconds: Int
     private(set) var openingSkipSeconds: Int
     private(set) var wifiOnlyDownloads: Bool
+    private(set) var doubleTapSeekEnabled: Bool
+    private(set) var longPressSpeedBoostEnabled: Bool
+    private(set) var pinchToFillEnabled: Bool
+    private(set) var brightnessVolumeGesturesEnabled: Bool
+    private(set) var showAirPlayButton: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var releaseDubberIDs: [String: Int]
@@ -67,6 +72,11 @@ final class PlaybackPreferences {
         static let seekStep = "playback.seekStep.v1"
         static let openingSkip = "playback.openingSkip.v1"
         static let wifiOnlyDownloads = "downloads.wifiOnly.v1"
+        static let doubleTapSeek = "playback.gesture.doubleTap.v1"
+        static let longPressBoost = "playback.gesture.longPressBoost.v1"
+        static let pinchToFill = "playback.gesture.pinchToFill.v1"
+        static let brightnessVolume = "playback.gesture.brightnessVolume.v1"
+        static let showAirPlay = "playback.ui.showAirPlay.v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -101,6 +111,11 @@ final class PlaybackPreferences {
         let storedOpening = defaults.object(forKey: Key.openingSkip) as? Int ?? 85
         openingSkipSeconds = Self.openingSkipOptions.contains(storedOpening) ? storedOpening : 85
         wifiOnlyDownloads = defaults.object(forKey: Key.wifiOnlyDownloads) as? Bool ?? false
+        doubleTapSeekEnabled = defaults.object(forKey: Key.doubleTapSeek) as? Bool ?? true
+        longPressSpeedBoostEnabled = defaults.object(forKey: Key.longPressBoost) as? Bool ?? true
+        pinchToFillEnabled = defaults.object(forKey: Key.pinchToFill) as? Bool ?? true
+        brightnessVolumeGesturesEnabled = defaults.object(forKey: Key.brightnessVolume) as? Bool ?? true
+        showAirPlayButton = defaults.object(forKey: Key.showAirPlay) as? Bool ?? true
     }
 
     func setPreferredDubber(_ id: Int?) {
@@ -271,5 +286,30 @@ final class PlaybackPreferences {
     func setWifiOnlyDownloads(_ value: Bool) {
         wifiOnlyDownloads = value
         defaults.set(value, forKey: Key.wifiOnlyDownloads)
+    }
+
+    func setDoubleTapSeekEnabled(_ value: Bool) {
+        doubleTapSeekEnabled = value
+        defaults.set(value, forKey: Key.doubleTapSeek)
+    }
+
+    func setLongPressSpeedBoostEnabled(_ value: Bool) {
+        longPressSpeedBoostEnabled = value
+        defaults.set(value, forKey: Key.longPressBoost)
+    }
+
+    func setPinchToFillEnabled(_ value: Bool) {
+        pinchToFillEnabled = value
+        defaults.set(value, forKey: Key.pinchToFill)
+    }
+
+    func setBrightnessVolumeGesturesEnabled(_ value: Bool) {
+        brightnessVolumeGesturesEnabled = value
+        defaults.set(value, forKey: Key.brightnessVolume)
+    }
+
+    func setShowAirPlayButton(_ value: Bool) {
+        showAirPlayButton = value
+        defaults.set(value, forKey: Key.showAirPlay)
     }
 }

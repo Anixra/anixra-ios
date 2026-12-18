@@ -112,6 +112,8 @@ struct PlayerGestureFeedback: Equatable, Sendable {
         case seek(direction: PlayerSeekDirection, seconds: Double)
         case playPause(isPlaying: Bool)
         case speedBoost(Double)
+        case brightness(Double)
+        case volume(Double)
     }
 
     let kind: Kind

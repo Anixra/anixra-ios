@@ -479,6 +479,37 @@ struct SettingsPlaybackView: View {
             }
 
             Section {
+                Toggle("Двойной тап — перемотка", isOn: Binding(
+                    get: { preferences.doubleTapSeekEnabled },
+                    set: { preferences.setDoubleTapSeekEnabled($0) }
+                ))
+
+                Toggle("Удержание — скорость 2×", isOn: Binding(
+                    get: { preferences.longPressSpeedBoostEnabled },
+                    set: { preferences.setLongPressSpeedBoostEnabled($0) }
+                ))
+
+                Toggle("Свайпы яркости и громкости", isOn: Binding(
+                    get: { preferences.brightnessVolumeGesturesEnabled },
+                    set: { preferences.setBrightnessVolumeGesturesEnabled($0) }
+                ))
+
+                Toggle("Щипок — растянуть видео", isOn: Binding(
+                    get: { preferences.pinchToFillEnabled },
+                    set: { preferences.setPinchToFillEnabled($0) }
+                ))
+
+                Toggle("Кнопка AirPlay", isOn: Binding(
+                    get: { preferences.showAirPlayButton },
+                    set: { preferences.setShowAirPlayButton($0) }
+                ))
+            } header: {
+                Text("Жесты и интерфейс")
+            } footer: {
+                Text("Свайп вверх/вниз по левой половине плеера меняет яркость экрана, по правой — громкость видео. Удержание временно ускоряет видео до 2×.")
+            }
+
+            Section {
                 Toggle("Запоминать озвучку и источник", isOn: Binding(
                     get: { preferences.rememberVoiceoverAndSource },
                     set: { preferences.setRememberVoiceoverAndSource($0) }
