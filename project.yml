@@ -97,34 +97,8 @@ schemes:
     build:
       targets:
         Anixra: all
-        AnixraWidgets:
-    type: app-extension
-    platform: iOS
-    deploymentTarget: "26.0"
-    sources:
-      - path: AnixraWidgets
-        excludes:
-          - Info.plist
-      - path: AnixraShared
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.anixra.ios.widgets
-        PRODUCT_NAME: AnixraWidgets
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
-        INFOPLIST_FILE: AnixraWidgets/Info.plist
-        TARGETED_DEVICE_FAMILY: "1,2"
-        SWIFT_VERSION: "6.0"
-        SWIFT_STRICT_CONCURRENCY: complete
-        CODE_SIGN_STYLE: Manual
-        DEVELOPMENT_TEAM: ""
-        SKIP_INSTALL: YES
-        APPLICATION_EXTENSION_API_ONLY: YES
-        GENERATE_INFOPLIST_FILE: NO
-      configs:
-        Release:
-          SWIFT_COMPILATION_MODE: wholemodule
-  AnixraTests: [test]
+        AnixraWidgets: all
+        AnixraTests: [test]
     run:
       config: Debug
     test:
