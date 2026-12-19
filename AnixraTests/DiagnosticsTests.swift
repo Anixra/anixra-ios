@@ -22,7 +22,7 @@ struct DiagnosticsReportTests {
     func empty() {
         let text = report().text()
         #expect(text.contains("Anixra 2.0.0 (34)"))
-        #expect(text.contains("API: Anixart 11 BETA 3 (26111702)"))
+        #expect(text.contains("API: Anixart 11 (26121907)"))
         #expect(text.contains("api-s.anixsekai.com"))
         #expect(text.contains("гость"))
         #expect(text.contains("Ошибок не было"))

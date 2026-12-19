@@ -42,8 +42,8 @@ private struct Endpoint: Sendable {
 }
 
 actor AnixartAPIClient {
-    static let versionCode = 26111702
-    static let userAgent = "AnixartApp/11 BETA 3-26111702 (Android 15; SDK 35; arm64-v8a; google sdk_gphone64_arm64; ru)"
+    static let versionCode = 26121907
+    static let userAgent = "AnixartApp/11-26121907 (Android 15; SDK 35; arm64-v8a; google sdk_gphone64_arm64; ru)"
     static let defaultURL = URL(string: "https://api.anixsekai.com/")!
     static let backupURL = URL(string: "https://api-s.anixsekai.com/")!
 
@@ -581,6 +581,43 @@ actor AnixartAPIClient {
 
     func mutedChannels(page: Int = 0) async throws -> Page<FeedChannel> {
         try await send(Endpoint(path: "channel/mute/all/\(page)"))
+    }
+
+    // MARK: - Channel Notifications (Anixart 11)
+
+    func disableChannelNotifications(channelId: Int) async throws -> ChannelNotificationsResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "channel/notifications/disable/\(channelId)",
+            allowedCodes: [
+                0,
+                ChannelNotificationsResponse.channelNotFoundCode,
+                ChannelNotificationsResponse.subscriptionNotExistsCode,
+            ]
+        ))
+    }
+
+    func enableChannelNotifications(channelId: Int) async throws -> ChannelNotificationsResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "channel/notifications/enable/\(channelId)",
+            allowedCodes: [
+                0,
+                ChannelNotificationsResponse.channelNotFoundCode,
+                ChannelNotificationsResponse.subscriptionNotExistsCode,
+            ]
+        ))
+    }
+
+    func disabledNotificationChannels(afterTitle: String? = nil, afterId: Int? = nil) async throws -> Page<FeedChannel> {
+        var query: [String: String] = [:]
+        if let afterTitle, !afterTitle.isEmpty {
+            query["after_title"] = afterTitle
+        }
+        if let afterId, afterId > 0 {
+            query["after_id"] = String(afterId)
+        }
+        return try await send(Endpoint(path: "channel/notifications/disabled", query: query))
     }
 
     func channelEditorAvailable(

@@ -42,7 +42,7 @@ struct DiagnosticsReport {
     func text() -> String {
         var lines = [
             "Anixra \(appVersion) (\(build))",
-            "API: Anixart 11 BETA 3 (\(apiVersionCode))",
+            "API: Anixart 11 (\(apiVersionCode))",
             "Зеркало: \(mirrorHost) (из \(mirrorCount))",
             "Режим: \(account)",
         ]

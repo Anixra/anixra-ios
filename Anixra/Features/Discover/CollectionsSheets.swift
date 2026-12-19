@@ -665,7 +665,10 @@ struct AddToCollectionSheet: View {
     @State private var myCollections: [ProfileCollection] = []
     @State private var containingIDs: Set<Int> = []
     @State private var isLoading = false
-    @State private var busyID: Int?
+    @State private var isLoadingMore = false
+    @State private var nextPage = 0
+    @State private var hasMore = false
+    @State private var busyIDs: Set<Int> = []
     @State private var errorMessage: String?
     @State private var showsCreate = false
 
@@ -701,35 +704,54 @@ struct AddToCollectionSheet: View {
                                     .foregroundStyle(.red)
                             }
                         }
-                        ForEach(myCollections) { collection in
-                            let isIncluded = containingIDs.contains(collection.id)
-                            Button {
-                                Task { await toggle(collection: collection) }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    PosterImage(url: collection.imageURL)
-                                        .frame(width: 44, height: 44)
-                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(collection.title)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Text("Тайтлов: \(collection.releaseCount)")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                        Section {
+                            ForEach(myCollections) { collection in
+                                let isIncluded = containingIDs.contains(collection.id)
+                                let isBusy = busyIDs.contains(collection.id)
+                                Button {
+                                    Task { await toggle(collection: collection) }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        PosterImage(url: collection.imageURL)
+                                            .frame(width: 44, height: 44)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(collection.title)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            Text("Тайтлов: \(collection.releaseCount)")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        if isBusy {
+                                            ProgressView()
+                                        } else {
+                                            Image(systemName: isIncluded ? "checkmark.circle.fill" : "plus.circle")
+                                                .font(.title3)
+                                                .foregroundStyle(isIncluded ? Color.accentColor : .secondary)
+                                        }
                                     }
-                                    Spacer()
-                                    if busyID == collection.id {
-                                        ProgressView()
-                                    } else {
-                                        Image(systemName: isIncluded ? "checkmark.circle.fill" : "plus.circle")
-                                            .font(.title3)
-                                            .foregroundStyle(isIncluded ? Color.accentColor : .secondary)
+                                }
+                                .disabled(isBusy)
+                                .onAppear {
+                                    if collection.id == myCollections.last?.id, hasMore {
+                                        Task { await loadMore() }
                                     }
                                 }
                             }
-                            .disabled(busyID != nil)
+                            if isLoadingMore {
+                                HStack {
+                                    Spacer()
+                                    ProgressView()
+                                    Spacer()
+                                }
+                            }
+                        } header: {
+                            if !containingIDs.isEmpty {
+                                Text("Выбрано коллекций: \(containingIDs.count)")
+                            }
                         }
                     }
                 }
@@ -766,6 +788,8 @@ struct AddToCollectionSheet: View {
         guard environment.session.isSignedIn, let profileID = environment.session.profile?.id else { return }
         isLoading = true
         errorMessage = nil
+        nextPage = 0
+        hasMore = false
         defer { isLoading = false }
         do {
             async let mineTask = environment.api.profileCollections(profileId: profileID, page: 0)
@@ -773,16 +797,42 @@ struct AddToCollectionSheet: View {
             let (mine, containing) = try await (mineTask, containingTask)
             myCollections = mine.content
             containingIDs = Set(containing.content.map(\.id))
+            nextPage = 1
+            hasMore = mine.content.count >= 25
         } catch {
             errorMessage = descriptiveMessage(for: error)
         }
     }
 
+    private func loadMore() async {
+        guard environment.session.isSignedIn,
+              let profileID = environment.session.profile?.id,
+              hasMore,
+              !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        let pageNumber = nextPage
+        do {
+            let page = try await environment.api.profileCollections(profileId: profileID, page: pageNumber)
+            let existing = Set(myCollections.map(\.id))
+            let fresh = page.content.filter { !existing.contains($0.id) }
+            myCollections.append(contentsOf: fresh)
+            nextPage = pageNumber + 1
+            hasMore = page.content.count >= 25 && !fresh.isEmpty
+        } catch {
+            if !(error is CancellationError) {
+                errorMessage = descriptiveMessage(for: error)
+            }
+        }
+    }
+
     private func toggle(collection: ProfileCollection) async {
-        busyID = collection.id
+        guard !busyIDs.contains(collection.id) else { return }
+        busyIDs.insert(collection.id)
         errorMessage = nil
-        defer { busyID = nil }
+        defer { busyIDs.remove(collection.id) }
         let wasIncluded = containingIDs.contains(collection.id)
+        AnixraHaptics.chipToggle(isSelected: !wasIncluded)
         do {
             if wasIncluded {
                 _ = try await environment.api.removeReleaseFromCollection(collectionId: collection.id, releaseId: release.id)

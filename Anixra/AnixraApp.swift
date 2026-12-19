@@ -105,6 +105,7 @@ enum AppRoute: Hashable, Sendable {
     /// The notification inbox (DOCS_API §19). Needs an account; a guest sees
     /// the sign-in card, never an empty list.
     case notifications
+    case silentSubscriptions
     /// Episodes kept on disk (DOCS_API §20). `nil` is the whole library; an id
     /// narrows the screen to one release.
     case downloads(Int?)
@@ -179,6 +180,8 @@ private struct AppRouteDestinationView: View {
             ProfileCommentsView(profileID: id)
         case .notifications:
             NotificationsView()
+        case .silentSubscriptions:
+            SilentSubscriptionsView()
         case .downloads(let releaseID):
             DownloadsView(releaseID: releaseID)
         case .channel(let id):

@@ -177,7 +177,7 @@ struct Stage14NativeiOSAndAppGroupTests {
         let report = DiagnosticsReport(
             appVersion: "1.0.0",
             build: "1",
-            apiVersionCode: 26111702,
+            apiVersionCode: AnixartAPIClient.versionCode,
             mirrorHost: "api.anixsekai.com",
             mirrorCount: 3,
             account: "гость",

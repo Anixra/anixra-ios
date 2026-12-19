@@ -18,6 +18,7 @@ final class ChannelDetailViewModel {
     private(set) var hasMore = true
     private(set) var isSubscribing = false
     private(set) var isMuting = false
+    private(set) var isTogglingNotifications = false
     var actionError: String?
     var actionNotice: String?
 
@@ -118,6 +119,39 @@ final class ChannelDetailViewModel {
             }
         } catch {
             current.isMuted = !nextMuted
+            channel = current
+            actionError = descriptiveMessage(for: error)
+        }
+    }
+
+    func toggleChannelNotifications() async {
+        guard var current = channel, current.isSubscribed, !isTogglingNotifications else { return }
+        isTogglingNotifications = true
+        defer { isTogglingNotifications = false }
+        let wasEnabled = current.notificationsEnabledOrDefault
+        current.isNotificationsEnabled = !wasEnabled
+        channel = current
+        do {
+            let response = wasEnabled
+                ? try await api.disableChannelNotifications(channelId: channelID)
+                : try await api.enableChannelNotifications(channelId: channelID)
+            guard response.code == 0 else {
+                current.isNotificationsEnabled = wasEnabled
+                channel = current
+                actionError = ChannelNotificationsResponse.errorMessage(for: response.code)
+                return
+            }
+            current.isNotificationsEnabled = response.isNotificationsEnabled
+            channel = current
+            if response.isNotificationsEnabled && !response.isArticleNotificationsEnabled {
+                actionNotice = "Уведомления канала включены, но общие уведомления о записях выключены в настройках"
+            } else if response.isNotificationsEnabled {
+                actionNotice = "Уведомления о новых записях включены"
+            } else {
+                actionNotice = "Уведомления о новых записях выключены"
+            }
+        } catch {
+            current.isNotificationsEnabled = wasEnabled
             channel = current
             actionError = descriptiveMessage(for: error)
         }
@@ -565,6 +599,18 @@ struct ChannelDetailView: View {
             }
 
             if environment.session.isSignedIn, !channel.isCreator {
+                if channel.isSubscribed {
+                    Button {
+                        AnixraHaptics.chipToggle(isSelected: !channel.notificationsEnabledOrDefault)
+                        Task { await model.toggleChannelNotifications() }
+                    } label: {
+                        Label(
+                            channel.notificationsEnabledOrDefault ? "Выключить уведомления" : "Включить уведомления",
+                            systemImage: channel.notificationsEnabledOrDefault ? "bell.slash" : "bell"
+                        )
+                    }
+                    .disabled(model.isTogglingNotifications)
+                }
                 Button {
                     Task { await model.toggleMuteChannel() }
                 } label: {
@@ -716,6 +762,21 @@ struct ChannelDetailView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(channel.isSubscribed ? .secondary : Color.accentColor)
                         .disabled(model.isSubscribing)
+                    }
+
+                    if !channel.isCreator, channel.isSubscribed {
+                        Button {
+                            AnixraHaptics.chipToggle(isSelected: !channel.notificationsEnabledOrDefault)
+                            Task { await model.toggleChannelNotifications() }
+                        } label: {
+                            Image(systemName: channel.notificationsEnabledOrDefault ? "bell.fill" : "bell.slash")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(width: 42, height: 38)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(channel.notificationsEnabledOrDefault ? Color.accentColor : .secondary)
+                        .disabled(model.isTogglingNotifications)
+                        .accessibilityLabel(channel.notificationsEnabledOrDefault ? "Выключить уведомления о записях" : "Включить уведомления о записях")
                     }
 
                     if !channel.isCreator {

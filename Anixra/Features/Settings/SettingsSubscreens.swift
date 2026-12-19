@@ -1045,6 +1045,9 @@ struct SettingsNotificationPreferencesView: View {
                 NavigationLink(value: AppRoute.notifications) {
                     Label("История уведомлений", systemImage: "bell")
                 }
+                NavigationLink(value: AppRoute.silentSubscriptions) {
+                    Label("Тихие подписки", systemImage: "bell.slash")
+                }
             }
 
             Section {

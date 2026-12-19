@@ -226,6 +226,7 @@ struct NotificationsView: View {
     @State private var article: CommunityArticle?
     @State private var authMode: AuthMode?
     @State private var confirmClearAll = false
+    @State private var expandedStackIDs: Set<String> = []
 
     var body: some View {
         ScrollView {
@@ -302,6 +303,10 @@ struct NotificationsView: View {
                         Label("Очистить все", systemImage: "trash")
                     }
                 }
+                Divider()
+                NavigationLink(value: AppRoute.silentSubscriptions) {
+                    Label("Тихие подписки", systemImage: "bell.slash")
+                }
             } label: {
                 Image(systemName: "line.3.horizontal.decrease.circle")
             }
@@ -332,20 +337,74 @@ struct NotificationsView: View {
                     EmptyView()
                 }
             } else {
-                ForEach(model.entries) { entry in
-                    row(entry)
+                let groups = NotificationStackBuilder.group(model.entries)
+                ForEach(groups) { group in
+                    let isExpanded = expandedStackIDs.contains(group.id)
+                    let isLastGroup = group.id == groups.last?.id
+
+                    row(group.primary)
                         .contextMenu {
                             Button(role: .destructive) {
-                                Task { await deleteNotification(entry) }
+                                Task { await deleteNotification(group.primary) }
                             } label: {
                                 Label("Удалить уведомление", systemImage: "trash")
                             }
                         }
                         .onAppear {
-                            if entry.id == model.entries.last?.id {
+                            if isLastGroup {
                                 Task { await model.loadMore() }
                             }
                         }
+
+                    if group.extraCount > 0 {
+                        Button {
+                            AnixraHaptics.chipToggle(isSelected: !isExpanded)
+                            withAnimation(.snappy) {
+                                if isExpanded {
+                                    expandedStackIDs.remove(group.id)
+                                } else {
+                                    expandedStackIDs.insert(group.id)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                                Text(isExpanded
+                                    ? "Свернуть (\(group.extraCount))"
+                                    : NotificationStackBuilder.stackSummaryTitle(for: group))
+                                    .font(.caption.weight(.semibold))
+                                if !isExpanded && group.extraEntries.contains(where: \.isUnread) {
+                                    Circle()
+                                        .fill(Color.accentColor)
+                                        .frame(width: 6, height: 6)
+                                }
+                            }
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.leading, 76)
+                        .padding(.bottom, 8)
+
+                        if isExpanded {
+                            ForEach(Array(group.extraEntries)) { extra in
+                                Divider().padding(.leading, 94)
+                                row(extra)
+                                    .padding(.leading, 18)
+                                    .contextMenu {
+                                        Button(role: .destructive) {
+                                            Task { await deleteNotification(extra) }
+                                        } label: {
+                                            Label("Удалить уведомление", systemImage: "trash")
+                                        }
+                                    }
+                            }
+                        }
+                    }
+
                     Divider().padding(.leading, 76)
                 }
                 footer(model)

@@ -701,6 +701,7 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
     var isDeleted: Bool = false
     var isSubscribed: Bool = false
     var isMuted: Bool = false
+    var isNotificationsEnabled: Bool? = nil
     var isBlocked: Bool = false
     var isPermBlocked: Bool = false
     var blockReason: String?
@@ -716,6 +717,7 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
     var coverAnimationURL: URL? { coverAnimation.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
     var badgeImageURL: URL? { badgeUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
     var isAdministratorOrHigher: Bool { permission >= 1 || isCreator }
+    var notificationsEnabledOrDefault: Bool { isNotificationsEnabled ?? true }
     var blogOrChannelId: Int { (isBlog ? blogProfileId : nil) ?? id }
     var roleTitle: String {
         if isBlog { return "Личный блог" }
@@ -761,6 +763,7 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
         case isDeleted = "is_deleted"
         case isSubscribed = "is_subscribed"
         case isMuted = "is_muted"
+        case isNotificationsEnabled = "is_notifications_enabled"
         case isBlocked = "is_blocked"
         case isPermBlocked = "is_perm_blocked"
         case blockReason = "block_reason"
@@ -792,6 +795,7 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
         isDeleted: Bool = false,
         isSubscribed: Bool = false,
         isMuted: Bool = false,
+        isNotificationsEnabled: Bool? = nil,
         isBlocked: Bool = false,
         isPermBlocked: Bool = false,
         blockReason: String? = nil,
@@ -821,6 +825,7 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
         self.isDeleted = isDeleted
         self.isSubscribed = isSubscribed
         self.isMuted = isMuted
+        self.isNotificationsEnabled = isNotificationsEnabled
         self.isBlocked = isBlocked
         self.isPermBlocked = isPermBlocked
         self.blockReason = blockReason
@@ -853,6 +858,7 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
         isDeleted = c.decodeDefault(Bool.self, forKey: .isDeleted, default: false)
         isSubscribed = c.decodeDefault(Bool.self, forKey: .isSubscribed, default: false)
         isMuted = c.decodeDefault(Bool.self, forKey: .isMuted, default: false)
+        isNotificationsEnabled = try? c.decodeIfPresent(Bool.self, forKey: .isNotificationsEnabled)
         isBlocked = c.decodeDefault(Bool.self, forKey: .isBlocked, default: false)
         isPermBlocked = c.decodeDefault(Bool.self, forKey: .isPermBlocked, default: false)
         blockReason = try? c.decodeIfPresent(String.self, forKey: .blockReason)
@@ -862,6 +868,50 @@ struct FeedChannel: Decodable, Sendable, Hashable, Identifiable {
         blogProfileId = try? c.decodeIfPresent(Int.self, forKey: .blogProfileId)
         badgeName = try? c.decodeIfPresent(String.self, forKey: .badgeName)
         badgeUrl = try? c.decodeIfPresent(String.self, forKey: .badgeUrl)
+    }
+}
+
+/// `POST channel/notifications/disable/{id}` and `.../enable/{id}` (Anixart 11).
+struct ChannelNotificationsResponse: Decodable, Sendable {
+    static let channelNotFoundCode = 2
+    static let subscriptionNotExistsCode = 3
+
+    var code: Int = 0
+    var isNotificationsEnabled: Bool = false
+    var isArticleNotificationsEnabled: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case isNotificationsEnabled = "is_notifications_enabled"
+        case isArticleNotificationsEnabled = "is_article_notifications_enabled"
+    }
+
+    init(
+        code: Int = 0,
+        isNotificationsEnabled: Bool = false,
+        isArticleNotificationsEnabled: Bool = false
+    ) {
+        self.code = code
+        self.isNotificationsEnabled = isNotificationsEnabled
+        self.isArticleNotificationsEnabled = isArticleNotificationsEnabled
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = c.decodeLossyInt(forKey: .code)
+        isNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isNotificationsEnabled, default: false)
+        isArticleNotificationsEnabled = c.decodeDefault(Bool.self, forKey: .isArticleNotificationsEnabled, default: false)
+    }
+
+    static func errorMessage(for code: Int) -> String {
+        switch code {
+        case channelNotFoundCode:
+            "Канал или блог не найден."
+        case subscriptionNotExistsCode:
+            "Сначала подпишитесь на канал, чтобы управлять его уведомлениями."
+        default:
+            "Не удалось изменить настройки уведомлений (код \(code))."
+        }
     }
 }
 
