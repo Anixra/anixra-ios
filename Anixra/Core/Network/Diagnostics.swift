@@ -37,6 +37,7 @@ struct DiagnosticsReport {
     var mirrorCount: Int
     var account: String
     var failures: [APIFailureRecord]
+    var storageSummary: String? = nil
 
     func text() -> String {
         var lines = [
@@ -44,8 +45,11 @@ struct DiagnosticsReport {
             "API: Anixart 11 BETA 3 (\(apiVersionCode))",
             "Зеркало: \(mirrorHost) (из \(mirrorCount))",
             "Режим: \(account)",
-            "Ошибок за запуск: \(failures.count)"
         ]
+        if let storageSummary, !storageSummary.isEmpty {
+            lines.append("Хранилище: \(storageSummary)")
+        }
+        lines.append("Ошибок за запуск: \(failures.count)")
         if failures.isEmpty {
             lines.append("Ошибок не было")
         } else {

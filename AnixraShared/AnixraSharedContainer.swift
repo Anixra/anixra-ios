@@ -180,6 +180,80 @@ final class AnixraSharedContainer: Sendable {
         return deduplicatedTrimmed(groups)
     }
 
+    /// Parses `CSMAGIC_EMBEDDED_ENTITLEMENTS` (`0xFADE7171`) directly from a Mach-O
+    /// executable's code signature so App Group discovery still works even when
+    /// GBox / ESign strips `embedded.mobileprovision`.
+    nonisolated static func extractAppGroups(fromCodeSignatureData data: Data) -> [String] {
+        guard data.count > 8 else { return [] }
+        let magic = Data([0xFA, 0xDE, 0x71, 0x71])
+        var searchUpper = data.endIndex
+
+        while searchUpper > data.startIndex,
+              let magicRange = data.range(of: magic, options: .backwards, in: data.startIndex..<searchUpper) {
+            let offset = magicRange.lowerBound
+            searchUpper = offset
+
+            let lengthStart = data.index(offset, offsetBy: 4)
+            guard data.distance(from: offset, to: data.endIndex) >= 8 else { continue }
+            let b0 = UInt32(data[lengthStart])
+            let b1 = UInt32(data[data.index(lengthStart, offsetBy: 1)])
+            let b2 = UInt32(data[data.index(lengthStart, offsetBy: 2)])
+            let b3 = UInt32(data[data.index(lengthStart, offsetBy: 3)])
+            let rawLength = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+
+            guard rawLength > 8,
+                  rawLength <= 256 * 1024,
+                  data.distance(from: offset, to: data.endIndex) >= Int(rawLength) else {
+                continue
+            }
+            let totalLength = Int(rawLength)
+
+            let plistStart = data.index(offset, offsetBy: 8)
+            let plistEnd = data.index(offset, offsetBy: totalLength)
+            let plistData = data.subdata(in: plistStart..<plistEnd)
+
+            guard let root = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil),
+                  let dict = root as? [String: Any],
+                  let groups = dict["com.apple.security.application-groups"] as? [String] else {
+                continue
+            }
+
+            let cleaned = deduplicatedTrimmed(groups)
+            if !cleaned.isEmpty {
+                return cleaned
+            }
+        }
+
+        return []
+    }
+
+    nonisolated static func executableAppGroupIDs(
+        bundle: Bundle = .main,
+        fileManager: FileManager = .default
+    ) -> [String] {
+        var collected: [String] = []
+
+        if let execURL = bundle.executableURL,
+           fileManager.fileExists(atPath: execURL.path),
+           let data = try? Data(contentsOf: execURL, options: .mappedIfSafe) {
+            collected.append(contentsOf: extractAppGroups(fromCodeSignatureData: data))
+        }
+
+        if bundle.bundleURL.pathExtension.lowercased() == "appex" {
+            let hostAppURL = bundle.bundleURL
+                .deletingLastPathComponent() // PlugIns/
+                .deletingLastPathComponent() // Anixra.app/
+            if let hostBundle = Bundle(url: hostAppURL),
+               let hostExecURL = hostBundle.executableURL,
+               fileManager.fileExists(atPath: hostExecURL.path),
+               let data = try? Data(contentsOf: hostExecURL, options: .mappedIfSafe) {
+                collected.append(contentsOf: extractAppGroups(fromCodeSignatureData: data))
+            }
+        }
+
+        return deduplicatedTrimmed(collected)
+    }
+
     nonisolated static func profileAppGroupIDs(
         bundle: Bundle = .main,
         fileManager: FileManager = .default
@@ -212,6 +286,7 @@ final class AnixraSharedContainer: Sendable {
         profileGroups: [String]? = nil
     ) -> [String] {
         var candidates = profileGroups ?? profileAppGroupIDs(bundle: bundle)
+        candidates.append(contentsOf: executableAppGroupIDs(bundle: bundle))
 
         if let infoGroups = bundle.object(forInfoDictionaryKey: "AnixraAppGroupIDs") as? [String] {
             candidates.append(contentsOf: infoGroups)

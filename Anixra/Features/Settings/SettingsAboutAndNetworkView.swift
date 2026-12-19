@@ -759,6 +759,13 @@ struct SettingsDiagnosticsView: View {
         } else {
             account = "гость"
         }
+        let containerDiag = AnixraSharedContainer.shared.diagnostics
+        let storageSummary: String
+        if let groupID = containerDiag.appGroupID {
+            storageSummary = "\(containerDiag.mode.title) (\(groupID))"
+        } else {
+            storageSummary = containerDiag.mode.title
+        }
         diagnostics = DiagnosticsReport(
             appVersion: version,
             build: build,
@@ -766,7 +773,8 @@ struct SettingsDiagnosticsView: View {
             mirrorHost: configuration.selected.host ?? "—",
             mirrorCount: configuration.mirrors.count,
             account: account,
-            failures: failures
+            failures: failures,
+            storageSummary: storageSummary
         )
     }
 }

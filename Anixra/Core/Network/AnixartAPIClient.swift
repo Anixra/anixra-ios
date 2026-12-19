@@ -530,7 +530,7 @@ actor AnixartAPIClient {
     }
 
     func blog(profileId: Int) async throws -> ChannelResponse {
-        try await send(Endpoint(path: "channel/blog/\(profileId)"))
+        try await send(Endpoint(path: "channel/blog/\(profileId)", allowedCodes: [0, 2]))
     }
 
     func createBlog() async throws -> BlogCreateResponse {

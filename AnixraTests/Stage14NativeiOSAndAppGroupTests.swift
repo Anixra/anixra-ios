@@ -137,6 +137,56 @@ struct Stage14NativeiOSAndAppGroupTests {
         #expect(SpotlightIndexer.releaseID(fromUniqueIdentifier: "anixra-release-abc") == nil)
     }
 
+    @Test("extractAppGroups parses Mach-O CSMAGIC_EMBEDDED_ENTITLEMENTS even without mobileprovision")
+    func extractAppGroupsFromCodeSignature() {
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>com.apple.security.application-groups</key>
+            <array>
+                <string>group.com.gbox.signed</string>
+                <string>group.com.gbox.signed</string>
+            </array>
+        </dict>
+        </plist>
+        """
+        let plistBytes = Data(plist.utf8)
+        let totalLength = UInt32(8 + plistBytes.count)
+
+        var binary = Data([0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00]) // synthetic Mach-O prefix
+        binary.append(Data([0xFA, 0xDE, 0x71, 0x71]))           // CSMAGIC_EMBEDDED_ENTITLEMENTS
+        binary.append(Data([
+            UInt8((totalLength >> 24) & 0xFF),
+            UInt8((totalLength >> 16) & 0xFF),
+            UInt8((totalLength >> 8) & 0xFF),
+            UInt8(totalLength & 0xFF),
+        ]))
+        binary.append(plistBytes)
+        // Trailing false-positive magic bytes with invalid length must be skipped cleanly.
+        binary.append(Data([0xFA, 0xDE, 0x71, 0x71, 0xFF, 0xFF, 0xFF, 0xFF]))
+
+        #expect(AnixraSharedContainer.extractAppGroups(fromCodeSignatureData: binary) == ["group.com.gbox.signed"])
+        #expect(AnixraSharedContainer.extractAppGroups(fromCodeSignatureData: Data()).isEmpty)
+        #expect(AnixraSharedContainer.extractAppGroups(fromCodeSignatureData: Data([0xFA, 0xDE, 0x71, 0x71, 0x00, 0x00, 0x00, 0x04])).isEmpty)
+    }
+
+    @Test("DiagnosticsReport includes App Group storage summary when present")
+    func diagnosticsReportIncludesStorageSummary() {
+        let report = DiagnosticsReport(
+            appVersion: "1.0.0",
+            build: "1",
+            apiVersionCode: 26111702,
+            mirrorHost: "api.anixsekai.com",
+            mirrorCount: 3,
+            account: "гость",
+            failures: [],
+            storageSummary: "App Group (group.com.gbox.shared)"
+        )
+        #expect(report.text().contains("Хранилище: App Group (group.com.gbox.shared)"))
+    }
+
     @Test("AppSettingsStore persists background notifications and Spotlight toggles")
     @MainActor
     func settingsPersistence() {
