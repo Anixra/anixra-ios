@@ -790,7 +790,7 @@ struct SettingsDataView: View {
         } header: {
             Text("Интеграция с iOS (виджеты и Spotlight)")
         } footer: {
-            Text("Данные изолированы внутри папки Anixra/{widgets,background,spotlight} и не пересекаются с другими приложениями в общей App Group (GBox / ESign / AltStore).")
+            Text("Данные изолированы внутри папки Anixra/{widgets,background,spotlight}. Для Spotlight нужен отдельный Bundle ID: при подписи общим App ID (например, в GBox) iOS может привязать карточки поиска к подписывающему приложению, поэтому по умолчанию индексация выключена.")
         }
     }
 

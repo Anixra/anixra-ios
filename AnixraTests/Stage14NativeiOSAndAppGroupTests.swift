@@ -196,13 +196,13 @@ struct Stage14NativeiOSAndAppGroupTests {
 
         let store = AppSettingsStore(defaults: defaults, systemAlternateIconName: nil)
         #expect(store.backgroundNotificationsEnabled == false)
-        #expect(store.spotlightIndexingEnabled == true)
+        #expect(store.spotlightIndexingEnabled == false)
 
         store.setBackgroundNotificationsEnabled(true)
-        store.setSpotlightIndexingEnabled(false)
+        store.setSpotlightIndexingEnabled(true)
 
         let reloaded = AppSettingsStore(defaults: defaults, systemAlternateIconName: nil)
         #expect(reloaded.backgroundNotificationsEnabled == true)
-        #expect(reloaded.spotlightIndexingEnabled == false)
+        #expect(reloaded.spotlightIndexingEnabled == true)
     }
 }

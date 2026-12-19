@@ -523,7 +523,7 @@ final class AppSettingsStore {
         self.festiveFrostEnabled = defaults.object(forKey: Key.festiveFrost) as? Bool ?? true
         self.minimizeTabBarOnScroll = defaults.object(forKey: Key.minimizeTabBarOnScroll) as? Bool ?? false
         self.backgroundNotificationsEnabled = defaults.object(forKey: Key.backgroundNotifications) as? Bool ?? false
-        self.spotlightIndexingEnabled = defaults.object(forKey: Key.spotlightIndexing) as? Bool ?? true
+        self.spotlightIndexingEnabled = defaults.object(forKey: Key.spotlightIndexing) as? Bool ?? false
 
         powerTask = Task { @MainActor [weak self] in
             for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {

@@ -1,5 +1,7 @@
 import CoreSpotlight
 import Foundation
+import Nuke
+import UIKit
 import UniformTypeIdentifiers
 
 /// Persisted inside `<container>/Anixra/spotlight/index_state.json`.
@@ -45,6 +47,7 @@ enum SpotlightIndexer {
             let year: String?
             let genres: [String]
             let detailLine: String
+            let imageURLString: String?
         }
 
         var entriesByID: [Int: Entry] = [:]
@@ -70,7 +73,8 @@ enum SpotlightIndexer {
                 originalTitle: release.titleOriginal,
                 year: release.year,
                 genres: release.genreList,
-                detailLine: details
+                detailLine: details,
+                imageURLString: release.image.isEmpty ? release.poster : release.image
             ))
         }
 
@@ -88,7 +92,8 @@ enum SpotlightIndexer {
                 originalTitle: release.titleOriginal,
                 year: release.year,
                 genres: release.genreList,
-                detailLine: details
+                detailLine: details,
+                imageURLString: release.image.isEmpty ? release.poster : release.image
             ))
         }
 
@@ -102,7 +107,8 @@ enum SpotlightIndexer {
                 originalTitle: "",
                 year: nil,
                 genres: [],
-                detailLine: "Офлайн • \(epText)"
+                detailLine: "Офлайн • \(epText)",
+                imageURLString: record.releaseImage.isEmpty ? nil : record.releaseImage
             ))
         }
 
@@ -111,6 +117,9 @@ enum SpotlightIndexer {
             let attributes = CSSearchableItemAttributeSet(contentType: .content)
             attributes.title = entry.title
             attributes.contentDescription = entry.detailLine.isEmpty ? "Релиз в Anixra" : entry.detailLine
+            if let thumbnail = Self.cachedThumbnailData(for: entry.imageURLString) {
+                attributes.thumbnailData = thumbnail
+            }
             var keywords = ["Anixra", "аниме", entry.title]
             if !entry.originalTitle.isEmpty {
                 keywords.append(entry.originalTitle)
@@ -142,5 +151,25 @@ enum SpotlightIndexer {
         try? await CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [domainIdentifier])
         let state = SpotlightIndexState(indexedCount: 0, lastIndexedAt: nil)
         container.write(state, to: .spotlight, fileName: stateFileName)
+    }
+
+    /// Reads an already-cached poster image from Nuke (zero network traffic) and
+    /// scales it down to a compact JPEG suitable for Spotlight `thumbnailData`.
+    private static func cachedThumbnailData(for urlString: String?) -> Data? {
+        guard let urlString, let url = URL(string: urlString) else { return nil }
+        let request = ImageRequest(url: url)
+        guard let image = ImagePipeline.shared.cache.cachedImage(for: request)?.image else {
+            return nil
+        }
+        let maxDimension: CGFloat = 180
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = min(1, maxDimension / max(size.width, size.height))
+        let targetSize = CGSize(width: size.width * scale, height: size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        let resized = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+        return resized.jpegData(compressionQuality: 0.72)
     }
 }
