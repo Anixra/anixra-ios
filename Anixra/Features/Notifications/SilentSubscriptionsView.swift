@@ -21,7 +21,7 @@ struct SilentSubscriptionsView: View {
                 } description: {
                     Text("Войдите в аккаунт, чтобы управлять уведомлениями отдельных каналов и блогов.")
                 } actions: {
-                    Button("Войти") { authMode = .signIn }
+                    Button("Войти") { authMode = .password }
                         .buttonStyle(.borderedProminent)
                 }
             } else if isLoading && channels.isEmpty {
