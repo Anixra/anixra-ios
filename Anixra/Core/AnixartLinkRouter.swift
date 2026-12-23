@@ -33,6 +33,12 @@ enum AnixartLinkRouter {
     static func resolve(_ url: URL) -> AnixartLinkAction {
         guard let scheme = url.scheme?.lowercased() else { return .ignore }
 
+        if scheme == "intent" {
+            if let unwrapped = unwrapAndroidIntentURL(url) {
+                return resolve(unwrapped)
+            }
+            return .ignore
+        }
         if scheme == "anixra" {
             return resolveAppScheme(url)
         }
@@ -156,6 +162,37 @@ enum AnixartLinkRouter {
         let prefixDigits = String(segment.prefix(while: \.isNumber))
         guard let value = Int(prefixDigits), value > 0 else { return nil }
         return value
+    }
+
+    /// Converts Android Chrome `intent://...#Intent;scheme=anixart;...;end` URIs
+    /// emitted by Anixart web pages (such as Year Recap 2026) into native URLs.
+    static func unwrapAndroidIntentURL(_ url: URL) -> URL? {
+        let raw = url.absoluteString
+        guard raw.lowercased().hasPrefix("intent://") else { return nil }
+        let parts = raw.components(separatedBy: "#Intent;")
+        guard parts.count >= 2 else { return nil }
+
+        let body = String(parts[0].dropFirst("intent://".count))
+        var targetScheme: String?
+        var fallbackURL: URL?
+
+        for directive in parts[1].components(separatedBy: ";") {
+            let trimmed = directive.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed == "end" { continue }
+            if trimmed.lowercased().hasPrefix("scheme=") {
+                targetScheme = String(trimmed.dropFirst("scheme=".count)).lowercased()
+            } else if trimmed.hasPrefix("S.browser_fallback_url=") {
+                let encoded = String(trimmed.dropFirst("S.browser_fallback_url=".count))
+                let decoded = encoded.removingPercentEncoding ?? encoded
+                fallbackURL = URL(string: decoded)
+            }
+        }
+
+        if let targetScheme, (targetScheme == "anixart" || targetScheme == "anixra"),
+           let direct = URL(string: "\(targetScheme)://\(body)") {
+            return direct
+        }
+        return fallbackURL
     }
 
     private static func extractQueryID(from url: URL) -> Int? {

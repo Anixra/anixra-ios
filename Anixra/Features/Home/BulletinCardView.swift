@@ -9,6 +9,7 @@ struct BulletinCardView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.colorScheme) private var colorScheme
     @State private var dialogMessage: String?
+    @State private var presentedWeb: InAppWebDestination?
 
     private var isDark: Bool { colorScheme == .dark }
 
@@ -120,6 +121,15 @@ struct BulletinCardView: View {
             if let dialogMessage {
                 Text(dialogMessage)
             }
+        }
+        .sheet(item: $presentedWeb) { destination in
+            AnixraInAppWebSheet(
+                url: destination.url,
+                title: bulletin.title ?? "Anixart"
+            ) { intercepted in
+                _ = environment.handleURL(intercepted)
+            }
+            .environment(environment)
         }
     }
 
@@ -257,9 +267,11 @@ struct BulletinCardView: View {
             if let url = URL(string: action.value) {
                 switch AnixartLinkRouter.resolve(url) {
                 case .external(let externalURL):
-                    // Official server-driven bulletin CTAs (e.g. «Твои итоги 2026»)
-                    // open directly like Android's `BulletinActions`, without a scary warning.
-                    environment.openExternalDirectly(externalURL)
+                    if AnixartLinkRouter.isAnixartHost(externalURL.host) {
+                        presentedWeb = InAppWebDestination(url: externalURL)
+                    } else {
+                        environment.openExternalDirectly(externalURL)
+                    }
                 default:
                     _ = environment.handleURL(url)
                 }

@@ -119,6 +119,10 @@ struct Stage16V111BulletinsAndPlayerTests {
         #expect(AnixartLinkRouter.resolve(URL(string: "anixart://profile")!) == .route(.profile(nil)))
         #expect(AnixartLinkRouter.resolve(URL(string: "anixart://profile?id=4954580")!) == .route(.profile(4954580)))
         #expect(AnixartLinkRouter.resolve(URL(string: "anixart://badges")!) == .route(.profile(nil)))
+        #expect(AnixartLinkRouter.resolve(URL(string: "intent://profile?id=4954580#Intent;scheme=anixart;package=com.swiftsoft.anixartd;end")!) == .route(.profile(4954580)))
+        #expect(AnixartLinkRouter.resolve(URL(string: "intent://profile#Intent;scheme=anixart;package=com.swiftsoft.anixartd;end")!) == .route(.profile(nil)))
+        #expect(AnixartLinkRouter.resolve(URL(string: "intent://achievement?code=NY2026#Intent;scheme=anixart;package=com.swiftsoft.anixartd;end")!) == .achievementClaim("NY2026"))
+        #expect(AnixartLinkRouter.resolve(URL(string: "intent://release/20927#Intent;scheme=anixart;end")!) == .route(.release(20927)))
     }
 
     @Test("ProfileBadge localizes rarity and decodes APK v11.1 award trigger fields")
