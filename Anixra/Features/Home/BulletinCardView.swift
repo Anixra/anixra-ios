@@ -122,7 +122,7 @@ struct BulletinCardView: View {
                 Text(dialogMessage)
             }
         }
-        .sheet(item: $presentedWeb) { destination in
+        .fullScreenCover(item: $presentedWeb) { destination in
             AnixraInAppWebSheet(
                 url: destination.url,
                 title: bulletin.title ?? "Anixart"
