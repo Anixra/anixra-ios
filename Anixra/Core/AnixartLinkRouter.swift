@@ -72,6 +72,13 @@ enum AnixartLinkRouter {
             return .catalogFilter
         case "achievement":
             return .achievementClaim(extractAchievementCode(from: url))
+        case "profile", "profiles":
+            if let route = matchEntity(kind: host, pathParts: parts, url: url) {
+                return .route(route)
+            }
+            return .route(.profile(nil))
+        case "badges":
+            return .route(.profile(nil))
         case "schedule":
             return .route(.schedule)
         case "notifications":
@@ -92,6 +99,15 @@ enum AnixartLinkRouter {
         }
         if host == "achievement" {
             return .achievementClaim(extractAchievementCode(from: url))
+        }
+        if host == "profile" || host == "profiles" {
+            if let route = matchEntity(kind: host, pathParts: parts, url: url) {
+                return .route(route)
+            }
+            return .route(.profile(nil))
+        }
+        if host == "badges" {
+            return .route(.profile(nil))
         }
         if let route = matchEntity(kind: host, pathParts: parts, url: url) {
             return .route(route)

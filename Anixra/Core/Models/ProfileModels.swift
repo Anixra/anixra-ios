@@ -270,6 +270,33 @@ struct ProfileBadge: Codable, Sendable, Identifiable, Hashable {
         return nil
     }
 
+    /// Russian title matching Anixart v11.1 `BadgeRarityStyle`.
+    var localizedRarityTitle: String? {
+        guard let raw = rarity?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !raw.isEmpty else {
+            return nil
+        }
+        switch raw {
+        case "common": return "Обычный"
+        case "uncommon": return "Необычный"
+        case "rare": return "Редкий"
+        case "epic": return "Эпический"
+        case "legendary": return "Легендарный"
+        default: return "Редкость уточняется"
+        }
+    }
+
+    /// Hex color matching Anixart v11.1 `badge_rarity_*` colors.
+    var rarityColorHex: String {
+        switch rarity?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "uncommon": "#27734B"
+        case "rare": "#3869B1"
+        case "epic": "#8549AC"
+        case "legendary": "#8B621D"
+        default: "#6B6B6B"
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, name, rarity, type, timestamp, award
         case isShowcased = "is_showcased"

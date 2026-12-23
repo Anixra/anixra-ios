@@ -50,26 +50,84 @@ struct ProfileBadgeAward: Codable, Sendable, Identifiable, Hashable {
     var id: Int
     var name: String
     var details: String
+    var trigger: String? = nil
     var releaseId: Int?
+    var releaseTitle: String? = nil
+    var releaseImage: String? = nil
+    var episodeName: String? = nil
+    var profileListStatus: Int? = nil
     var imageUrl: String
     var isUnique: Bool
     var timestamp: Int
 
-    var artworkURL: URL? { imageUrl.isEmpty ? nil : URL(string: imageUrl) }
+    var artworkURL: URL? {
+        if !imageUrl.isEmpty, let url = URL(string: imageUrl) { return url }
+        if let releaseImage, !releaseImage.isEmpty, let url = URL(string: releaseImage) { return url }
+        return nil
+    }
+
+    var displayTitle: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        switch trigger?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
+        case "CLAIM_CODE": return "Получен по коду или ссылке"
+        case "MANUAL": return "Выдан командой Anixart"
+        case "EPISODE_WATCHED": return "Просмотр серии"
+        case "PROFILE_LIST_ADD", "LIST_ADD", "LIST": return "Добавление в список"
+        default: return ""
+        }
+    }
+
+    var displaySubtitle: String? {
+        let trimmed = details.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        let upper = trigger?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if upper == "EPISODE_WATCHED" {
+            let parts = [releaseTitle, episodeName]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if !parts.isEmpty {
+                return "Просмотр: " + parts.joined(separator: " — ")
+            }
+        }
+        if let statusID = profileListStatus, let status = BookmarkStatus(rawValue: statusID) {
+            if let releaseTitle, !releaseTitle.isEmpty {
+                return "\(releaseTitle) · в списке «\(status.title)»"
+            }
+            return "В списке «\(status.title)»"
+        }
+        if let releaseTitle, !releaseTitle.isEmpty {
+            return releaseTitle
+        }
+        return nil
+    }
+
+    var hasVisibleContent: Bool {
+        !displayTitle.isEmpty || displaySubtitle != nil || releaseId != nil
+    }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, timestamp
+        case id, name, timestamp, trigger
         case details = "description"
         case releaseId = "release_id"
+        case releaseTitle = "release_title"
+        case releaseImage = "release_image"
+        case episodeName = "episode_name"
+        case profileListStatus = "profile_list_status"
         case imageUrl = "image_url"
         case isUnique = "is_unique"
     }
 
     init(
-        id: Int,
-        name: String,
+        id: Int = 0,
+        name: String = "",
         details: String = "",
+        trigger: String? = nil,
         releaseId: Int? = nil,
+        releaseTitle: String? = nil,
+        releaseImage: String? = nil,
+        episodeName: String? = nil,
+        profileListStatus: Int? = nil,
         imageUrl: String = "",
         isUnique: Bool = false,
         timestamp: Int = 0
@@ -77,7 +135,12 @@ struct ProfileBadgeAward: Codable, Sendable, Identifiable, Hashable {
         self.id = id
         self.name = name
         self.details = details
+        self.trigger = trigger
         self.releaseId = releaseId
+        self.releaseTitle = releaseTitle
+        self.releaseImage = releaseImage
+        self.episodeName = episodeName
+        self.profileListStatus = profileListStatus
         self.imageUrl = imageUrl
         self.isUnique = isUnique
         self.timestamp = timestamp
@@ -88,8 +151,13 @@ struct ProfileBadgeAward: Codable, Sendable, Identifiable, Hashable {
         id = c.decodeLossyInt(forKey: .id)
         name = c.decodeLossyString(forKey: .name)
         details = c.decodeLossyString(forKey: .details)
+        trigger = try? c.decodeIfPresent(String.self, forKey: .trigger)
         let rid = try? c.decodeIfPresent(Int.self, forKey: .releaseId)
         releaseId = (rid ?? 0) > 0 ? rid : nil
+        releaseTitle = try? c.decodeIfPresent(String.self, forKey: .releaseTitle)
+        releaseImage = try? c.decodeIfPresent(String.self, forKey: .releaseImage)
+        episodeName = try? c.decodeIfPresent(String.self, forKey: .episodeName)
+        profileListStatus = try? c.decodeIfPresent(Int.self, forKey: .profileListStatus)
         imageUrl = c.decodeLossyString(forKey: .imageUrl)
         isUnique = c.decodeDefault(Bool.self, forKey: .isUnique, default: false)
         timestamp = c.decodeLossyInt(forKey: .timestamp)

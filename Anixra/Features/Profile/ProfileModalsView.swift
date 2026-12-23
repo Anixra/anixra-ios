@@ -155,13 +155,14 @@ struct ProfileBadgeDetailSheet: View {
                         Text(badge.name)
                             .font(.title3.weight(.bold))
                             .multilineTextAlignment(.center)
-                        if let rarity = badge.rarity, !rarity.isEmpty {
-                            Text(rarity)
+                        if let rarityTitle = badge.localizedRarityTitle {
+                            let tint = Color(anixraHex: badge.rarityColorHex) ?? Color.accentColor
+                            Text(rarityTitle)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(tint)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
-                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                .background(tint.opacity(0.16), in: Capsule())
                         }
                         if !badge.details.isEmpty {
                             Text(badge.details)
@@ -176,17 +177,17 @@ struct ProfileBadgeDetailSheet: View {
                         }
                     }
 
-                    if let award = badge.award {
+                    if let award = badge.award, award.hasVisibleContent {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("Почему получен", systemImage: "trophy.fill")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.orange)
-                            if !award.name.isEmpty {
-                                Text(award.name)
+                            if !award.displayTitle.isEmpty {
+                                Text(award.displayTitle)
                                     .font(.subheadline.weight(.semibold))
                             }
-                            if !award.details.isEmpty {
-                                Text(award.details)
+                            if let subtitle = award.displaySubtitle {
+                                Text(subtitle)
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }

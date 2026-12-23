@@ -255,7 +255,14 @@ struct BulletinCardView: View {
             }
         case 5:
             if let url = URL(string: action.value) {
-                _ = environment.handleURL(url)
+                switch AnixartLinkRouter.resolve(url) {
+                case .external(let externalURL):
+                    // Official server-driven bulletin CTAs (e.g. «Твои итоги 2026»)
+                    // open directly like Android's `BulletinActions`, without a scary warning.
+                    environment.openExternalDirectly(externalURL)
+                default:
+                    _ = environment.handleURL(url)
+                }
             }
         case 6:
             withAnimation(.snappy) {

@@ -110,12 +110,50 @@ struct Stage16V111BulletinsAndPlayerTests {
         #expect(reloaded.activeBulletin(now: now.addingTimeInterval(86400 * 365)) == nil)
     }
 
-    @Test("AnixartLinkRouter resolves achievement claim deep links")
+    @Test("AnixartLinkRouter resolves achievement, profile, and badges deep links")
     func achievementDeepLinks() {
         #expect(AnixartLinkRouter.resolve(URL(string: "anixart://achievement?code=NEWYEAR2026")!) == .achievementClaim("NEWYEAR2026"))
         #expect(AnixartLinkRouter.resolve(URL(string: "anixra://achievement?code=TEST")!) == .achievementClaim("TEST"))
         #expect(AnixartLinkRouter.resolve(URL(string: "https://anixart.tv/achievement?code=WIN")!) == .achievementClaim("WIN"))
         #expect(AnixartLinkRouter.resolve(URL(string: "anixart://achievement")!) == .achievementClaim(""))
+        #expect(AnixartLinkRouter.resolve(URL(string: "anixart://profile")!) == .route(.profile(nil)))
+        #expect(AnixartLinkRouter.resolve(URL(string: "anixart://profile?id=4954580")!) == .route(.profile(4954580)))
+        #expect(AnixartLinkRouter.resolve(URL(string: "anixart://badges")!) == .route(.profile(nil)))
+    }
+
+    @Test("ProfileBadge localizes rarity and decodes APK v11.1 award trigger fields")
+    func badgeRarityAndAwardDecoding() throws {
+        let uncommon = ProfileBadge(id: 1, name: "Recap 2026", rarity: "uncommon")
+        #expect(uncommon.localizedRarityTitle == "Необычный")
+        #expect(uncommon.rarityColorHex == "#27734B")
+
+        let legendary = ProfileBadge(id: 2, name: "Gold", rarity: "LEGENDARY")
+        #expect(legendary.localizedRarityTitle == "Легендарный")
+        #expect(legendary.rarityColorHex == "#8B621D")
+
+        let unknown = ProfileBadge(id: 3, name: "Mystery", rarity: "mythic")
+        #expect(unknown.localizedRarityTitle == "Редкость уточняется")
+
+        let claimAward = try JSONDecoder().decode(
+            ProfileBadgeAward.self,
+            from: Data(#"{"trigger":"CLAIM_CODE"}"#.utf8)
+        )
+        #expect(claimAward.displayTitle == "Получен по коду или ссылке")
+        #expect(claimAward.hasVisibleContent == true)
+
+        let manualAward = try JSONDecoder().decode(
+            ProfileBadgeAward.self,
+            from: Data(#"{"trigger":"MANUAL"}"#.utf8)
+        )
+        #expect(manualAward.displayTitle == "Выдан командой Anixart")
+
+        let epAward = try JSONDecoder().decode(
+            ProfileBadgeAward.self,
+            from: Data(#"{"trigger":"EPISODE_WATCHED","release_id":10,"release_title":"Frieren","episode_name":"1 серия"}"#.utf8)
+        )
+        #expect(epAward.displayTitle == "Просмотр серии")
+        #expect(epAward.displaySubtitle == "Просмотр: Frieren — 1 серия")
+        #expect(epAward.releaseId == 10)
     }
 
     @Test("PlayerViewModel does not persist progress while preparing or switching")

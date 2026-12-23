@@ -337,6 +337,18 @@ struct ProfileEditView: View {
             }
 
             Section("Данные и контакты") {
+                if let profileID = environment.session.profile?.id {
+                    NavigationLink {
+                        ProfileBadgesView(profileID: profileID)
+                    } label: {
+                        hubRow(
+                            title: "Значки профиля",
+                            systemImage: "sparkles",
+                            tint: .yellow
+                        )
+                    }
+                }
+
                 NavigationLink {
                     ProfileEditLoginView(model: model)
                 } label: {
