@@ -7,15 +7,15 @@
       "name": "Anixra (Dev)",
       "bundleIdentifier": "app.anixra.ios",
       "developerName": "Anixra",
-      "localizedDescription": "Anixra for iOS - native client for anixart.\n\nReleases, search, schedule, bookmarks and playback in a Liquid Glass UI. Guest mode works without an account.\n\nChannel: preview\nVersion: 1.0.0-dev.101 (1798031946)\nPublished: 2026-12-23 13:19 UTC",
+      "localizedDescription": "Anixra for iOS - native client for anixart.\n\nReleases, search, schedule, bookmarks and playback in a Liquid Glass UI. Guest mode works without an account.\n\nChannel: preview\nVersion: 1.0.0-dev.102 (1798034815)\nPublished: 2026-12-23 14:07 UTC",
       "iconURL": "https://raw.githubusercontent.com/Anixra/anixra-ios/main/docs/appicon.png",
-      "version": "1.0.0-dev.101",
-      "versionDate": "2026-12-23T13:19:12.966882+00:00",
+      "version": "1.0.0-dev.102",
+      "versionDate": "2026-12-23T14:07:03.400516+00:00",
       "downloadURL": "https://github.com/Anixra/anixra-ios/releases/download/preview/Anixra-preview.ipa",
       "tintColor": "6B5CE7",
       "channel": "preview",
-      "buildVersion": "1798031946",
-      "size": 43179350
+      "buildVersion": "1798034815",
+      "size": 43199394
     }
   ]
 }
