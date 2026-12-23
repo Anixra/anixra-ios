@@ -49,6 +49,11 @@ enum SearchScope: String, CaseIterable, Identifiable, Hashable, Sendable {
     }
 }
 
+struct AchievementClaimPrompt: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let code: String
+}
+
 /// Owns the selected tab, per-tab navigation stacks, active search scope, and
 /// any external URL awaiting user confirmation.
 @Observable
@@ -109,6 +114,7 @@ final class AppRouter {
     var searchScope: SearchScope = .all
     var pendingExternalURL: URL?
     var pendingBookmarksMode: String?
+    var pendingAchievementClaim: AchievementClaimPrompt?
     var isRollingRandomRelease = false
 
     @ObservationIgnored private var randomRollHandlerToken: UUID?

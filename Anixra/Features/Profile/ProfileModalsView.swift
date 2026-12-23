@@ -348,12 +348,14 @@ struct ProfileBadgeDetailSheet: View {
 // MARK: - Claim Badge by Code Modal (APK ProfileBadgeClaimBottomFragment)
 
 struct ProfileBadgeClaimSheet: View {
+    var initialCode: String = ""
     let onClaimed: () async -> Void
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
 
     @State private var codeInput = ""
+    @State private var didApplyInitialCode = false
     @State private var preview: AchievementPreviewResponse.Achievement?
     @State private var isLoading = false
     @State private var statusMessage: String?
@@ -427,6 +429,14 @@ struct ProfileBadgeClaimSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }
                 }
+            }
+            .task {
+                guard !didApplyInitialCode else { return }
+                didApplyInitialCode = true
+                let trimmed = initialCode.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                codeInput = trimmed
+                await checkCode()
             }
         }
         .presentationDetents([.large])

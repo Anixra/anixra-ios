@@ -5,6 +5,7 @@ enum AnixartLinkAction: Equatable, Sendable {
     case tab(AppTab)
     case hashtag(String)
     case catalogFilter
+    case achievementClaim(String)
     case external(URL)
     case ignore
 }
@@ -69,6 +70,8 @@ enum AnixartLinkRouter {
             return .ignore
         case "filter":
             return .catalogFilter
+        case "achievement":
+            return .achievementClaim(extractAchievementCode(from: url))
         case "schedule":
             return .route(.schedule)
         case "notifications":
@@ -87,6 +90,9 @@ enum AnixartLinkRouter {
         if host == "filter" {
             return .catalogFilter
         }
+        if host == "achievement" {
+            return .achievementClaim(extractAchievementCode(from: url))
+        }
         if let route = matchEntity(kind: host, pathParts: parts, url: url) {
             return .route(route)
         }
@@ -98,6 +104,9 @@ enum AnixartLinkRouter {
         guard let first = parts.first?.lowercased() else { return nil }
         if first == "filter" {
             return .catalogFilter
+        }
+        if first == "achievement" {
+            return .achievementClaim(extractAchievementCode(from: url))
         }
         let rest = Array(parts.dropFirst())
         if let route = matchEntity(kind: first, pathParts: rest, url: url) {
@@ -143,5 +152,13 @@ enum AnixartLinkRouter {
             return nil
         }
         return value
+    }
+
+    private static func extractAchievementCode(from url: URL) -> String {
+        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let raw = items.first(where: { $0.name.lowercased() == "code" })?.value else {
+            return ""
+        }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

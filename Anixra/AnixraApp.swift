@@ -326,6 +326,10 @@ struct RootTabView: View {
             }
             .environment(environment)
         }
+        .sheet(item: $router.pendingAchievementClaim) { prompt in
+            ProfileBadgeClaimSheet(initialCode: prompt.code) {}
+                .environment(environment)
+        }
         // One place owns the theme, and it is a real view body so a change in
         // Settings re-renders immediately. `nil` keeps the system choice; an
         // explicit value overrides it for every screen, tabs and sheets alike.

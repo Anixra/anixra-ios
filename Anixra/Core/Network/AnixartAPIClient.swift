@@ -42,8 +42,8 @@ private struct Endpoint: Sendable {
 }
 
 actor AnixartAPIClient {
-    static let versionCode = 26121907
-    static let userAgent = "AnixartApp/11-26121907 (Android 15; SDK 35; arm64-v8a; google sdk_gphone64_arm64; ru)"
+    static let versionCode = 26122006
+    static let userAgent = "AnixartApp/11.1-26122006 (Android 15; SDK 35; arm64-v8a; google sdk_gphone64_arm64; ru)"
     static let defaultURL = URL(string: "https://api.anixsekai.com/")!
     static let backupURL = URL(string: "https://api-s.anixsekai.com/")!
 
@@ -145,8 +145,16 @@ actor AnixartAPIClient {
     func configToggles() async throws -> ConfigToggles {
         try await send(Endpoint(
             path: "config/toggles",
-            query: ["version_code": String(Self.versionCode), "is_beta": "true", "is_api_alt": "false"],
+            query: ["version_code": String(Self.versionCode), "is_beta": "false", "is_api_alt": "false"],
             allowedCodes: []
+        ))
+    }
+
+    func bulletins() async throws -> BulletinResponse {
+        try await send(Endpoint(
+            path: "config/bulletins",
+            query: ["version_code": String(Self.versionCode), "is_beta": "false"],
+            includesToken: true
         ))
     }
 

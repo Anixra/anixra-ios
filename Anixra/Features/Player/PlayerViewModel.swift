@@ -1208,8 +1208,12 @@ final class PlayerViewModel {
 
     // MARK: - History
 
+    private var canPersistProgress: Bool {
+        (phase == .ready || phase == .ended) && !isSwitching
+    }
+
     func saveProgressNow() {
-        guard let episode = selectedEpisode else { return }
+        guard canPersistProgress, let episode = selectedEpisode else { return }
         let seconds = snapshot.currentTime
         let duration = snapshot.duration
         guard seconds > 0 || duration > 0 else { return }
@@ -1252,7 +1256,7 @@ final class PlayerViewModel {
             }
         }
         manager.onProgress = { [weak self] seconds, duration in
-            guard let self, let episode = self.selectedEpisode else { return }
+            guard let self, self.canPersistProgress, let episode = self.selectedEpisode else { return }
             if duration > 0, seconds / duration >= 0.85,
                self.watchedSentEpisodes.insert(episode.position).inserted {
                 self.onEpisodeWatched?(self.release, episode)

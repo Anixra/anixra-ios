@@ -366,6 +366,9 @@ struct HomeView: View {
                     continueRail(resumeEntries)
                 }
                 sectionPicker
+                if let bulletin = environment.bulletins.activeBulletin {
+                    BulletinCardView(bulletin: bulletin)
+                }
                 if let model {
                     content(model)
                         .transaction { $0.animation = nil }
@@ -375,16 +378,24 @@ struct HomeView: View {
             }
             .padding(.bottom, 20)
         }
-        .refreshable { await model?.refresh() }
+        .refreshable {
+            async let feedRefresh: Void = model?.refresh() ?? ()
+            async let bulletinRefresh: Void = environment.bulletins.refresh(force: true)
+            _ = await (feedRefresh, bulletinRefresh)
+        }
         .task {
             if model == nil {
                 model = HomeViewModel(api: environment.api, initialSection: initialSection, customFilter: environment.home.customFilter)
             }
             await model?.ensureLoaded()
             await environment.notifications.refresh()
+            await environment.bulletins.refresh()
         }
         .onChange(of: environment.session.isSignedIn) { _, _ in
-            Task { await environment.notifications.refresh() }
+            Task {
+                await environment.notifications.refresh()
+                await environment.bulletins.refresh(force: true)
+            }
         }
         .navigationTitle("Anixra")
         // iOS 26's inline-large title keeps the prominent title in the toolbar

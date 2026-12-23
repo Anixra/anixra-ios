@@ -670,7 +670,7 @@ struct SettingsDiagnosticsView: View {
                         LabeledContent("App Group", value: groupID)
                     }
                     LabeledContent("Папка Anixra", value: "Anixra/{widgets,background,spotlight}")
-                    LabeledContent("API", value: "Anixart 11 · \(diagnostics.apiVersionCode)")
+                    LabeledContent("API", value: "Anixart 11.1 · \(diagnostics.apiVersionCode)")
                     LabeledContent("Зеркало", value: "\(diagnostics.mirrorHost) · из \(diagnostics.mirrorCount)")
                     LabeledContent("Прокси", value: environment.settings.proxy.isEnabled ? environment.settings.proxy.type.title : "Выключен")
                     LabeledContent("Режим", value: diagnostics.account)

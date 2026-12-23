@@ -145,6 +145,8 @@ final class AppEnvironment {
     let playback: PlaybackCoordinator
     /// Unread notifications behind the bell in the Home toolbar.
     let notifications: NotificationBadgeStore
+    /// Server-driven Home banner cards (`GET config/bulletins`, e.g. «Твои итоги 2026»).
+    let bulletins: BulletinStore
     /// Offline episodes: the queue, the index and the files on disk.
     let downloads: OfflineDownloadManager
     /// Floating iOS 26 Liquid Glass capsule toast banners.
@@ -184,6 +186,7 @@ final class AppEnvironment {
             offline: downloads
         )
         self.notifications = NotificationBadgeStore(api: api, account: session)
+        self.bulletins = BulletinStore(api: api)
         Task {
             try? await api.refreshMirrors()
             if let toggles = try? await api.configToggles() {
@@ -314,6 +317,9 @@ final class AppEnvironment {
             router.popToRoot(for: .search)
             router.searchScope = .releases
             router.tab = .search
+            return .handled
+        case .achievementClaim(let code):
+            router.pendingAchievementClaim = AchievementClaimPrompt(code: code)
             return .handled
         case .external(let externalURL):
             router.pendingExternalURL = externalURL
