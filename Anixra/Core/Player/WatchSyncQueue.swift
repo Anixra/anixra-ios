@@ -72,38 +72,44 @@ actor WatchSyncQueue {
 
     func flushIfNeeded() async {
         guard !isFlushing, !operations.isEmpty else { return }
-        guard await api.hasToken() else { return }
+        // Set `isFlushing` before the first suspension point (`await api.hasToken()`)
+        // so concurrent callers cannot both enter the drain loop (actor reentrancy).
         isFlushing = true
         defer { isFlushing = false }
+        guard await api.hasToken() else { return }
 
-        while !operations.isEmpty {
-            let op = operations[0]
+        while let op = operations.first {
             do {
                 try await perform(op)
-                operations.removeFirst()
-                persist()
+                removeOperation(id: op.id)
             } catch is CancellationError {
                 return
             } catch let error as AnixartError {
                 switch error {
                 case .httpStatus(401), .httpStatus(403), .api(code: 401), .api(code: 403):
                     // Auth revoked/forbidden — drop entry instead of spinning forever.
-                    operations.removeFirst()
-                    persist()
+                    removeOperation(id: op.id)
                     continue
                 default:
-                    scheduleBackoffRetry(forIndex: 0)
+                    scheduleBackoffRetry(forID: op.id)
                     return
                 }
             } catch {
-                scheduleBackoffRetry(forIndex: 0)
+                scheduleBackoffRetry(forID: op.id)
                 return
             }
         }
     }
 
-    private func scheduleBackoffRetry(forIndex index: Int) {
-        guard operations.indices.contains(index) else { return }
+    private func removeOperation(id: UUID) {
+        if let index = operations.firstIndex(where: { $0.id == id }) {
+            operations.remove(at: index)
+            persist()
+        }
+    }
+
+    private func scheduleBackoffRetry(forID id: UUID) {
+        guard let index = operations.firstIndex(where: { $0.id == id }) else { return }
         operations[index].attempts += 1
         let attempts = operations[index].attempts
         if attempts >= 4 {
