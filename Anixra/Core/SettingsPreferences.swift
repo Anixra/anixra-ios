@@ -513,14 +513,16 @@ final class AppSettingsStore {
         self.watchedTimeFormat = WatchedTimeFormat(rawValue: defaults.string(forKey: Key.watchedTimeFormat) ?? "") ?? .daysAndHours
         self.imageCacheLimit = ImageCacheLimitMB(rawValue: defaults.integer(forKey: Key.imageCacheLimitMB)) ?? .mb512
 
+        let resolvedProxy: NetworkProxySettings
         if let data = defaults.data(forKey: Key.proxy),
            let decoded = try? JSONDecoder().decode(NetworkProxySettings.self, from: data) {
-            self.proxy = decoded
+            resolvedProxy = decoded
         } else {
-            self.proxy = NetworkProxySettings()
+            resolvedProxy = NetworkProxySettings()
         }
+        self.proxy = resolvedProxy
         ProxySessionProvider.shared.update(
-            proxy: self.proxy,
+            proxy: resolvedProxy,
             password: KeychainTokenStore.readProxyPassword()
         )
 
