@@ -48,6 +48,7 @@ private func makeStubSession() -> URLSession {
 @Suite("Stage 18: Pre-1.0 Audit Fixes", .serialized)
 struct Stage18AuditFixesTests {
     @Test("CachedPlaybackResolver falls back to base resolver when API episodes fails offline")
+    @MainActor
     func cachedResolverFallsBackToBaseOnAPIError() async throws {
         StubURLProtocol.handler = { _ in
             throw URLError(.notConnectedToInternet)
