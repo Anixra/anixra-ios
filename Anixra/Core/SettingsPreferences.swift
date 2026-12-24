@@ -259,14 +259,17 @@ enum AppUpdateChecker {
         }
     }
 
-    static func checkLatest(currentVersion: String) async throws -> AppUpdateCheckResult {
+    static func checkLatest(
+        currentVersion: String,
+        session: URLSession = ProxySessionProvider.shared.session
+    ) async throws -> AppUpdateCheckResult {
         guard let url = URL(string: "https://api.github.com/repos/Anixra/anixra-ios/releases/latest") else {
             throw URLError(.badURL)
         }
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Anixra-iOS", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
@@ -516,6 +519,10 @@ final class AppSettingsStore {
         } else {
             self.proxy = NetworkProxySettings()
         }
+        ProxySessionProvider.shared.update(
+            proxy: self.proxy,
+            password: KeychainTokenStore.readProxyPassword()
+        )
 
         self.festiveDecorMode = FestiveDecorMode(rawValue: defaults.string(forKey: Key.festiveDecorMode) ?? "") ?? .automatic
         self.festiveSnowfallEnabled = defaults.object(forKey: Key.festiveSnowfall) as? Bool ?? true
@@ -640,12 +647,20 @@ final class AppSettingsStore {
         if let encoded = try? JSONEncoder().encode(value) {
             defaults.set(encoded, forKey: Key.proxy)
         }
+        let effectivePassword: String?
         if let password, !password.isEmpty {
             KeychainTokenStore.saveProxyPassword(password)
-        } else if value.type == .none || value.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            effectivePassword = password
+        } else if password != nil
+                    || value.type == .none
+                    || value.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             KeychainTokenStore.removeProxyPassword()
+            effectivePassword = nil
+        } else {
+            effectivePassword = KeychainTokenStore.readProxyPassword()
         }
-        applyImagePipelineConfiguration(password: password ?? KeychainTokenStore.readProxyPassword())
+        ProxySessionProvider.shared.update(proxy: value, password: effectivePassword)
+        applyImagePipelineConfiguration(password: effectivePassword)
     }
 
     func applyImageCacheLimit() {
@@ -655,6 +670,7 @@ final class AppSettingsStore {
     }
 
     func applyImagePipelineConfiguration(password: String? = nil) {
+        let oldLoader = ImagePipeline.shared.configuration.dataLoader as? DataLoader
         let sessionConfig = proxy.makeURLSessionConfiguration(password: password ?? KeychainTokenStore.readProxyPassword())
         let dataLoader = DataLoader(configuration: sessionConfig)
         var config = ImagePipeline.Configuration.withDataCache(
@@ -663,6 +679,9 @@ final class AppSettingsStore {
         )
         config.dataLoader = dataLoader
         ImagePipeline.shared = ImagePipeline(configuration: config)
+        if let oldLoader, oldLoader.session !== URLSession.shared {
+            oldLoader.session.invalidateAndCancel()
+        }
     }
 
     static func currentDiskCacheBytes() -> Int64 {

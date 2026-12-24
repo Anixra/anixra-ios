@@ -100,9 +100,7 @@ final class PlaybackCoordinator {
         model.onOpenExternalPlatforms = { [weak self] in
             guard let self else { return }
             let target = request.release
-            self.closePlayer()
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(320))
+            self.closePlayer { [weak self] in
                 self?.externalPlatformsRelease = target
             }
         }
@@ -126,19 +124,27 @@ final class PlaybackCoordinator {
         }
     }
 
-    func closePlayer() {
+    func closePlayer(onDismissed: (@MainActor () -> Void)? = nil) {
         let wasLandscape = OrientationController.shared.isLandscape
         OrientationController.shared.exitPlayer()
-        if wasLandscape {
+        if wasLandscape || onDismissed != nil {
             Task { @MainActor [weak self] in
-                // Wait until the scene finishes rotating back to portrait under
-                // the black player cover so the portrait-only app never lays out
-                // at landscape width during dismissal.
-                for _ in 0..<12 {
-                    try? await Task.sleep(for: .milliseconds(40))
-                    if !OrientationController.shared.isLandscape { break }
+                if wasLandscape {
+                    // Wait until the scene finishes rotating back to portrait under
+                    // the black player cover so the portrait-only app never lays out
+                    // at landscape width during dismissal.
+                    for _ in 0..<12 {
+                        try? await Task.sleep(for: .milliseconds(40))
+                        if !OrientationController.shared.isLandscape { break }
+                    }
                 }
                 self?.presentedRequest = nil
+                if let onDismissed {
+                    // Give UIKit a beat to finish dismissing the fullScreenCover
+                    // before presenting a follow-up sheet on top.
+                    try? await Task.sleep(for: .milliseconds(120))
+                    onDismissed()
+                }
             }
         } else {
             presentedRequest = nil

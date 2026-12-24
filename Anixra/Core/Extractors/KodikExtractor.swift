@@ -4,10 +4,11 @@ struct KodikExtractor: VideoStreamExtractor {
     static let browserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.45 Safari/537.36"
     private static let endpoint = "https://kodikres.com/api/video-links"
     private static let publicClientKey = "56a768d08f43091901c44b54fe970049"
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {

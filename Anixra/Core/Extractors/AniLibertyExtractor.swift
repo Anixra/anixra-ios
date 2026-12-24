@@ -1,10 +1,11 @@
 import Foundation
 
 struct AniLibertyExtractor: VideoStreamExtractor {
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {

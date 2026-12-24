@@ -16,10 +16,16 @@ struct OfflineDownloadResolver: OfflineDownloadResolving {
 
     private let api: any EpisodeDownloadAPI
     private let extractor: any StreamResolving
+    private let preferredQuality: @MainActor @Sendable () -> String?
 
-    init(api: any EpisodeDownloadAPI, extractor: any StreamResolving = VideoExtractorResolver()) {
+    init(
+        api: any EpisodeDownloadAPI,
+        extractor: any StreamResolving = VideoExtractorResolver(),
+        preferredQuality: @escaping @MainActor @Sendable () -> String? = { nil }
+    ) {
         self.api = api
         self.extractor = extractor
+        self.preferredQuality = preferredQuality
     }
 
     func downloadableStream(releaseId: Int, sourceId: Int, position: Int) async throws -> VideoStream {
@@ -52,16 +58,32 @@ struct OfflineDownloadResolver: OfflineDownloadResolving {
         let streams = try await withTimeout(seconds: Self.requestTimeout) {
             try await extractor.streams(for: url)
         }
-        // `AVAssetDownloadTask` downloads an HLS presentation, so HLS wins
-        // even when an MP4 of the same height exists; the highest height is
-        // the best copy to keep on a phone.
-        let best = streams
-            .filter { $0.kind == .hls }
-            .max { $0.height < $1.height }
-        if let best { return best }
+        let quality = await preferredQuality()
+        if let best = Self.pickBestHLSStream(from: streams, preferredQuality: quality) {
+            return best
+        }
         if streams.contains(where: { $0.kind == .mp4 }) {
             throw OfflineDownloadError.progressiveNotSupported
         }
         throw OfflineDownloadError.noStreams
+    }
+
+    /// Picks an HLS stream matching the user's preferred download quality:
+    /// exact height match -> highest height <= target -> lowest height > target -> highest available.
+    static func pickBestHLSStream(from streams: [VideoStream], preferredQuality: String?) -> VideoStream? {
+        let hls = streams.filter { $0.kind == .hls }
+        guard !hls.isEmpty else { return nil }
+        guard let preferredQuality,
+              let targetHeight = Int(preferredQuality.filter(\.isNumber)),
+              targetHeight > 0 else {
+            return hls.max { $0.height < $1.height }
+        }
+        if let exact = hls.first(where: { $0.height == targetHeight }) {
+            return exact
+        }
+        if let lower = hls.filter({ $0.height > 0 && $0.height < targetHeight }).max(by: { $0.height < $1.height }) {
+            return lower
+        }
+        return hls.min { $0.height < $1.height }
     }
 }

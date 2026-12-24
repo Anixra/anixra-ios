@@ -53,10 +53,11 @@ private enum ExtractorHTTP {
 // MARK: - Sibnet
 
 struct SibnetExtractor: VideoStreamExtractor {
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
@@ -147,10 +148,11 @@ struct SibnetExtractor: VideoStreamExtractor {
 // MARK: - RuTube
 
 struct RuTubeExtractor: VideoStreamExtractor {
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
@@ -258,10 +260,11 @@ struct RuTubeExtractor: VideoStreamExtractor {
 // MARK: - OK.ru
 
 struct OKExtractor: VideoStreamExtractor {
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
@@ -363,10 +366,11 @@ struct OKExtractor: VideoStreamExtractor {
 // MARK: - Mail.ru
 
 struct MailRuExtractor: VideoStreamExtractor {
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
@@ -416,10 +420,11 @@ struct MailRuExtractor: VideoStreamExtractor {
 // MARK: - SovetRomantica
 
 struct SovetRomanticaExtractor: VideoStreamExtractor {
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
@@ -458,10 +463,11 @@ struct SovetRomanticaExtractor: VideoStreamExtractor {
 
 struct StudioMirExtractor: VideoStreamExtractor {
     private static let apiKey = "80b2d3e9c4ff27eb2e924c4d38f7daec"
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
@@ -537,10 +543,11 @@ struct StudioMirExtractor: VideoStreamExtractor {
 // MARK: - AllVideo / CVH (secvideo1.online, csst.online, sstrge.online)
 
 struct AllVideoExtractor: VideoStreamExtractor {
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
@@ -647,10 +654,11 @@ struct VKVideoExtractor: VideoStreamExtractor {
     private static let mobileClientID = "51552953"
     private static let mobileClientSecret = "qgr0yWwXCrsxA1jnRtRX"
     private static let mobileUserAgent = "com.vk.vkvideo.prod/822 (iPhone, iOS 16.7.7, iPhone10,4, Scale/2.0) SAK/1.119"
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {
@@ -838,10 +846,11 @@ struct VKVideoExtractor: VideoStreamExtractor {
 // MARK: - Myvi (myvi.top)
 
 struct MyviExtractor: VideoStreamExtractor {
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? ProxySessionProvider.shared.session }
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     func extract(from url: URL) async throws -> [VideoStream] {

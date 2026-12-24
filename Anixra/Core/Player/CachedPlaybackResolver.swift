@@ -52,13 +52,22 @@ struct CachedPlaybackResolver: PlaybackResolving {
         }
         let loaded: [Episode]
         if let api {
-            loaded = try await withTimeout(seconds: PlaybackResolver.requestTimeout) {
-                try await api.episodes(
-                    releaseId: releaseId,
-                    typeId: typeId,
-                    sourceId: sourceId,
-                    sort: asc ? 1 : 2
-                )
+            do {
+                loaded = try await withTimeout(seconds: PlaybackResolver.requestTimeout) {
+                    try await api.episodes(
+                        releaseId: releaseId,
+                        typeId: typeId,
+                        sourceId: sourceId,
+                        sort: asc ? 1 : 2
+                    )
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                // Fall back to `base` (OfflineAwarePlaybackResolver) so downloaded
+                // episodes stay playable when offline or when the API fails.
+                loaded = try await base.episodes(releaseId: releaseId, typeId: typeId, sourceId: sourceId)
             }
         } else {
             loaded = try await base.episodes(releaseId: releaseId, typeId: typeId, sourceId: sourceId)

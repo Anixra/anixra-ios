@@ -489,13 +489,12 @@ struct ChannelDetailView: View {
                 MediaLightboxView(images: lightboxImages, initialIndex: idx)
             }
         }
-        .confirmationDialog(
+        .alert(
             "Удалить запись?",
             isPresented: Binding(
                 get: { deleteCandidate != nil },
                 set: { if !$0 { deleteCandidate = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("Удалить", role: .destructive) {
                 if let candidate = deleteCandidate {

@@ -14,14 +14,18 @@ final class SessionStore {
     private let profileKey = "account.profile.v1"
 
     var isSignedIn: Bool { profile != nil && KeychainTokenStore.read() != nil }
+    var onAccountChanged: (@MainActor () -> Void)?
 
-    init(api: AnixartAPIClient, defaults: UserDefaults = .standard) {
+    init(api: AnixartAPIClient, defaults: UserDefaults = .standard, syncInitialToken: Bool = true) {
         self.api = api
         self.defaults = defaults
         if let data = defaults.data(forKey: profileKey) {
             profile = try? JSONDecoder().decode(Profile.self, from: data)
         }
-        Task { await api.setToken(KeychainTokenStore.read()) }
+        if syncInitialToken {
+            let token = KeychainTokenStore.read()
+            Task { await api.setToken(token) }
+        }
     }
 
     func signIn(login: String, password: String) async {
@@ -82,10 +86,14 @@ final class SessionStore {
     }
 
     func accept(profile: Profile, token: String) async throws {
+        let switchedAccount = self.profile?.id != nil && self.profile?.id != profile.id
         KeychainTokenStore.save(token)
         self.profile = profile
         defaults.set(try JSONEncoder().encode(profile), forKey: profileKey)
         await api.setToken(token)
+        if switchedAccount {
+            onAccountChanged?()
+        }
         errorMessage = nil
     }
 
@@ -122,6 +130,7 @@ final class SessionStore {
         defaults.removeObject(forKey: profileKey)
         KeychainTokenStore.remove()
         Task { await api.setToken(nil) }
+        onAccountChanged?()
     }
 }
 
@@ -156,37 +165,48 @@ final class AppEnvironment {
     let router = AppRouter()
 
     init() {
-        let api = AnixartAPIClient()
+        let settings = AppSettingsStore()
+        let initialToken = KeychainTokenStore.read()
+        let proxyPassword = KeychainTokenStore.readProxyPassword()
+        let api = AnixartAPIClient(
+            token: initialToken,
+            proxy: settings.proxy,
+            proxyPassword: proxyPassword
+        )
         let library = LocalLibraryStore()
-        let session = SessionStore(api: api)
+        let session = SessionStore(api: api, syncInitialToken: false)
         self.api = api
         self.library = library
         self.session = session
         self.home = HomePreferences()
         self.appearance = AppearancePreferences()
-        let settings = AppSettingsStore()
         self.settings = settings
-        settings.applyImagePipelineConfiguration()
-        if settings.proxy.isEnabled {
-            let proxySettings = settings.proxy
-            let proxyPassword = KeychainTokenStore.readProxyPassword()
-            Task { await api.applyProxy(proxySettings, password: proxyPassword) }
-        }
+        settings.applyImagePipelineConfiguration(password: proxyPassword)
         self.search = SearchViewModel(api: api) { [weak session] in
             // Private results are scoped to the account that fetched them; a
             // guest snapshot is never reused after sign-in or logout.
             guard let id = session?.profile?.id else { return "guest" }
             return "account-\(id)"
         }
-        let downloads = OfflineDownloadManager(resolver: OfflineDownloadResolver(api: api))
+        let playbackPreferences = PlaybackPreferences()
+        let downloads = OfflineDownloadManager(
+            resolver: OfflineDownloadResolver(
+                api: api,
+                preferredQuality: { [weak playbackPreferences] in playbackPreferences?.downloadQuality }
+            )
+        )
         self.downloads = downloads
-        self.playback = PlaybackCoordinator(
+        let playback = PlaybackCoordinator(
             api: api,
             library: library,
             session: session,
-            preferences: PlaybackPreferences(),
+            preferences: playbackPreferences,
             offline: downloads
         )
+        self.playback = playback
+        session.onAccountChanged = { [weak playback] in
+            Task { await playback?.watchSync.clear() }
+        }
         self.notifications = NotificationBadgeStore(api: api, account: session)
         self.bulletins = BulletinStore(api: api)
         Task {
@@ -202,18 +222,29 @@ final class AppEnvironment {
         library.setBookmark(release, status: status)
         Task { await syncWidgetsAndSpotlight() }
         guard session.isSignedIn else { return }
-        if let status {
-            try await api.addBookmark(releaseId: release.id, status: status.rawValue)
-        } else if let previous {
-            try await api.deleteBookmark(releaseId: release.id, status: previous.rawValue)
+        do {
+            if let status {
+                try await api.addBookmark(releaseId: release.id, status: status.rawValue)
+            } else if let previous {
+                try await api.deleteBookmark(releaseId: release.id, status: previous.rawValue)
+            }
+        } catch {
+            library.setBookmark(release, status: previous)
+            Task { await syncWidgetsAndSpotlight() }
+            throw error
         }
     }
 
     func removeBookmark(_ release: AnimeRelease, previous: BookmarkStatus) async throws {
         library.setBookmark(release, status: nil)
         Task { await syncWidgetsAndSpotlight() }
-        if session.isSignedIn {
+        guard session.isSignedIn else { return }
+        do {
             try await api.deleteBookmark(releaseId: release.id, status: previous.rawValue)
+        } catch {
+            library.setBookmark(release, status: previous)
+            Task { await syncWidgetsAndSpotlight() }
+            throw error
         }
     }
 
@@ -254,16 +285,6 @@ final class AppEnvironment {
             }
         }
         await syncWidgetsAndSpotlight()
-    }
-
-    func recordHistory(release: AnimeRelease, episode: Episode) async {
-        WidgetSnapshotSync.syncContinueWatching(
-            history: library.history,
-            hiddenReleaseIDs: library.hiddenContinueReleaseIDs
-        )
-        guard session.isSignedIn else { return }
-        try? await api.addHistory(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
-        try? await api.watchEpisode(releaseId: release.id, sourceId: episode.sourceId, position: episode.position)
     }
 
     /// Updates WidgetKit snapshots and CoreSpotlight entries inside the

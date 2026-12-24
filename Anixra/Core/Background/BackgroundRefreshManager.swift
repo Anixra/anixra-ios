@@ -33,8 +33,23 @@ final class BackgroundRefreshManager: NSObject, UNUserNotificationCenterDelegate
     nonisolated static let stateFileName = "notifications_state.json"
     private static let enabledKey = "settings.backgroundNotifications.v1"
 
-    var onOpenNotifications: (() -> Void)?
+    private var pendingOpenNotifications = false
+    var onOpenNotifications: (() -> Void)? {
+        didSet {
+            guard pendingOpenNotifications, let handler = onOpenNotifications else { return }
+            pendingOpenNotifications = false
+            handler()
+        }
+    }
     private var isRegistered = false
+
+    func recordNotificationTap() {
+        if let onOpenNotifications {
+            onOpenNotifications()
+        } else {
+            pendingOpenNotifications = true
+        }
+    }
 
     /// Reads the permitted task identifier from `Info.plist` so signing tools
     /// that rewrite identifiers stay in sync with `BGTaskScheduler`.
@@ -178,7 +193,7 @@ final class BackgroundRefreshManager: NSObject, UNUserNotificationCenterDelegate
         let route = response.notification.request.content.userInfo["route"] as? String
         if route == "notifications" {
             await MainActor.run {
-                BackgroundRefreshManager.shared.onOpenNotifications?()
+                BackgroundRefreshManager.shared.recordNotificationTap()
             }
         }
     }

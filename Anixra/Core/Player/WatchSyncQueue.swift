@@ -40,6 +40,13 @@ actor WatchSyncQueue {
         operations.count
     }
 
+    func clear() {
+        retryTask?.cancel()
+        retryTask = nil
+        operations.removeAll()
+        persist()
+    }
+
     func enqueue(
         kind: WatchSyncOperationKind,
         releaseID: Int,
@@ -78,14 +85,16 @@ actor WatchSyncQueue {
             } catch is CancellationError {
                 return
             } catch let error as AnixartError {
-                if case .httpStatus(let code) = error, code == 401 || code == 403 {
+                switch error {
+                case .httpStatus(401), .httpStatus(403), .api(code: 401), .api(code: 403):
                     // Auth revoked/forbidden — drop entry instead of spinning forever.
                     operations.removeFirst()
                     persist()
                     continue
+                default:
+                    scheduleBackoffRetry(forIndex: 0)
+                    return
                 }
-                scheduleBackoffRetry(forIndex: 0)
-                return
             } catch {
                 scheduleBackoffRetry(forIndex: 0)
                 return

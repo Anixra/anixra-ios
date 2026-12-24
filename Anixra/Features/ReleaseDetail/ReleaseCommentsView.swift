@@ -338,13 +338,12 @@ struct ReleaseCommentsView: View {
         } message: {
             Text(model?.actionError ?? "")
         }
-        .confirmationDialog(
+        .alert(
             "Удалить комментарий?",
             isPresented: Binding(
                 get: { deletingComment != nil },
                 set: { if !$0 { deletingComment = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("Удалить", role: .destructive) {
                 guard let target = deletingComment, let model else { return }

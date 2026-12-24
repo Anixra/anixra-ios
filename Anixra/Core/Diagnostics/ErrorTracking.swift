@@ -8,11 +8,22 @@ enum ErrorTracking {
     private static let sensitiveQueryNames: Set<String> = [
         "token",
         "access_token",
+        "media_upload_token",
         "secret",
         "sign",
         "signature",
         "hash",
         "password",
+        "authorization",
+        "cookie",
+        "set-cookie",
+    ]
+    private static let sensitiveHeaderNames: Set<String> = [
+        "authorization",
+        "cookie",
+        "set-cookie",
+        "x-token",
+        "proxy-authorization",
     ]
 
     nonisolated static func resolvedDSN(
@@ -103,7 +114,11 @@ enum ErrorTracking {
 
     nonisolated static func scrubSensitiveText(_ text: String) -> String {
         guard !text.isEmpty else { return text }
-        var result = text
+        var result = text.replacingOccurrences(
+            of: "(?i)(Bearer\\s+)([^\\s\"']+)",
+            with: "$1REDACTED",
+            options: .regularExpression
+        )
         for name in sensitiveQueryNames {
             let pattern = "(?i)(\(name)=)([^&\\s\"']+)"
             result = result.replacingOccurrences(
@@ -144,6 +159,30 @@ enum ErrorTracking {
             for crumb in breadcrumbs {
                 sanitize(crumb)
             }
+        }
+        if let request = event.request {
+            if let url = request.url {
+                request.url = scrubSensitiveURL(url)
+            }
+            if let query = request.queryString {
+                request.queryString = scrubSensitiveText(query)
+            }
+            if var headers = request.headers {
+                for (key, value) in headers {
+                    headers[key] = sensitiveHeaderNames.contains(key.lowercased())
+                        ? "REDACTED"
+                        : scrubSensitiveText(value)
+                }
+                request.headers = headers
+            }
+        }
+        if var extra = event.extra {
+            for (key, value) in extra {
+                if let str = value as? String {
+                    extra[key] = scrubSensitiveText(str)
+                }
+            }
+            event.extra = extra
         }
     }
 }

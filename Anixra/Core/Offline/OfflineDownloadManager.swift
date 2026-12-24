@@ -268,6 +268,8 @@ final class OfflineDownloadManager: OfflineLibraryReading {
     func cancel(_ key: OfflineEpisodeKey) {
         transport.cancel(key: key)
         if activeKey == key {
+            startTask?.cancel()
+            startTask = nil
             activeKey = nil
         }
         update(key) {
@@ -282,6 +284,8 @@ final class OfflineDownloadManager: OfflineLibraryReading {
     func delete(_ key: OfflineEpisodeKey) {
         transport.cancel(key: key)
         if activeKey == key {
+            startTask?.cancel()
+            startTask = nil
             activeKey = nil
         }
         if let fileName = record(for: key)?.fileName {
@@ -313,15 +317,22 @@ final class OfflineDownloadManager: OfflineLibraryReading {
         }
         let resolver = self.resolver
         startTask = Task { @MainActor [weak self] in
+            defer {
+                if let self, self.activeKey == key {
+                    self.startTask = nil
+                }
+            }
             do {
                 let stream = try await resolver.downloadableStream(
                     releaseId: key.releaseId,
                     sourceId: key.sourceId,
                     position: key.position
                 )
-                guard let self, self.activeKey == key else { return }
+                guard !Task.isCancelled, let self, self.activeKey == key else { return }
                 self.startTask = nil
                 self.beginDownload(key: key, stream: stream)
+            } catch is CancellationError {
+                return
             } catch {
                 guard let self, self.activeKey == key else { return }
                 self.startTask = nil

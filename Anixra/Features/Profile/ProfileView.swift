@@ -538,34 +538,33 @@ struct ProfileView: View {
 
     private var profileWithDialogs: some View {
         baseScrollView
-            .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout, titleVisibility: .visible) {
+            .alert("Выйти из аккаунта?", isPresented: $confirmLogout) {
                 Button("Выйти", role: .destructive) {
                     environment.session.logout()
                 }
                 Button("Отмена", role: .cancel) {}
             }
-            .confirmationDialog("Удалить аватар?", isPresented: $confirmDeleteAvatar, titleVisibility: .visible) {
+            .alert("Удалить аватар?", isPresented: $confirmDeleteAvatar) {
                 Button("Удалить", role: .destructive) {
                     Task { await model?.deleteAvatar() }
                 }
                 Button("Отмена", role: .cancel) {}
             }
-            .confirmationDialog("Удалить обложку профиля?", isPresented: $confirmDeleteCover, titleVisibility: .visible) {
+            .alert("Удалить обложку профиля?", isPresented: $confirmDeleteCover) {
                 Button("Удалить", role: .destructive) {
                     Task { await model?.deleteCover() }
                 }
                 Button("Отмена", role: .cancel) {}
             }
-            .confirmationDialog("Удалить из друзей?", isPresented: $confirmRemoveFriend, titleVisibility: .visible) {
+            .alert("Удалить из друзей?", isPresented: $confirmRemoveFriend) {
                 Button("Удалить", role: .destructive) {
                     Task { await model?.performFriendAction(myID: environment.session.profile?.id) }
                 }
                 Button("Отмена", role: .cancel) {}
             }
-            .confirmationDialog(
+            .alert(
                 model?.detail?.isBlocked == true ? "Разблокировать пользователя?" : "Заблокировать пользователя?",
-                isPresented: $confirmBlockUser,
-                titleVisibility: .visible
+                isPresented: $confirmBlockUser
             ) {
                 Button(
                     model?.detail?.isBlocked == true ? "Разблокировать" : "Заблокировать",
@@ -575,10 +574,9 @@ struct ProfileView: View {
                 }
                 Button("Отмена", role: .cancel) {}
             }
-            .confirmationDialog(
+            .alert(
                 "Удалить запись?",
-                isPresented: deletePostPresentedBinding,
-                titleVisibility: .visible
+                isPresented: deletePostPresentedBinding
             ) {
                 Button("Удалить", role: .destructive) {
                     if let candidate = deletePostCandidate {
@@ -2488,7 +2486,7 @@ private struct ProfileLoginHistorySheet: View {
                     }
                 }
             }
-            .confirmationDialog("Очистить историю никнеймов?", isPresented: $confirmClear, titleVisibility: .visible) {
+            .alert("Очистить историю никнеймов?", isPresented: $confirmClear) {
                 Button("Очистить", role: .destructive) {
                     Task { await clearHistory() }
                 }

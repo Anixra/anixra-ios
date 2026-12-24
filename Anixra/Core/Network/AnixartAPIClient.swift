@@ -39,6 +39,16 @@ private struct Endpoint: Sendable {
     var apiV2 = false
     var includesToken = true
     var allowedCodes: Set<Int> = [0]
+
+    /// Safe read-only endpoints may retry across mirrors; mutating POST calls
+    /// must execute once to avoid duplicate comments, posts, collections, or reports.
+    var allowsRetry: Bool {
+        if method == .get { return true }
+        return path.hasPrefix("filter/")
+            || path.hasPrefix("search/")
+            || path.hasPrefix("discover/")
+            || path.hasPrefix("collection/all/")
+    }
 }
 
 actor AnixartAPIClient {
@@ -59,9 +69,20 @@ actor AnixartAPIClient {
     private var failures: [APIFailureRecord] = []
     private static let failureLimit = 20
 
-    init(session: URLSession = .shared, token: String? = nil) {
-        self.session = session
-        self.token = token
+    init(
+        session: URLSession = .shared,
+        token: String? = nil,
+        proxy: NetworkProxySettings? = nil,
+        proxyPassword: String? = nil
+    ) {
+        if let proxy, proxy.isEnabled {
+            self.session = URLSession(configuration: proxy.makeURLSessionConfiguration(password: proxyPassword))
+            self.ownsSession = true
+        } else {
+            self.session = session
+            self.ownsSession = false
+        }
+        self.token = token?.isEmpty == true ? nil : token
     }
 
     func applyProxy(_ settings: NetworkProxySettings, password: String?) {
@@ -855,6 +876,26 @@ actor AnixartAPIClient {
         ))
     }
 
+    private func executeEditorRequest(_ request: URLRequest, pathLabel: String) async throws -> (Data, HTTPURLResponse) {
+        var timedRequest = request
+        timedRequest.timeoutInterval = 20
+        do {
+            let (data, response) = try await session.data(for: timedRequest)
+            guard let http = response as? HTTPURLResponse else {
+                let err = AnixartError.invalidResponse
+                recordFailure(path: pathLabel, host: "editor.anixsekai.com", error: err)
+                throw err
+            }
+            return (data, http)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            recordFailure(path: pathLabel, host: "editor.anixsekai.com", error: error)
+            throw error
+        }
+    }
+
     /// Uploads an article image to Anixart's editor content server (`POST https://editor.anixsekai.com/content/upload`)
     /// using the short-lived `media_upload_token` returned by `GET channel/{id}/editor/available`.
     func uploadArticleMedia(imageData: Data, mediaUploadToken: String) async throws -> ArticleMediaItem {
@@ -872,11 +913,10 @@ actor AnixartAPIClient {
         request.setValue("Bearer \(mediaUploadToken)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 413 { throw AnixartError.missingData("изображение слишком большое") }
-            throw AnixartError.httpStatus(code)
+        let (data, http) = try await executeEditorRequest(request, pathLabel: "editor/content/upload")
+        guard http.statusCode == 200 else {
+            if http.statusCode == 413 { throw AnixartError.missingData("изображение слишком большое") }
+            throw AnixartError.httpStatus(http.statusCode)
         }
         let decoded = try JSONDecoder().decode(ContentUploadResponse.self, from: data)
         guard decoded.success == 1, let file = decoded.file, !file.url.isEmpty else {
@@ -901,9 +941,9 @@ actor AnixartAPIClient {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("Bearer \(mediaUploadToken)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw AnixartError.httpStatus((response as? HTTPURLResponse)?.statusCode ?? 0)
+        let (data, http) = try await executeEditorRequest(request, pathLabel: "editor/embed/\(service)")
+        guard http.statusCode == 200 else {
+            throw AnixartError.httpStatus(http.statusCode)
         }
         let decoded = try JSONDecoder().decode(ContentEmbedResponse.self, from: data)
         guard decoded.success == 1, !decoded.hash.isEmpty else {
@@ -1660,9 +1700,13 @@ actor AnixartAPIClient {
     /// One record per failed user-facing call, not per mirror attempt: the
     /// diagnostics list is what the user saw fail, not the retry loop.
     private func recordFailure(_ endpoint: Endpoint, error: Error) {
+        recordFailure(path: endpoint.path, host: baseURL.host ?? "-", error: error)
+    }
+
+    private func recordFailure(path: String, host: String, error: Error) {
         failures.append(APIFailureRecord(
-            path: endpoint.path,
-            host: baseURL.host ?? "-",
+            path: path,
+            host: host,
             reason: Self.reason(for: error)
         ))
         if failures.count > Self.failureLimit {
@@ -1696,6 +1740,9 @@ actor AnixartAPIClient {
     }
 
     private func request<T: Decodable & Sendable>(_ endpoint: Endpoint) async throws -> T {
+        guard endpoint.allowsRetry else {
+            return try await perform(endpoint, baseURL: baseURL)
+        }
         var lastError: Error?
         // Two rounds: the second only runs when the first failed in a way that
         // can be transient (mirror hiccup, WAF 400/429, gateway 5xx, bad body).
@@ -1717,6 +1764,8 @@ actor AnixartAPIClient {
                     default:
                         continue
                     }
+                } catch let urlError as URLError where !Self.isRetryableURLError(urlError) {
+                    throw urlError
                 } catch {
                     if Task.isCancelled { throw CancellationError() }
                     lastError = error
@@ -1729,13 +1778,26 @@ actor AnixartAPIClient {
     }
 
     private static func isRetryable(_ error: Error?) -> Bool {
+        if let urlError = error as? URLError {
+            return isRetryableURLError(urlError)
+        }
         guard let error = error as? AnixartError else {
-            return error is URLError
+            return false
         }
         switch error {
         case .httpStatus(let status): return status == 400 || status == 429 || status >= 500
         case .invalidResponse, .invalidURL: return true
         case .api, .missingData: return false
+        }
+    }
+
+    private static func isRetryableURLError(_ error: URLError) -> Bool {
+        switch error.code {
+        case .notConnectedToInternet, .cancelled, .badURL, .unsupportedURL,
+             .dataNotAllowed, .internationalRoamingOff:
+            return false
+        default:
+            return true
         }
     }
 

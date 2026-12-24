@@ -490,11 +490,23 @@ struct BookmarksView: View {
                         records: environment.library.bookmarks.filter { $0.status == status },
                         onMove: { release, target in
                             AnixraHaptics.bookmark()
-                            Task { try? await environment.setBookmark(release, status: target) }
+                            Task {
+                                do {
+                                    try await environment.setBookmark(release, status: target)
+                                } catch {
+                                    environment.toast.error("Не удалось обновить список")
+                                }
+                            }
                         },
                         onRemove: { release in
                             AnixraHaptics.voteClear()
-                            Task { try? await environment.setBookmark(release, status: nil) }
+                            Task {
+                                do {
+                                    try await environment.setBookmark(release, status: nil)
+                                } catch {
+                                    environment.toast.error("Не удалось удалить из списка")
+                                }
+                            }
                         }
                     )
                 } else {

@@ -448,7 +448,7 @@ struct ArticleDetailView: View {
                 await model?.load()
             }
         }
-        .confirmationDialog("Удалить запись?", isPresented: $showsDeleteConfirm, titleVisibility: .visible) {
+        .alert("Удалить запись?", isPresented: $showsDeleteConfirm) {
             Button("Удалить", role: .destructive) {
                 Task {
                     if await model?.deleteArticle() == true {
