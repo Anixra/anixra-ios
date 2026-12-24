@@ -362,6 +362,12 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if environment.network.isOffline {
+                    OfflineStatusBanner {
+                        environment.router.push(.downloads(nil))
+                    }
+                    .padding(.horizontal, 16)
+                }
                 if environment.settings.showContinueWatchingOnHome, !resumeEntries.isEmpty {
                     continueRail(resumeEntries)
                 }

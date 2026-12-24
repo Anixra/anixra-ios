@@ -33,6 +33,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(
         _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        if let shortcutItem = options.shortcutItem {
+            _ = AppQuickActionCenter.shared.enqueue(shortcutType: shortcutItem.type)
+        }
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = AnixraSceneDelegate.self
+        return configuration
+    }
+
+    func application(
+        _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?
     ) -> UIInterfaceOrientationMask {
         OrientationController.shared.supportedOrientations
@@ -400,6 +413,9 @@ struct RootTabView: View {
             }
         }
         .task {
+            if let action = AppQuickActionCenter.shared.consume() {
+                await environment.performQuickAction(action)
+            }
             // Starting on a non-first tab made TabView render an empty page on
             // iOS 26: it never realized the other tabs. Start on Home, then
             // switch on the next run loop. Used by the CI screenshot job.
@@ -407,6 +423,12 @@ struct RootTabView: View {
                   let tab = AppTab(rawValue: raw), tab != .home else { return }
             try? await Task.sleep(for: .milliseconds(300))
             environment.router.tab = tab
+        }
+        .onChange(of: AppQuickActionCenter.shared.pendingAction) { _, newValue in
+            guard newValue != nil, let action = AppQuickActionCenter.shared.consume() else { return }
+            Task {
+                await environment.performQuickAction(action)
+            }
         }
     }
 }

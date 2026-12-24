@@ -1,6 +1,6 @@
 # Anixra iOS — прогресс
 
-> **2026-12-06:** `auth/signIn` с iOS без Android `Sign` возвращает `code:1`. `Police.Sign` портирован в `AnixartSigner.swift`; iOS отправляет `Sign` во все API-запросы, вход по паролю восстановлен. QR (`auth/qr/*`) работает без `Sign` и остаётся запасным.
+> **2026-12-06:** `auth/signIn` с iOS без Android `Sign` возвращает `code:1`; вход по паролю на iOS недоступен. Android-заголовок `Sign` не воспроизводится. QR-авторизация (`auth/qr/*`) работает без `Sign` и остаётся запасным способом входа.
 
 Нативный SwiftUI-клиент Anixart 11 BETA 3: `app.anixra.ios`, iOS 26+, гостевой режим, плеер AVPlayer, локальные закладки и история, опциональный вход и QR, unsigned IPA из CI.
 
@@ -107,7 +107,7 @@
 ## Ограничения
 
 - Sibnet / VK / RuTube / OK не имеют прямого потока — открываются во внешнем браузере.
-- `Sign` портирован в iOS для всех API-запросов; guest-чтения и QR работают и без него. `X-Media-Session`/`X-Codec-Profile` пока не отправляются.
+- Заголовок `Sign` Android-приложения не воспроизводится; работает гостевой режим и QR без него.
 - Windows-машина без Xcode: единственная проверка сборки — GitHub Actions.
 
 
@@ -434,6 +434,34 @@
   - **Сеть, зеркала и Прокси (`SettingsAboutAndNetworkView.swift`, `AnixartAPIClient.swift`, `KeychainTokenStore.swift`):** приоритетный основной узел (самый короткий) + до 2 резервных с автопереключением; нативный `HTTP/SOCKS5`-прокси через `URLSessionConfiguration.proxyConfigurations` (пароль в Keychain) с проверкой пинга соединения.
   - **Данные и экспорт (`BookmarkArchiveDocument.swift`, `SettingsSubscreens.swift`):** экспорт закладок в JSON / CSV / TXT, перевод всех подтверждений на системный `.alert`.
   - **«О приложении» и Лицензии (`SettingsAboutAndNetworkView.swift`):** шапка с иконкой, версией и копирайтом, проверка обновлений по GitHub Releases API, блок разработчика (`l1ratch`), контрибьюторов, человечная благодарность команде Anixart и информация о поддержке разработки (Boosty/Tribute на странице проекта, на аккаунт Apple Developer), отдельный экран «Лицензии открытого ПО» (`Nuke/NukeUI`, `XcodeGen`, `Swift/Apple SDK`), FAQ, Правила и Диагностика.
+
+## Anixra 2.4 — Этап 9 (Визуальная полировка, UIKit-карусель, анимированные аватары и уведомления)
+
+- [x] **Кнопка профиля и анимации (`ebb5529`, `f85f8c8`, `6628fae`):** круглая кнопка профиля `44pt` в нативном Liquid Glass на всех 5 корневых вкладках, анимированные GIF/WebP/APNG/MP4 аватары и обложки, пауза при энергосбережении/`Reduce Motion`.
+- [x] **UIKit-карусель «Интересное» и навигация (`08d19c3`, `2407073`, `ebb5529`):** бесконечное виртуальное кольцо на `UICollectionView` (`CenteredCarouselFlowLayout`), пошаговый возврат/скролл вверх по ретапу активной вкладки в доке, сворачивание дока выключено по умолчанию (`7f9a6a4`).
+- [x] **Уведомления и Better Stack (`d55aa3e`, `714dfe3`, `4d51569`, `6c378ef`):** Better Stack Error Tracking (Sentry SDK) с тестом в «Диагностике», фикс ложной ошибки `setAlternateIconName` при переподписи, удаление одиночных и всех уведомлений, плавающие стеклянные капсулы `AnixraGlassToast`, полноразмерные информационные шиты.
+
+## Anixra 2.5 — Этапы 10–13 (Полный паритет плеера, экстракторов и Android 11 BETA 3)
+
+- [x] **Плеер и экстракторы (`acbc0ba`, `53002b8`, `0fe7092`):** полная сверка с APK, безопасный оверрайд Kodik endpoint, WebPlayer-фолбэк, сохранение источника/озвучки, жесты яркости/громкости и переключатели жестов/AirPlay в Настройках.
+- [x] **Дополнительные возможности (`806bd95`, `5cefc5f`):** исправлено создание/редактирование коллекций, пакетные офлайн-загрузки с синхронизацией просмотров, серверный поиск, случайные списки, видео/апелляции, жалобы, экспорт и экран состояния аккаунта.
+
+## Anixra 2.6 — Этап 14 (GBox App Group, Виджеты, BGAppRefresh и Spotlight)
+
+- [x] **Изоляция хранилища и экосистема iOS (`083c593`, `e6308d6`, `c51c1e2`, CI `50478389184`):** `AnixraSharedContainer` с чтением `LC_CODE_SIGNATURE` из Mach-O (работает в GBox даже без `embedded.mobileprovision`) и путями `<container>/Anixra/{widgets,background,spotlight,preferences}/`; виджеты `AnixraWidgets` (`ContinueWatchingWidget`, `TodayScheduleWidget`); `BGAppRefreshTask` для фоновых уведомлений; опциональная индексация `CoreSpotlight` (выключена по умолчанию) с кешированными миниатюрами постеров.
+
+## Anixra 2.7 — Этап 15 (Релиз Anixart v11 — `26121907`)
+
+- [x] **Паритет v11 Final (`2feb510`, `380d16a`, CI `50480611971`):** декомпиляция `anixart-v11.apk`, отключение/включение уведомлений отдельных каналов (`SilentSubscriptionsView`), клиентская группировка уведомлений (`NotificationStackBuilder`) и быстрый мультивыбор коллекций с пагинацией (`AddToCollectionSheet`).
+
+## Anixra 2.8 — Этап 16 (Anixart v11.1 — `26122006`, Итоги года и Значки)
+
+- [x] **Паритет v11.1 (`1f79bd3`, `cdfd585`, `384ecbb`, `f3661f4`, CI `51447016023`):** обновление API-идентификации до `26122006`, баннеры Главной (`GET config/bulletins` / «Твои итоги 2026»), полноэкранный встроенный браузер `AnixraInAppWebSheet` с перехватом `anixart://`, `anixra://` и Android `intent://`, диплинки `achievement?code=...`/`profile`/`badges`, русификация редкости значков и описаний `trigger`, раздел «Значки профиля» в редактировании профиля и защита `canPersistProgress` в `PlayerViewModel`.
+
+## Anixra 2.9 — Этап 17 (Офлайн-режим, Quick Actions и AppIntents)
+
+- [x] **Офлайн-режим (`NetworkMonitor.swift`, `OfflineStatusBanner.swift`, `HomeView.swift`, `BookmarksView.swift`):** мониторинг сети через `NWPathMonitor`, компактный неблокирующий баннер с кнопкой «Загрузки», пропуск сетевой синхронизации при отсутствии связи без шумных ошибок.
+- [x] **Quick Actions и Siri Shortcuts (`AppQuickActions.swift`, `AnixraAppIntents.swift`, `Info.plist`, `AnixraApp.swift`, `AppEnvironment.swift`):** единый центр `AppQuickActionCenter`, `AnixraSceneDelegate` для холодного/тёплого запуска, 4 пункта `UIApplicationShortcutItems` и 4 `AppIntent` в `AnixraShortcutsProvider` (*Продолжить просмотр*, *Поиск*, *Расписание*, *Случайное аниме*). Юнит-тесты в `Stage17OfflineQuickActionsAndIntentsTests.swift`.
 
 
 

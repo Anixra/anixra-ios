@@ -44,6 +44,10 @@ final class BookmarksViewModel {
 
     func synchronize(_ environment: AppEnvironment) async {
         guard !isLoading else { return }
+        if environment.network.isOffline {
+            errorMessage = nil
+            return
+        }
         generation += 1
         let currentGen = generation
         isLoading = true
@@ -183,6 +187,12 @@ struct BookmarksView: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 20) {
+                        if environment.network.isOffline {
+                            OfflineStatusBanner {
+                                environment.router.push(.downloads(nil))
+                            }
+                            .padding(.horizontal, 16)
+                        }
                         if let model {
                             content(model)
 

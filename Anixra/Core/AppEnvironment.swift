@@ -151,6 +151,8 @@ final class AppEnvironment {
     let downloads: OfflineDownloadManager
     /// Floating iOS 26 Liquid Glass capsule toast banners.
     let toast = AnixraToastCenter()
+    /// Live network reachability tracker for offline reading mode.
+    let network = NetworkMonitor()
     let router = AppRouter()
 
     init() {
@@ -331,5 +333,32 @@ final class AppEnvironment {
 
     func openExternalDirectly(_ url: URL) {
         UIApplication.shared.open(url)
+    }
+
+    func performQuickAction(_ action: AppQuickAction) async {
+        switch action {
+        case .continueWatching:
+            if let record = library.resumeEntries.first {
+                playback.present(release: record.release, preferredEpisode: record.episode.position)
+            } else {
+                router.pendingBookmarksMode = "history"
+                router.tab = .bookmarks
+            }
+        case .search:
+            openSearch()
+        case .schedule:
+            router.push(.schedule)
+        case .randomRelease:
+            if network.isOffline {
+                toast.show("Нет подключения к сети", style: .info)
+                return
+            }
+            do {
+                let release = try await api.randomRelease()
+                router.push(.randomRelease(release.id))
+            } catch {
+                toast.error("Не удалось подобрать случайный релиз")
+            }
+        }
     }
 }

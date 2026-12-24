@@ -370,6 +370,41 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>app.anixra.action.continue</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Продолжить просмотр</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>play.circle.fill</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>app.anixra.action.search</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Поиск</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>magnifyingglass</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>app.anixra.action.schedule</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Расписание</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>calendar</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>app.anixra.action.random</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Случайное аниме</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>dice.fill</string>
+		</dict>
+	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
