@@ -43,8 +43,10 @@ struct PosterImage: View {
 
 struct ReleaseCard: View {
     let release: AnimeRelease
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
+        let bookmarkStatus = environment.library.status(for: release.id)
         NavigationLink(value: AppRoute.release(release.id)) {
             // The cell supplies the width; the card derives its height from a
             // fixed 2:3 poster ratio. A transparent sizing view (not the image)
@@ -66,6 +68,17 @@ struct ReleaseCard: View {
                         endPoint: .bottom
                     )
                     .allowsHitTesting(false)
+                }
+                .overlay(alignment: .topLeading) {
+                    if let bookmarkStatus {
+                        Text(bookmarkStatus.title.lowercased())
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(bookmarkStatus.tintColor.opacity(0.92), in: Capsule())
+                            .padding(8)
+                    }
                 }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 5) {
@@ -99,6 +112,9 @@ struct ReleaseCard: View {
                 .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            releaseBookmarkContextMenu(release: release, currentStatus: bookmarkStatus, environment: environment)
+        }
         .accessibilityLabel(release.title)
     }
 }
@@ -137,13 +153,26 @@ struct ReleaseGrid: View {
 
 private struct ReleaseListRow: View {
     let release: AnimeRelease
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
+        let bookmarkStatus = environment.library.status(for: release.id)
         NavigationLink(value: AppRoute.release(release.id)) {
             HStack(alignment: .top, spacing: 12) {
                 Color.clear
                     .frame(width: 68, height: 98)
                     .overlay { PosterImage(url: release.imageURL) }
+                    .overlay(alignment: .bottom) {
+                        if let bookmarkStatus {
+                            Text(bookmarkStatus.title.lowercased())
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 3)
+                                .background(bookmarkStatus.tintColor.opacity(0.92))
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -181,6 +210,55 @@ private struct ReleaseListRow: View {
             .anixraCardSurface(cornerRadius: 16)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            releaseBookmarkContextMenu(release: release, currentStatus: bookmarkStatus, environment: environment)
+        }
+    }
+}
+
+@MainActor
+@ViewBuilder
+private func releaseBookmarkContextMenu(
+    release: AnimeRelease,
+    currentStatus: BookmarkStatus?,
+    environment: AppEnvironment
+) -> some View {
+    Menu {
+        ForEach(BookmarkStatus.allCases) { status in
+            Button {
+                AnixraHaptics.bookmark()
+                Task {
+                    do {
+                        try await environment.setBookmark(release, status: status)
+                    } catch {
+                        environment.toast.error("Не удалось обновить список")
+                    }
+                }
+            } label: {
+                if currentStatus == status {
+                    Label(status.title, systemImage: "checkmark")
+                } else {
+                    Text(status.title)
+                }
+            }
+        }
+    } label: {
+        Label(currentStatus.map { "В списке: \($0.title)" } ?? "Добавить в список", systemImage: "bookmark")
+    }
+
+    if currentStatus != nil {
+        Button(role: .destructive) {
+            AnixraHaptics.voteClear()
+            Task {
+                do {
+                    try await environment.setBookmark(release, status: nil)
+                } catch {
+                    environment.toast.error("Не удалось удалить из списка")
+                }
+            }
+        } label: {
+            Label("Убрать из списка", systemImage: "trash")
+        }
     }
 }
 

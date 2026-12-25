@@ -272,6 +272,7 @@ final class AppEnvironment {
     func synchronizeBookmarks() async {
         guard session.isSignedIn else { return }
         let api = self.api
+        var snapshots: [BookmarkStatus: [AnimeRelease]] = [:]
         await withTaskGroup(of: (Int, [AnimeRelease]?).self) { group in
             for status in BookmarkStatus.allCases {
                 group.addTask {
@@ -280,8 +281,16 @@ final class AppEnvironment {
                 }
             }
             for await (rawValue, releases) in group {
-                guard let status = BookmarkStatus(rawValue: rawValue) else { continue }
-                library.mergeRemote(releases ?? [], status: status)
+                guard let status = BookmarkStatus(rawValue: rawValue),
+                      let releases else { continue }
+                snapshots[status] = releases
+            }
+        }
+        if snapshots.count == BookmarkStatus.allCases.count {
+            library.syncRemoteSnapshots(snapshots)
+        } else {
+            for (status, releases) in snapshots {
+                library.mergeRemote(releases, status: status)
             }
         }
         await syncWidgetsAndSpotlight()

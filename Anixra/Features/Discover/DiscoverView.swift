@@ -103,6 +103,7 @@ struct DiscoverView: View {
     @State private var model: DiscoverViewModel?
     @State private var sheet: Sheet?
     @State private var banner: DiscoverInteresting?
+    @State private var showsFilters = false
 
     var body: some View {
         ScrollView {
@@ -154,6 +155,13 @@ struct DiscoverView: View {
         .sheet(item: $banner) { item in
             BannerSheet(item: item)
         }
+        .sheet(isPresented: $showsFilters) {
+            FiltersView(model: environment.search) { filter in
+                showsFilters = false
+                Task { await environment.openCatalogFilter(filter) }
+            }
+            .environment(environment)
+        }
     }
 
     @ViewBuilder
@@ -188,12 +196,12 @@ struct DiscoverView: View {
         }
     }
 
-    /// Four prominent square icon blocks with captions underneath, matching the
-    /// official Android Discover screen: Популярное, Расписание, Коллекции, Рандом.
+    /// Five compact square icon blocks with captions underneath, matching the
+    /// official Android 11.1 Discover screen: Популярное, Расписание, Коллекции, Фильтр, Рандом.
     private var quickActionsGrid: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
         return VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: columns, alignment: .center, spacing: 12) {
+            LazyVGrid(columns: columns, alignment: .center, spacing: 8) {
                 Button {
                     AnixraHaptics.light()
                     var popular = FilterRequest()
@@ -211,6 +219,14 @@ struct DiscoverView: View {
 
                 NavigationLink(value: AppRoute.collectionsHub) {
                     discoverSquareTile(title: "Коллекции", systemImage: "square.stack.3d.up.fill", tint: .pink, snowSeed: 3)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    AnixraHaptics.sheetPresent()
+                    showsFilters = true
+                } label: {
+                    discoverSquareTile(title: "Фильтр", systemImage: "slider.horizontal.3", tint: .indigo, snowSeed: 5)
                 }
                 .buttonStyle(.plain)
 
@@ -264,10 +280,10 @@ struct DiscoverView: View {
                 .anixraCardSurface(cornerRadius: 18)
 
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(.caption2.weight(.medium))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity)
     }

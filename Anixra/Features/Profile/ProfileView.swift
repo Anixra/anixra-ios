@@ -406,6 +406,7 @@ struct ProfileView: View {
         case reputation
         case badgeDetail(ProfileBadge)
         case showcaseSettings
+        case statsInfo
         case socialLinks(ProfileSocialResponse, String)
         case roleMembers(ProfileRoleBadge)
         case blogUpgrade
@@ -428,6 +429,7 @@ struct ProfileView: View {
             case .reputation: "reputation"
             case .badgeDetail(let b): "badge-\(b.id)"
             case .showcaseSettings: "showcase-settings"
+            case .statsInfo: "stats-info"
             case .socialLinks: "social-links"
             case .roleMembers(let r): "role-\(r.id)"
             case .blogUpgrade: "blog-upgrade"
@@ -1490,15 +1492,18 @@ struct ProfileView: View {
     private func statisticsShowcase(_ detail: ProfileDetail) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if !detail.isCountsHidden {
-                let totalListed = max(1, detail.listCounts.reduce(0) { $0 + $1.value })
-                let segments: [AnixraSegmentedBar.Segment] = [
+                let totalListed = detail.listCounts.reduce(0) { $0 + $1.value }
+                let arcSegments: [ProfileListArcChart.Segment] = [
                     .init(id: "watching", value: detail.watchingCount, color: .green),
                     .init(id: "planned", value: detail.planCount, color: .indigo),
                     .init(id: "completed", value: detail.completedCount, color: .blue),
                     .init(id: "postponed", value: detail.holdOnCount, color: .orange),
                     .init(id: "dropped", value: detail.droppedCount, color: .red),
                 ]
-                AnixraSegmentedBar(segments: segments, total: totalListed)
+                ProfileListArcChart(segments: arcSegments, total: totalListed) {
+                    AnixraHaptics.sheetPresent()
+                    sheet = .statsInfo
+                }
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 94), spacing: 8)], spacing: 8) {
                     ForEach(detail.listCounts, id: \.status) { item in
@@ -2045,6 +2050,8 @@ struct ProfileView: View {
                 }
             )
             .environment(environment)
+        case .statsInfo:
+            ProfileStatisticsInfoSheet()
         case .showcaseSettings:
             ProfileShowcaseSettingsSheet(
                 currentPinnedSection: model?.detail?.pinnedSectionId ?? 0,

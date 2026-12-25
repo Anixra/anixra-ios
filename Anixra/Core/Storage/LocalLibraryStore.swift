@@ -234,6 +234,46 @@ final class LocalLibraryStore {
         persistBookmarks()
     }
 
+    /// Authoritative multi-device sync across all 5 bookmark lists:
+    /// - updates existing records whose status changed remotely,
+    /// - removes previously server-synced records (`.distantPast`) that were deleted remotely,
+    /// - preserves locally created/modified records not yet present on the server,
+    /// - adds new remote entries.
+    func syncRemoteSnapshots(_ snapshots: [BookmarkStatus: [AnimeRelease]]) {
+        var remoteByID: [Int: (release: AnimeRelease, status: BookmarkStatus)] = [:]
+        for status in BookmarkStatus.allCases {
+            for release in snapshots[status] ?? [] {
+                remoteByID[release.id] = (release, status)
+            }
+        }
+
+        var updated: [BookmarkRecord] = []
+        updated.reserveCapacity(max(bookmarks.count, remoteByID.count))
+        for record in bookmarks {
+            if let remote = remoteByID.removeValue(forKey: record.release.id) {
+                let timestamp = (record.status == remote.status) ? record.updatedAt : .distantPast
+                updated.append(BookmarkRecord(
+                    release: remote.release,
+                    status: remote.status,
+                    updatedAt: timestamp
+                ))
+            } else if record.updatedAt != .distantPast {
+                // Keep offline/local changes that have not synced yet.
+                updated.append(record)
+            }
+        }
+        for (_, entry) in remoteByID {
+            updated.append(BookmarkRecord(
+                release: entry.release,
+                status: entry.status,
+                updatedAt: .distantPast
+            ))
+        }
+        bookmarks = updated
+        sort()
+        persistBookmarks()
+    }
+
     func position(releaseId: Int, sourceId: Int, episode: Int) -> Double {
         if let canonical = positions["\(releaseId)/\(episode)"] { return canonical }
         return positions["\(releaseId)/\(sourceId)/\(episode)"] ?? 0
