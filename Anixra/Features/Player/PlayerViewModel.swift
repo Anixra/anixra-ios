@@ -64,10 +64,12 @@ final class PlayerViewModel {
     var onSnapshotUpdated: ((PlaybackSnapshot, AnimeRelease, Episode?) -> Void)?
     var onAutoPictureInPictureChanged: ((Bool) -> Void)?
 
+    private let api: AnixartAPIClient?
     private let resolver: any PlaybackResolving
     private let library: LocalLibraryStore
     private let hidesControlsInitially: Bool
     private let keepsControlsVisible: Bool
+    let storyboardLoader = StoryboardFrameLoader()
 
     @ObservationIgnored private var loadingTask: Task<Void, Never>?
     @ObservationIgnored private var hideControlsTask: Task<Void, Never>?
@@ -76,6 +78,7 @@ final class PlayerViewModel {
     @ObservationIgnored private var sleepTimerTask: Task<Void, Never>?
     @ObservationIgnored private var gestureFeedbackToken = 0
     @ObservationIgnored private var watchedSentEpisodes: Set<Int> = []
+    @ObservationIgnored private var autoSkippedSegmentIDs: Set<String> = []
     @ObservationIgnored private var rateBeforeBoost: Double?
     @ObservationIgnored private var operationID = UUID()
     @ObservationIgnored private var pendingPanel: PlayerPanel?
@@ -94,6 +97,7 @@ final class PlayerViewModel {
         resolver: any PlaybackResolving,
         library: LocalLibraryStore,
         preferences: PlaybackPreferences,
+        api: AnixartAPIClient? = nil,
         engine: (any PlaybackEngine)? = nil,
         initialPanel: PlayerPanel? = nil,
         hidesControlsInitially: Bool = false,
@@ -103,6 +107,7 @@ final class PlayerViewModel {
         self.resolver = resolver
         self.library = library
         self.preferences = preferences
+        self.api = api
         self.manager = engine ?? PlayerManager()
         self.pendingPanel = initialPanel
         self.hidesControlsInitially = hidesControlsInitially
@@ -138,32 +143,49 @@ final class PlayerViewModel {
 
     var hasPreviousEpisode: Bool { previousEpisode != nil }
 
-    /// The skip button exists only inside a real timecode range. Opening and
-    /// ending are independent: a stream may have one, both or neither.
+    var timelineSegments: [ResolvedPlayerSegment] {
+        PlayerSegmentPolicy.resolveSegments(
+            episodeSegments: selectedEpisode?.segments,
+            streamOpening: selectedStream?.opening,
+            streamEnding: selectedStream?.ending,
+            duration: snapshot.duration
+        )
+    }
+
+    var activeSegment: ResolvedPlayerSegment? {
+        PlayerSegmentPolicy.activeSkippableSegment(in: timelineSegments, at: snapshot.currentTime)
+    }
+
+    var effectiveRewindSeconds: Int {
+        PlayerSegmentPolicy.autoRewindSeconds(
+            currentTime: snapshot.currentTime,
+            duration: snapshot.duration,
+            country: release.country,
+            customSeconds: preferences.customOpeningSkipSeconds
+        )
+    }
+
     var openingSkipTarget: Double? {
-        target(for: selectedStream?.opening)
+        guard let seg = activeSegment, !seg.isEnding else { return nil }
+        return seg.end
     }
 
     var endingSkipTarget: Double? {
-        target(for: selectedStream?.ending)
+        guard let seg = activeSegment, seg.isEnding else { return nil }
+        return seg.end
     }
 
     var skipKind: PlayerSkipKind? {
-        if openingSkipTarget != nil { return .opening }
-        if endingSkipTarget != nil { return .ending }
-        return nil
+        guard let seg = activeSegment else { return nil }
+        return seg.isEnding ? .ending : .opening
+    }
+
+    var skipButtonTitle: String {
+        activeSegment?.title ?? skipKind?.title ?? "Пропустить"
     }
 
     var skipTarget: Double? {
-        openingSkipTarget ?? endingSkipTarget
-    }
-
-    private func target(for range: StreamTimeRange?) -> Double? {
-        guard let range, let stop = range.stop, stop.isFinite, stop > 0 else { return nil }
-        let start = range.start ?? 0
-        let now = snapshot.currentTime
-        guard now >= start, now < stop else { return nil }
-        return stop
+        activeSegment?.end
     }
 
     var displayedTime: Double {
@@ -728,6 +750,17 @@ final class PlayerViewModel {
         selectedEpisode = config.episode
         streams = config.streams
         selectedStream = config.stream
+        autoSkippedSegmentIDs.removeAll()
+        if let api {
+            storyboardLoader.loadMetadata(
+                api: api,
+                releaseId: release.id,
+                sourceId: config.source.id,
+                position: config.episode.position
+            )
+        } else {
+            storyboardLoader.reset()
+        }
 
         if persistSelection {
             preferences.setPreferredDubber(config.dubber.id, for: release.id)
@@ -983,8 +1016,16 @@ final class PlayerViewModel {
         preferences.setOpeningSkipSeconds(seconds)
     }
 
+    func setOpeningSkipAutoMode(_ value: Bool) {
+        preferences.setOpeningSkipAutoMode(value)
+    }
+
+    func setAutoSkipMarkedSegments(_ value: Bool) {
+        preferences.setAutoSkipMarkedSegments(value)
+    }
+
     func skipOpening() {
-        seek(by: Double(preferences.openingSkipSeconds))
+        seek(by: Double(effectiveRewindSeconds))
     }
 
     var subtitleTracks: [SubtitleTrack] { manager.subtitleTracks }
@@ -1087,12 +1128,14 @@ final class PlayerViewModel {
     func updateScrubbing(to fraction: Double) {
         guard isScrubbing else { return }
         scrubTime = PlayerTimelineMath.seconds(at: fraction, duration: snapshot.duration)
+        storyboardLoader.updatePreview(time: scrubTime, duration: snapshot.duration)
     }
 
     func endScrubbing() {
         guard isScrubbing else { return }
         let target = scrubTime
         isScrubbing = false
+        storyboardLoader.clearPreview()
         manager.seek(to: target)
         saveProgressNow()
         scheduleControlsHide()
@@ -1254,6 +1297,7 @@ final class PlayerViewModel {
                !wasPlaying || (wasBuffering && !snapshot.isBuffering) {
                 self.scheduleControlsHide()
             }
+            self.evaluateAutoSkip(for: snapshot)
         }
         manager.onProgress = { [weak self] seconds, duration in
             guard let self, self.canPersistProgress, let episode = self.selectedEpisode else { return }
@@ -1273,6 +1317,22 @@ final class PlayerViewModel {
         }
         manager.onEnded = { [weak self] in self?.handleEnded() }
         manager.onFailure = { [weak self] message in self?.handleEngineFailure(message) }
+    }
+
+    private func evaluateAutoSkip(for snapshot: PlaybackSnapshot) {
+        guard phase == .ready,
+              !isScrubbing,
+              !isSwitching,
+              snapshot.isPlaying,
+              let segment = activeSegment,
+              !autoSkippedSegmentIDs.contains(segment.id) else { return }
+        let shouldSkip = segment.autoSkip == .always
+            || (segment.autoSkip == .bySetting && preferences.autoSkipMarkedSegments)
+        guard shouldSkip else { return }
+        autoSkippedSegmentIDs.insert(segment.id)
+        manager.seek(to: segment.end)
+        saveProgressNow()
+        showNotice("Пропущено: \(segment.title)")
     }
 
     private func handleEnded() {

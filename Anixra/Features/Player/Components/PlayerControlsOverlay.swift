@@ -172,7 +172,7 @@ struct PlayerBottomBar: View {
                     Button {
                         model.skipCurrentMark()
                     } label: {
-                        Label(skip.title, systemImage: skip.symbol)
+                        Label(model.skipButtonTitle, systemImage: skip.symbol)
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
@@ -191,7 +191,7 @@ struct PlayerBottomBar: View {
                     Button {
                         model.skipOpening()
                     } label: {
-                        Label("Пропустить +\(model.preferences.openingSkipSeconds) с", systemImage: "forward.fill")
+                        Label("Пропустить +\(model.effectiveRewindSeconds) с", systemImage: "forward.fill")
                             .font(.system(size: 13, weight: .semibold).monospacedDigit())
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)

@@ -20,6 +20,7 @@ struct PlayerTimeline: View {
                 let knob: CGFloat = model.isScrubbing ? 16 : 12
                 let played = CGFloat(playedFraction)
                 let buffered = CGFloat(bufferedFraction)
+                let knobCenterX = min(max(width * played, knob / 2), width - knob / 2)
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(.white.opacity(0.22))
@@ -27,6 +28,19 @@ struct PlayerTimeline: View {
                     Capsule()
                         .fill(.white.opacity(0.38))
                         .frame(width: width * buffered, height: 4)
+                    if model.duration > 0 {
+                        ForEach(model.timelineSegments) { segment in
+                            let startFrac = CGFloat(PlayerTimelineMath.fraction(current: segment.start, duration: model.duration))
+                            let endFrac = CGFloat(PlayerTimelineMath.fraction(current: segment.end, duration: model.duration))
+                            let segWidth = max(2, width * max(0, endFrac - startFrac))
+                            let segColor = Color.anixraHex(segment.colorHex)
+                                ?? (segment.isEnding ? Color.purple.opacity(0.85) : Color.pink.opacity(0.85))
+                            Capsule()
+                                .fill(segColor)
+                                .frame(width: segWidth, height: 5)
+                                .offset(x: width * startFrac)
+                        }
+                    }
                     Capsule()
                         .fill(Color.indigo)
                         .frame(width: width * played, height: 4)
@@ -34,6 +48,11 @@ struct PlayerTimeline: View {
                         .fill(.white)
                         .frame(width: knob, height: knob)
                         .offset(x: min(max(width * played - knob / 2, 0), width - knob))
+                }
+                .overlay(alignment: .topLeading) {
+                    if model.isScrubbing {
+                        scrubPreviewBadge(containerWidth: width, centerX: knobCenterX)
+                    }
                 }
                 .frame(maxHeight: .infinity, alignment: .center)
                 .contentShape(Rectangle())
@@ -74,6 +93,53 @@ struct PlayerTimeline: View {
             @unknown default:
                 break
             }
+        }
+    }
+
+    @ViewBuilder
+    private func scrubPreviewBadge(containerWidth: CGFloat, centerX: CGFloat) -> some View {
+        let timeText = PlayerTimeFormatter.string(from: model.displayedTime)
+        if let image = model.storyboardLoader.previewImage {
+            let previewWidth: CGFloat = 148
+            let previewHeight: CGFloat = 84
+            let half = previewWidth / 2
+            let offsetX = min(max(centerX - half, 0), max(0, containerWidth - previewWidth))
+            VStack(spacing: 4) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: previewWidth, height: previewHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(.white.opacity(0.6), lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.55), radius: 8, y: 4)
+                Text(timeText)
+                    .font(.system(size: 11, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Color.black.opacity(0.75), in: Capsule())
+            }
+            .frame(width: previewWidth)
+            .offset(x: offsetX, y: -(previewHeight + 34))
+            .allowsHitTesting(false)
+        } else {
+            let pillWidth: CGFloat = 64
+            let half = pillWidth / 2
+            let offsetX = min(max(centerX - half, 0), max(0, containerWidth - pillWidth))
+            Text(timeText)
+                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(width: pillWidth)
+                .padding(.vertical, 4)
+                .background(Color.black.opacity(0.78), in: Capsule())
+                .overlay {
+                    Capsule().stroke(.white.opacity(0.25), lineWidth: 0.75)
+                }
+                .offset(x: offsetX, y: -34)
+                .allowsHitTesting(false)
         }
     }
 }

@@ -463,6 +463,19 @@
 - [x] **Офлайн-режим (`NetworkMonitor.swift`, `OfflineStatusBanner.swift`, `HomeView.swift`, `BookmarksView.swift`):** мониторинг сети через `NWPathMonitor`, компактный неблокирующий баннер с кнопкой «Загрузки», пропуск сетевой синхронизации при отсутствии связи без шумных ошибок.
 - [x] **Quick Actions и Siri Shortcuts (`AppQuickActions.swift`, `AnixraAppIntents.swift`, `Info.plist`, `AnixraApp.swift`, `AppEnvironment.swift`):** единый центр `AppQuickActionCenter`, `AnixraSceneDelegate` для холодного/тёплого запуска, 4 пункта `UIApplicationShortcutItems` и 4 `AppIntent` в `AnixraShortcutsProvider` (*Продолжить просмотр*, *Поиск*, *Расписание*, *Случайное аниме*). Юнит-тесты в `Stage17OfflineQuickActionsAndIntentsTests.swift`.
 
+## Anixra 2.10 — Этап 18 (Предрелизный аудит `#1–#17` и фикс `WatchSyncQueue`)
+
+- [x] **Критические и важные исправления (`3479d07`, `7b3e1f6`, `3f0b9e1`, `fde6ec0`, CI `51676551238`):** офлайн-фолбэк `CachedPlaybackResolver.episodes`, отмена `startTask` в `OfflineDownloadManager`, очистка/изоляция `WatchSyncQueue` + фикс реентерабельности актора, безопасные ретраи неидемпотентных `POST`, синхронная инициализация прокси/токена, замена `.confirmationDialog` на `.alert`, поддержка `downloadQuality`, откат закладок при ошибке, единый `ProxySessionProvider` для всех 11 экстракторов и проверки обновлений, расширенная санитизация `ErrorTracking`, буфер тапа уведомлений при холодном запуске, удаление мёртвого кода (`DubberPickerView.swift`, `recordHistory`).
+
+## Anixra 2.11 — Этап 19 (Визуал Anixart 11.1 + авторитетная синхронизация закладок)
+
+- [x] **UI и синхронизация (`6f0ecac`, CI `51751031680`):** полукруглая диаграмма-арка `ProfileListArcChart` со справкой `ProfileStatisticsInfoSheet` в Профиле, 5-я плитка «Фильтр» в «Обзоре», плашки статуса закладки и `.contextMenu` на `ReleaseCard` / `ReleaseListRow`, авторитетный `LocalLibraryStore.syncRemoteSnapshots(_:)`.
+
+## Anixra 2.12 — Этап 20 (Паритет Anixart 11.2 / 11.3 — `26122809`)
+
+- [x] **API и модели (`AnixartAPIClient.swift`, `Episode.swift`):** обновление версии до `11.3-26122809`, модель `EpisodeSegment` (`Episode.segments`), модель и эндпоинт `GET episode/storyboard/{releaseId}/{sourceId}/{position}`.
+- [x] **Плеер и настройки (`PlayerSegmentPolicy.swift`, `StoryboardFrameLoader.swift`, `PlayerTimeline.swift`, `PlayerViewModel.swift`, `SettingsSubscreens.swift`, `PlayerSettingsPanel.swift`, `EpisodePanel.swift`, `ReleaseEpisodesSheet.swift`):** цветная подсветка сегментов на шкале, автопропуск отмеченных опенингов/эндингов (`never` / `setting` / `always`), режим «Авто» (эвристика длительности/страны из APK 11.3) и «Своё время» (`30–180 с`), превью-кадр storyboard при скраббинге, автоскролл и подсветка текущей серии. Юнит-тесты в `Stage20Anixart113PlayerTests.swift`.
+
 
 
 

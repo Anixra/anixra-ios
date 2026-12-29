@@ -54,25 +54,69 @@ struct PlayerSettingsPanel: View {
                     }
                 }
 
-                section("Пропуск заставки") {
-                    HStack(spacing: 8) {
-                        ForEach(PlaybackPreferences.openingSkipOptions, id: \.self) { step in
-                            let selected = model.preferences.openingSkipSeconds == step
-                            Button {
-                                model.setOpeningSkipSeconds(step)
-                            } label: {
-                                Text("+\(step) с")
-                                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity, minHeight: 36)
-                                    .background(
-                                        selected ? Color.accentColor : Color.white.opacity(0.08),
-                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    )
+                section("Перемотка опенинга и эндинга") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            modeButton("Авто", selected: model.preferences.openingSkipAutoMode) {
+                                model.setOpeningSkipAutoMode(true)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            modeButton("Своё время", selected: !model.preferences.openingSkipAutoMode) {
+                                model.setOpeningSkipAutoMode(false)
+                            }
                         }
+
+                        if !model.preferences.openingSkipAutoMode {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("Шаг перемотки")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.white.opacity(0.7))
+                                    Spacer()
+                                    Text(OpeningSkipSettingsSections.formatDuration(model.preferences.openingSkipSeconds))
+                                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(.white)
+                                }
+                                Slider(
+                                    value: Binding(
+                                        get: { Double(model.preferences.openingSkipSeconds) },
+                                        set: { model.setOpeningSkipSeconds(Int($0)) }
+                                    ),
+                                    in: 30...180,
+                                    step: 5
+                                )
+                                .tint(Color.accentColor)
+                            }
+                            HStack(spacing: 8) {
+                                ForEach(PlaybackPreferences.openingSkipOptions, id: \.self) { step in
+                                    let selected = model.preferences.openingSkipSeconds == step
+                                    Button {
+                                        model.setOpeningSkipSeconds(step)
+                                    } label: {
+                                        Text("+\(step) с")
+                                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(.white)
+                                            .frame(maxWidth: .infinity, minHeight: 32)
+                                            .background(
+                                                selected ? Color.accentColor : Color.white.opacity(0.08),
+                                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        toggleRow(
+                            "Пропускать без нажатия",
+                            isOn: model.preferences.autoSkipMarkedSegments
+                        ) {
+                            model.setAutoSkipMarkedSegments(!model.preferences.autoSkipMarkedSegments)
+                        }
+
+                        Text("Если опенинг и эндинг отмечены, кнопка пропустит их целиком. Иначе время подбирается автоматически по длительности серии.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.45))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
@@ -241,6 +285,21 @@ struct PlayerSettingsPanel: View {
                 .textCase(.uppercase)
             content()
         }
+    }
+
+    private func modeButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(
+                    selected ? Color.accentColor : Color.white.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func toggleRow(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {

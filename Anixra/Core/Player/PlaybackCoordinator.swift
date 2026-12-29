@@ -92,6 +92,7 @@ final class PlaybackCoordinator {
             resolver: makeEpisodesResolver(),
             library: library,
             preferences: preferences,
+            api: api,
             initialPanel: panel,
             hidesControlsInitially: hidesControls,
             keepsControlsVisible: keepsControls

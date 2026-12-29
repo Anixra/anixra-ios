@@ -1,7 +1,7 @@
-# HANDOFF — Anixra (iOS 26+, Этап 17: Офлайн-режим, Quick Actions, AppIntents и паритет Anixart 11.1)
+# HANDOFF — Anixra (iOS 26+, Этап 20: Паритет Anixart 11.3, аудит #1–#17, арка профиля и синхронизация закладок)
 
-- **Дата / ветка:** 24.12.2026 / `main` (после базового коммита `f3661f4`).
-- **Версия API:** **Anixart 11.1 (`versionCode = 26122006`, `AnixartApp/11.1-26122006`)**.
+- **Дата / ветка:** 29.12.2026 / `main` (после базового коммита `6f0ecac`).
+- **Версия API:** **Anixart 11.3 (`versionCode = 26122809`, `AnixartApp/11.3-26122809`)**.
 - **Агентная среда:** `AGENTS.md`, `docs/ENGINEERING_NOTES.md`, `.agents/skills/*` (`anixra-ios26-ui`, `anixra-api-apk`, `anixra-ci-release`).
 
 ## Текущее состояние (Этапы 10–17)
@@ -30,9 +30,18 @@
    - Диплинки `anixart://achievement?code=...`, `anixart://profile`, `anixart://badges`, русификация редкости значков (`uncommon` → «Необычный») и поля «Почему получен», раздел «Значки профиля» в `ProfileEditView`, а также защита `canPersistProgress` в `PlayerViewModel`.
 
 7. **Этап 17 — Офлайн-режим, Quick Actions и Siri Shortcuts (`AppIntents`):**
-   - `NetworkMonitor` (`NWPathMonitor`) + неблокирующий баннер `OfflineStatusBanner` на Главной и в «Моё» с быстрым переходом в «Загрузки» (локальные списки, история и офлайн-серии работают без сетевых ошибок).
-   - 4 ярлыка быстрого доступа с иконки приложения (`UIApplicationShortcutItems` + `AnixraSceneDelegate` для холодного и тёплого запуска): *Продолжить просмотр*, *Поиск*, *Расписание*, *Случайное аниме*.
-   - 4 шортката Siri / Команд (`AnixraAppIntents.swift`, `AnixraShortcutsProvider`), использующих общий `AppQuickActionCenter`.
+   - `NetworkMonitor` (`NWPathMonitor`) + неблокирующий баннер `OfflineStatusBanner` на Главной и в «Моё» с быстрым переходом в «Загрузки».
+   - 4 ярлыка быстрого доступа (`UIApplicationShortcutItems` + `AnixraSceneDelegate`) и 4 шортката Siri / Команд (`AnixraShortcutsProvider`).
+
+8. **Этап 18 — Предрелизный аудит (`#1–#17`, `fde6ec0`, CI `51676551238`):**
+   - Офлайн-фолбэк `CachedPlaybackResolver.episodes`, отмена `startTask` в `OfflineDownloadManager`, очистка/изоляция `WatchSyncQueue` + фикс реентерабельности актора, безопасные ретраи `POST`, синхронная инициализация прокси/токена, замена `.confirmationDialog` на `.alert`, поддержка `downloadQuality`, откат закладок, единый `ProxySessionProvider` для 11 экстракторов и обновлений, санитизация `ErrorTracking`, буфер уведомлений, удаление `DubberPickerView.swift` и `recordHistory`.
+
+9. **Этап 19 — Визуал Anixart 11.1 и синхронизация закладок (`6f0ecac`, CI `51751031680`):**
+   - Полукруглая диаграмма-арка `ProfileListArcChart` + шит «Как работает статистика», 5-я плитка «Фильтр» в «Обзоре», плашки статуса и `.contextMenu` на карточках/строках релизов, авторитетный `LocalLibraryStore.syncRemoteSnapshots(_:)`.
+
+10. **Этап 20 — Паритет Anixart 11.2 / 11.3 (`26122809`):**
+    - `Episode.segments` (`EpisodeSegment`) + `GET episode/storyboard/{releaseId}/{sourceId}/{position}` (`EpisodeStoryboard`).
+    - Цветная подсветка сегментов на `PlayerTimeline`, автопропуск отмеченных опенингов/эндингов (`never` / `setting` / `always`), режим «Авто» (эвристика APK 11.3) и «Своё время» (`30–180 с`), превью-кадр storyboard при скраббинге, автоскролл к текущей серии.
 
 ## Осознанные исключения (не планируются)
 

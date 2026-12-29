@@ -127,6 +127,7 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
     var playbackPosition: Int?
     var isFiller: Bool
     var isWatched: Bool
+    var segments: [String: EpisodeSegment]? = nil
 
     enum CodingKeys: String, CodingKey {
         case releaseId, sourceId, position, name, url, iframe, addedDate, quality
@@ -136,6 +137,7 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
         case playbackPosition = "playback_position"
         case isFiller = "is_filler"
         case isWatched = "is_watched"
+        case segments
     }
 
     init(from decoder: Decoder) throws {
@@ -154,6 +156,7 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
         playbackPosition = try? c.decodeIfPresent(Int.self, forKey: .playbackPosition)
         isFiller = c.decodeDefault(Bool.self, forKey: .isFiller, default: false)
         isWatched = c.decodeDefault(Bool.self, forKey: .isWatched, default: false)
+        segments = try? c.decodeIfPresent([String: EpisodeSegment].self, forKey: .segments)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -169,6 +172,7 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(playbackPosition, forKey: .playbackPosition)
         try c.encode(isFiller, forKey: .isFiller)
         try c.encode(isWatched, forKey: .isWatched)
+        try c.encodeIfPresent(segments, forKey: .segments)
     }
 
     init(
@@ -182,7 +186,8 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
         quality: Int = 0,
         playbackPosition: Int? = nil,
         isFiller: Bool = false,
-        isWatched: Bool = false
+        isWatched: Bool = false,
+        segments: [String: EpisodeSegment]? = nil
     ) {
         self.releaseId = releaseId
         self.sourceId = sourceId
@@ -195,6 +200,161 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
         self.playbackPosition = playbackPosition
         self.isFiller = isFiller
         self.isWatched = isWatched
+        self.segments = segments
+    }
+}
+
+/// Episode timecode segment from Anixart 11.3 (`Episode.segments`).
+struct EpisodeSegment: Codable, Sendable, Hashable {
+    var start: Int
+    var end: Int
+    var title: String?
+    var isSkippable: Bool
+    var color: String?
+    var autoSkip: String?
+
+    enum CodingKeys: String, CodingKey {
+        case start, end, title, color
+        case isSkippable = "is_skippable"
+        case autoSkip = "auto_skip"
+    }
+
+    init(
+        start: Int = 0,
+        end: Int = 0,
+        title: String? = nil,
+        isSkippable: Bool = true,
+        color: String? = nil,
+        autoSkip: String? = nil
+    ) {
+        self.start = start
+        self.end = end
+        self.title = title
+        self.isSkippable = isSkippable
+        self.color = color
+        self.autoSkip = autoSkip
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        start = c.decodeLossyInt(forKey: .start)
+        end = c.decodeLossyInt(forKey: .end)
+        title = try? c.decodeIfPresent(String.self, forKey: .title)
+        isSkippable = c.decodeDefault(Bool.self, forKey: .isSkippable, default: true)
+        color = try? c.decodeIfPresent(String.self, forKey: .color)
+        autoSkip = try? c.decodeIfPresent(String.self, forKey: .autoSkip)
+    }
+}
+
+/// Sprite-sheet storyboard metadata from `GET episode/storyboard/{releaseId}/{sourceId}/{position}`.
+struct EpisodeStoryboard: Codable, Sendable, Hashable {
+    static let indexPlaceholder = "{index}"
+
+    var url: String
+    var firstIndex: Int
+    var indexDigits: Int
+    var intervalMs: Int
+    var columns: Int
+    var rows: Int
+
+    enum CodingKeys: String, CodingKey {
+        case url, columns, rows
+        case firstIndex = "first_index"
+        case indexDigits = "index_digits"
+        case intervalMs = "interval_ms"
+    }
+
+    init(
+        url: String = "",
+        firstIndex: Int = 0,
+        indexDigits: Int = 0,
+        intervalMs: Int = 0,
+        columns: Int = 0,
+        rows: Int = 0
+    ) {
+        self.url = url
+        self.firstIndex = firstIndex
+        self.indexDigits = indexDigits
+        self.intervalMs = intervalMs
+        self.columns = columns
+        self.rows = rows
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = c.decodeLossyString(forKey: .url)
+        firstIndex = c.decodeLossyInt(forKey: .firstIndex)
+        indexDigits = c.decodeLossyInt(forKey: .indexDigits)
+        intervalMs = c.decodeLossyInt(forKey: .intervalMs)
+        columns = c.decodeLossyInt(forKey: .columns)
+        rows = c.decodeLossyInt(forKey: .rows)
+    }
+
+    var hasFrames: Bool {
+        url.contains(Self.indexPlaceholder)
+            && indexDigits >= 0
+            && intervalMs > 0
+            && columns > 0
+            && rows > 0
+    }
+
+    var framesPerSheet: Int {
+        max(1, columns * rows)
+    }
+
+    func lastFrame(durationMs: Int) -> Int {
+        guard durationMs > 0, intervalMs > 0 else { return Int.max }
+        return max(0, (durationMs - intervalMs / 2) / intervalMs)
+    }
+
+    func frameAt(positionMs: Int, durationMs: Int) -> Int {
+        guard intervalMs > 0 else { return 0 }
+        let raw = max(0, positionMs) / intervalMs
+        return min(raw, lastFrame(durationMs: durationMs))
+    }
+
+    func sheetURL(number: Int) -> URL? {
+        guard hasFrames else { return nil }
+        let rawIndex = String(firstIndex + number)
+        let padded = rawIndex.count < indexDigits
+            ? String(repeating: "0", count: indexDigits - rawIndex.count) + rawIndex
+            : rawIndex
+        let resolved = url.replacingOccurrences(of: Self.indexPlaceholder, with: padded)
+        return URL(string: resolved)
+    }
+
+    func cropRect(forFrame frame: Int, sheetSize: CGSize) -> CGRect {
+        guard columns > 0, rows > 0, sheetSize.width > 0, sheetSize.height > 0 else {
+            return CGRect(origin: .zero, size: sheetSize)
+        }
+        let inSheet = max(0, frame) % framesPerSheet
+        let cellW = sheetSize.width / CGFloat(columns)
+        let cellH = sheetSize.height / CGFloat(rows)
+        let col = inSheet % columns
+        let row = inSheet / columns
+        let x = CGFloat(col) * cellW + 1
+        let y = CGFloat(row) * cellH + 1
+        let w = max(1, cellW - 2)
+        let h = max(1, cellH - 2)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+}
+
+struct EpisodeStoryboardResponse: Decodable, Sendable {
+    var code: Int
+    var storyboard: EpisodeStoryboard?
+
+    enum CodingKeys: String, CodingKey { case code, storyboard }
+
+    init(code: Int = 0, storyboard: EpisodeStoryboard? = nil) {
+        self.code = code
+        self.storyboard = storyboard
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = c.decodeLossyInt(forKey: .code)
+        storyboard = try? c.decodeIfPresent(EpisodeStoryboard.self, forKey: .storyboard)
     }
 }
 struct SourcesResponse: Codable, Sendable {

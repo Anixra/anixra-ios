@@ -52,8 +52,8 @@ private struct Endpoint: Sendable {
 }
 
 actor AnixartAPIClient {
-    static let versionCode = 26122006
-    static let userAgent = "AnixartApp/11.1-26122006 (Android 15; SDK 35; arm64-v8a; google sdk_gphone64_arm64; ru)"
+    static let versionCode = 26122809
+    static let userAgent = "AnixartApp/11.3-26122809 (Android 15; SDK 35; arm64-v8a; google sdk_gphone64_arm64; ru)"
     static let defaultURL = URL(string: "https://api.anixsekai.com/")!
     static let backupURL = URL(string: "https://api-s.anixsekai.com/")!
 
@@ -1518,6 +1518,17 @@ actor AnixartAPIClient {
     /// The download variant of `episode/target` (`?download=true`). Codes 2 and
     /// 3 are answers, not transport failures, so they are allowed through and
     /// the caller decides what to say (live probe 03.12.2026: a guest gets 2).
+    func episodeStoryboard(
+        releaseId: Int,
+        sourceId: Int,
+        position: Int
+    ) async throws -> EpisodeStoryboardResponse {
+        try await send(Endpoint(
+            path: "episode/storyboard/\(releaseId)/\(sourceId)/\(position)",
+            includesToken: false
+        ))
+    }
+
     func episodeDownloadTarget(
         releaseId: Int,
         sourceId: Int,

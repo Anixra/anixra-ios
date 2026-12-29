@@ -330,30 +330,41 @@ struct ReleaseEpisodesSheet: View {
     }
 
     private var grid: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let model {
-                    selectorsBar(model)
-                    studioChannelWidget(model)
-                }
-                if let caption {
-                    HStack(spacing: 8) {
-                        Text(caption)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        if model?.isSwitching == true {
-                            ProgressView()
-                                .controlSize(.mini)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let model {
+                        selectorsBar(model)
+                        studioChannelWidget(model)
+                    }
+                    if let caption {
+                        HStack(spacing: 8) {
+                            Text(caption)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            if model?.isSwitching == true {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            }
+                        }
+                    }
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(model?.episodes ?? []) { episode in
+                            card(episode)
+                                .id(episode.position)
                         }
                     }
                 }
-                LazyVGrid(columns: columns, spacing: 14) {
-                    ForEach(model?.episodes ?? []) { episode in
-                        card(episode)
-                    }
+                .padding(16)
+            }
+            .onAppear {
+                let target = environment.library.history.first(where: { $0.release.id == release.id })?.episode.position
+                    ?? release.lastViewEpisode?.position
+                if let target,
+                   model?.episodes.contains(where: { $0.position == target }) == true {
+                    proxy.scrollTo(target, anchor: .center)
                 }
             }
-            .padding(16)
         }
     }
 

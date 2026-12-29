@@ -452,7 +452,7 @@ struct SettingsPlaybackView: View {
                 }
 
                 NavigationLink(value: AppRoute.settingsPicker(.playbackOpeningSkip)) {
-                    LabeledContent("Пропуск заставки", value: "+\(preferences.openingSkipSeconds) с")
+                    LabeledContent("Перемотка опенинга и эндинга", value: preferences.openingSkipSummary)
                 }
             }
 
@@ -1211,7 +1211,7 @@ struct SettingsPickerDestinationView: View {
         case .playbackQuality: "Качество"
         case .playbackRate: "Скорость"
         case .playbackSeekStep: "Перемотка"
-        case .playbackOpeningSkip: "Пропуск заставки"
+        case .playbackOpeningSkip: "Перемотка опенинга"
         case .downloadQuality: "Качество загрузок"
         case .imageCacheLimit: "Лимит кэша"
         }
@@ -1274,11 +1274,7 @@ struct SettingsPickerDestinationView: View {
             }
 
         case .playbackOpeningSkip:
-            ForEach(PlaybackPreferences.openingSkipOptions, id: \.self) { step in
-                optionRow("+\(step) с", isSelected: environment.playback.preferences.openingSkipSeconds == step) {
-                    environment.playback.preferences.setOpeningSkipSeconds(step)
-                }
-            }
+            OpeningSkipSettingsSections(preferences: environment.playback.preferences)
 
         case .downloadQuality:
             optionRow("Авто (макс.)", isSelected: environment.playback.preferences.downloadQuality == nil) {
@@ -1320,5 +1316,110 @@ struct SettingsPickerDestinationView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Native iOS 26 configuration view for Anixart 11.3 opening/ending rewind & auto-skip.
+struct OpeningSkipSettingsSections: View {
+    let preferences: PlaybackPreferences
+
+    static func formatDuration(_ seconds: Int) -> String {
+        let clamped = min(max(seconds, 30), 180)
+        if clamped % 60 == 0 {
+            return "\(clamped / 60) мин"
+        }
+        if clamped > 60 {
+            return "\(clamped / 60) мин \(clamped % 60) с"
+        }
+        return "\(clamped) с"
+    }
+
+    var body: some View {
+        Section {
+            Picker("Режим", selection: Binding(
+                get: { preferences.openingSkipAutoMode },
+                set: {
+                    AnixraHaptics.selection()
+                    preferences.setOpeningSkipAutoMode($0)
+                }
+            )) {
+                Text("Авто").tag(true)
+                Text("Своё время").tag(false)
+            }
+            .pickerStyle(.segmented)
+        } footer: {
+            Text("Если опенинг и эндинг отмечены, кнопка пропустит их целиком. Иначе время подбирается автоматически на основе данных о серии.")
+        }
+
+        if !preferences.openingSkipAutoMode {
+            Section("Время перемотки") {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Шаг кнопки пропуска")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text(Self.formatDuration(preferences.openingSkipSeconds))
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { Double(preferences.openingSkipSeconds) },
+                            set: { preferences.setOpeningSkipSeconds(Int($0)) }
+                        ),
+                        in: 30...180,
+                        step: 5
+                    )
+                    HStack {
+                        Text("30 с")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("3 мин")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                ForEach(PlaybackPreferences.openingSkipOptions, id: \.self) { step in
+                    Button {
+                        AnixraHaptics.selection()
+                        preferences.setOpeningSkipSeconds(step)
+                    } label: {
+                        HStack {
+                            Text("+\(Self.formatDuration(step))")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if preferences.openingSkipSeconds == step {
+                                Image(systemName: "checkmark")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+
+        Section {
+            Toggle(isOn: Binding(
+                get: { preferences.autoSkipMarkedSegments },
+                set: {
+                    AnixraHaptics.toggle()
+                    preferences.setAutoSkipMarkedSegments($0)
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Пропускать без нажатия")
+                    Text("Если в серии отмечен опенинг или эндинг")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }

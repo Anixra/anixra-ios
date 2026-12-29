@@ -21,6 +21,7 @@ final class PlaybackPreferences {
     static let rates: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
     static let seekSteps: [Int] = [5, 10, 15, 30]
     static let openingSkipOptions: [Int] = [60, 85, 90, 120]
+    static let openingSkipRange: ClosedRange<Int> = 30...180
     static let qualityOptions: [String] = ["1080p", "720p", "480p", "360p"]
 
     private(set) var preferredDubberID: Int?
@@ -38,6 +39,8 @@ final class PlaybackPreferences {
     private(set) var episodeSortAscending: Bool
     private(set) var seekStepSeconds: Int
     private(set) var openingSkipSeconds: Int
+    private(set) var openingSkipAutoMode: Bool
+    private(set) var autoSkipMarkedSegments: Bool
     private(set) var wifiOnlyDownloads: Bool
     private(set) var doubleTapSeekEnabled: Bool
     private(set) var longPressSpeedBoostEnabled: Bool
@@ -71,6 +74,8 @@ final class PlaybackPreferences {
         static let episodeSortAsc = "playback.episodeSortAsc.v1"
         static let seekStep = "playback.seekStep.v1"
         static let openingSkip = "playback.openingSkip.v1"
+        static let openingSkipAuto = "playback.openingSkipAuto.v1"
+        static let autoSkipSegments = "playback.autoSkipSegments.v1"
         static let wifiOnlyDownloads = "downloads.wifiOnly.v1"
         static let doubleTapSeek = "playback.gesture.doubleTap.v1"
         static let longPressBoost = "playback.gesture.longPressBoost.v1"
@@ -109,7 +114,9 @@ final class PlaybackPreferences {
         let storedStep = defaults.object(forKey: Key.seekStep) as? Int ?? 10
         seekStepSeconds = Self.seekSteps.contains(storedStep) ? storedStep : 10
         let storedOpening = defaults.object(forKey: Key.openingSkip) as? Int ?? 85
-        openingSkipSeconds = Self.openingSkipOptions.contains(storedOpening) ? storedOpening : 85
+        openingSkipSeconds = min(max(storedOpening, Self.openingSkipRange.lowerBound), Self.openingSkipRange.upperBound)
+        openingSkipAutoMode = defaults.object(forKey: Key.openingSkipAuto) as? Bool ?? true
+        autoSkipMarkedSegments = defaults.object(forKey: Key.autoSkipSegments) as? Bool ?? false
         wifiOnlyDownloads = defaults.object(forKey: Key.wifiOnlyDownloads) as? Bool ?? false
         doubleTapSeekEnabled = defaults.object(forKey: Key.doubleTapSeek) as? Bool ?? true
         longPressSpeedBoostEnabled = defaults.object(forKey: Key.longPressBoost) as? Bool ?? true
@@ -277,10 +284,31 @@ final class PlaybackPreferences {
         defaults.set(clamped, forKey: Key.seekStep)
     }
 
+    var customOpeningSkipSeconds: Int? {
+        openingSkipAutoMode ? nil : openingSkipSeconds
+    }
+
+    var openingSkipSummary: String {
+        if openingSkipAutoMode {
+            return autoSkipMarkedSegments ? "Авто · автопропуск" : "Авто"
+        }
+        return "+\(openingSkipSeconds) с" + (autoSkipMarkedSegments ? " · авто" : "")
+    }
+
     func setOpeningSkipSeconds(_ value: Int) {
-        let clamped = Self.openingSkipOptions.contains(value) ? value : 85
+        let clamped = min(max(value, Self.openingSkipRange.lowerBound), Self.openingSkipRange.upperBound)
         openingSkipSeconds = clamped
         defaults.set(clamped, forKey: Key.openingSkip)
+    }
+
+    func setOpeningSkipAutoMode(_ value: Bool) {
+        openingSkipAutoMode = value
+        defaults.set(value, forKey: Key.openingSkipAuto)
+    }
+
+    func setAutoSkipMarkedSegments(_ value: Bool) {
+        autoSkipMarkedSegments = value
+        defaults.set(value, forKey: Key.autoSkipSegments)
     }
 
     func setWifiOnlyDownloads(_ value: Bool) {

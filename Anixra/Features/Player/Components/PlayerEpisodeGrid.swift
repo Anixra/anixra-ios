@@ -50,6 +50,7 @@ struct PlayerEpisodeGrid: View {
             )
         }
         .buttonStyle(.plain)
+        .id(episode.id)
         .accessibilityLabel(
             accessibilityLabel(for: episode, watched: watched, isCurrent: isCurrent)
         )

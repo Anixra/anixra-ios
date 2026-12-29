@@ -140,7 +140,7 @@ private struct PlayerStage: View {
                             Button {
                                 model.skipCurrentMark()
                             } label: {
-                                Label(skip.title, systemImage: skip.symbol)
+                                Label(model.skipButtonTitle, systemImage: skip.symbol)
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 14)
