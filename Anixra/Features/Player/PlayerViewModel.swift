@@ -1332,7 +1332,8 @@ final class PlayerViewModel {
         autoSkippedSegmentIDs.insert(segment.id)
         manager.seek(to: segment.end)
         saveProgressNow()
-        showNotice("Пропущено: \(segment.title)")
+        notice = "Пропущено: \(segment.title)"
+        scheduleNoticeDismiss()
     }
 
     private func handleEnded() {
