@@ -1194,8 +1194,12 @@ struct SettingsPickerDestinationView: View {
 
     var body: some View {
         Form {
-            Section {
-                optionsList
+            if kind == .playbackOpeningSkip {
+                OpeningSkipSettingsSections(preferences: environment.playback.preferences)
+            } else {
+                Section {
+                    optionsList
+                }
             }
         }
         .navigationTitle(title)
@@ -1274,7 +1278,7 @@ struct SettingsPickerDestinationView: View {
             }
 
         case .playbackOpeningSkip:
-            OpeningSkipSettingsSections(preferences: environment.playback.preferences)
+            EmptyView()
 
         case .downloadQuality:
             optionRow("Авто (макс.)", isSelected: environment.playback.preferences.downloadQuality == nil) {
@@ -1409,7 +1413,7 @@ struct OpeningSkipSettingsSections: View {
             Toggle(isOn: Binding(
                 get: { preferences.autoSkipMarkedSegments },
                 set: {
-                    AnixraHaptics.toggle()
+                    AnixraHaptics.selection()
                     preferences.setAutoSkipMarkedSegments($0)
                 }
             )) {
