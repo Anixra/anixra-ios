@@ -4,10 +4,10 @@ import Testing
 
 @Suite("Stage 16: Anixart v11.1 Parity (26122006, Bulletins, Achievement Deep Links & Player Guard)")
 struct Stage16V111BulletinsAndPlayerTests {
-    @Test("API identity targets Anixart v11.1 release build 26122006")
+    @Test("API identity targets Anixart v11.3 release build 26122809")
     func apiIdentity() {
-        #expect(AnixartAPIClient.versionCode == 26122006)
-        #expect(AnixartAPIClient.userAgent.contains("AnixartApp/11.1-26122006"))
+        #expect(AnixartAPIClient.versionCode == 26122809)
+        #expect(AnixartAPIClient.userAgent.contains("AnixartApp/11.3-26122809"))
     }
 
     @Test("BulletinResponse decodes full v11.1 bulletin payload and skips malformed items")

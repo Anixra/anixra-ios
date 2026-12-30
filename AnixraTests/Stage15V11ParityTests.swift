@@ -4,10 +4,10 @@ import Testing
 
 @Suite("Stage 15: Anixart v11 Final Release Parity (26121907)")
 struct Stage15V11ParityTests {
-    @Test("API identity targets Anixart v11.1 release build 26122006")
+    @Test("API identity targets Anixart v11.3 release build 26122809")
     func apiIdentity() {
-        #expect(AnixartAPIClient.versionCode == 26122006)
-        #expect(AnixartAPIClient.userAgent.contains("AnixartApp/11.1-26122006"))
+        #expect(AnixartAPIClient.versionCode == 26122809)
+        #expect(AnixartAPIClient.userAgent.contains("AnixartApp/11.3-26122809"))
     }
 
     @Test("FeedChannel decodes optional is_notifications_enabled with default true")
