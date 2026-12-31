@@ -1,6 +1,6 @@
-# HANDOFF — Anixra (iOS 26+, Этап 21: двусторонняя синхронизация истории просмотра и «Продолжить просмотр»)
+# HANDOFF — Anixra (iOS 26+, Этап 22: редизайн плеера на iOS 26 Liquid Glass)
 
-- **Дата / ветка:** 31.12.2026 / `main` (после зелёного Этапа 20 `890c4b6`, CI `52758036093`).
+- **Дата / ветка:** 31.12.2026 / `main` (после Этапа 21 `80fe6ad`, базовый зелёный Этап 20 `890c4b6`, CI `52758036093`).
 - **Версия API:** **Anixart 11.3 (`versionCode = 26122809`, `AnixartApp/11.3-26122809`)**.
 - **Агентная среда:** `AGENTS.md`, `docs/ENGINEERING_NOTES.md`, `.agents/skills/*` (`anixra-ios26-ui`, `anixra-api-apk`, `anixra-ci-release`).
 
@@ -43,11 +43,18 @@
     - `Episode.segments` (`EpisodeSegment`) + `GET episode/storyboard/{releaseId}/{sourceId}/{position}` (`EpisodeStoryboard`).
     - Цветная подсветка сегментов на `PlayerTimeline`, автопропуск отмеченных опенингов/эндингов (`never` / `setting` / `always`), режим «Авто» (эвристика APK 11.3) и «Своё время» (`30–180 с`), превью-кадр storyboard при скраббинге, автоскролл к текущей серии.
 
-11. **Этап 21 — Двусторонняя синхронизация истории и «Продолжить просмотр»:**
+11. **Этап 21 — Двусторонняя синхронизация истории и «Продолжить просмотр» (`80fe6ad`):**
     - `LocalLibraryStore.syncRemoteHistory(_:)`: безопасное слияние серверной истории (`GET history/0` и `release.lastViewEpisode`) с локальной историей без потери локальных секунд/длительности и без удаления локальных записей вне страницы 0.
     - `AppEnvironment.synchronizeHistory(force:)` с троттлингом 30 с, предварительным `watchSync.flushIfNeeded()` и обновлением виджета `ContinueWatchingWidget`.
     - Подключено на старте и при возврате в foreground (`AnixraApp`), в pull-to-refresh и при входе на Главной (`HomeView`), в `BookmarksView.load(...)` и в `ReleaseDetailViewModel.load(...)`.
     - Юнит-тесты в `AnixraTests/Stage21HistorySyncTests.swift`.
+
+12. **Этап 22 — Нативный Liquid Glass редизайн плеера (`Anixra/Features/Player/*`):**
+    - Контролы и оверлеи переведены на `GlassEffectContainer`, `.glassEffect(...)`, `.buttonStyle(.glass)` / `.buttonStyle(.glassProminent)`, `.contentTransition(.symbolEffect(.replace))`.
+    - Верхняя и нижняя панели группируют действия в стеклянные капсулы; центральные кнопки перемотки привязаны к `preferences.seekStepSeconds` (`5/10/15/30 с`).
+    - Таймлайн с утолщением трека при скраббинге и стеклянным storyboard-превью; полностью убран хардкод `Color.indigo` в пользу `Color.accentColor`.
+    - Панель настроек плеера переведена на нативные `Toggle`, `Picker(.segmented)` и `.glass`/`.glassProminent` кнопки с разбиением `body`.
+    - Портретная секция `PlayerPortraitInfo` получила мягкий размытый ambient-градиент от постера (с уважением к `isPowerSavingActive`).
 
 ## Осознанные исключения (не планируются)
 

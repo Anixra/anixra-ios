@@ -482,6 +482,11 @@
 - [x] **Слияние истории (`LocalLibraryStore.syncRemoteHistory(_:)`):** нормализация `episode.releaseId`/`episode.name` и миллисекундных `lastViewTimestamp`, сохранение локальных секунд и длительности на той же серии, обновление `isWatched` и метаданных релиза, снятие скрытия `hiddenContinueReleaseIDs` при более новой удалённой серии, идемпотентность.
 - [x] **Синхронизация и точки вызова (`AppEnvironment.swift`, `AnixraApp.swift`, `HomeView.swift`, `BookmarksView.swift`, `ReleaseDetailView.swift`):** `synchronizeHistory(force:)` с троттлингом 30 с, предварительным `watchSync.flushIfNeeded()` и обновлением `ContinueWatchingWidget`; вызовы на старте/foreground, pull-to-refresh и входе на Главной, загрузке истории в «Моё» и открытии карточки релиза. Юнит-тесты в `Stage21HistorySyncTests.swift`.
 
+## Anixra 2.14 — Этап 22 (Редизайн плеера на нативный iOS 26 Liquid Glass)
+
+- [x] **Хром, контролы и жесты (`PlayerIconButton.swift`, `PlayerCenterControls.swift`, `PlayerControlsOverlay.swift`, `AnixraPlayerView.swift`, `PlayerTimeline.swift`, `PlayerGestureFeedbackOverlay.swift`):** `GlassEffectContainer`, объединённые стеклянные капсулы, `.glass` / `.glassProminent` кнопки, динамический шаг перемотки `5/10/15/30 с`, плавное утолщение таймлайна при скраббинге и стеклянное storyboard-превью, замена `Color.indigo` на `Color.accentColor`.
+- [x] **Панели, загрузка и портрет (`PlayerPanelContainer.swift`, `PlayerEpisodeGrid.swift`, `PlayerSettingsPanel.swift`, `PlayerLoadingOverlay.swift`, `PlayerPortraitInfo.swift`):** стеклянные панели, нативные `Toggle` и `Picker(.segmented)`, декомпозиция `body`, ambient-градиент от постера (учитывает `isPowerSavingActive`), хаптик `AnixraHaptics` на действиях и чипах.
+
 
 
 

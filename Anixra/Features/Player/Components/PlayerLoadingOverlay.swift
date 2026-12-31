@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Loading is a message, not an endless spinner: every network step has a
-/// deadline and every failure offers retry, another source and close.
+/// Loading, failure, and ended states rendered with native iOS 26 Liquid Glass
+/// surfaces and `.glass` / `.glassProminent` buttons.
 struct PlayerLoadingOverlay: View {
     let model: PlayerViewModel
 
@@ -12,7 +12,7 @@ struct PlayerLoadingOverlay: View {
                 card {
                     ProgressView().tint(.white)
                     Text(title)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.white)
                 }
             } else if let message = model.phase.failureMessage {
@@ -34,7 +34,10 @@ struct PlayerLoadingOverlay: View {
         VStack(spacing: 14, content: content)
             .padding(22)
             .frame(maxWidth: 320)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassEffect(
+                .regular.tint(Color.black.opacity(0.38)),
+                in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+            )
             .padding(24)
     }
 
@@ -44,76 +47,81 @@ struct PlayerLoadingOverlay: View {
                 .font(.title2)
                 .foregroundStyle(.yellow)
             Text("Не удалось воспроизвести")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(.white)
             Text(message)
-                .font(.system(size: 13))
-                .foregroundStyle(.white.opacity(0.75))
+                .font(.footnote)
+                .foregroundStyle(.white.opacity(0.78))
                 .multilineTextAlignment(.center)
 
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     Button("Повторить") {
+                        AnixraHaptics.primaryCTA()
                         model.retry()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(Color.accentColor)
 
                     if model.webFallback?.url != nil || URL(string: model.selectedEpisode?.url ?? "") != nil {
                         Button("Веб-плеер") {
+                            AnixraHaptics.light()
                             model.openInWebPlayer()
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.white)
+                        .buttonStyle(.glass)
                     } else if !model.sources.isEmpty {
                         Button("Сменить плеер") {
+                            AnixraHaptics.light()
                             model.open(.sources)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.white)
+                        .buttonStyle(.glass)
                     }
                 }
 
                 HStack(spacing: 10) {
                     if (model.webFallback?.url != nil || URL(string: model.selectedEpisode?.url ?? "") != nil), !model.sources.isEmpty {
                         Button("Сменить плеер") {
+                            AnixraHaptics.light()
                             model.open(.sources)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.white)
+                        .buttonStyle(.glass)
                     }
 
                     if model.dubbers.count > 1 {
                         Button("Сменить озвучку") {
+                            AnixraHaptics.light()
                             model.open(.dubbers)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.white)
+                        .buttonStyle(.glass)
                     }
                 }
 
                 if let openExternal = model.onOpenExternalPlatforms {
                     Button {
+                        AnixraHaptics.light()
                         openExternal()
                     } label: {
                         Label("Где посмотреть (внешние сервисы)", systemImage: "play.tv")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.white)
+                    .buttonStyle(.glass)
                 }
             }
 
             Button("Закрыть") {
+                AnixraHaptics.light()
                 model.requestClose()
             }
             .buttonStyle(.plain)
-            .font(.system(size: 13))
+            .font(.footnote)
             .foregroundStyle(.white.opacity(0.7))
         }
         .padding(22)
         .frame(maxWidth: 340)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .glassEffect(
+            .regular.tint(Color.black.opacity(0.38)),
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+        )
         .padding(24)
     }
 
@@ -121,36 +129,41 @@ struct PlayerLoadingOverlay: View {
         VStack(spacing: 14) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.title2)
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(.white.opacity(0.9))
             Text("Серия завершена")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(.white)
 
             HStack(spacing: 10) {
                 if model.hasNextEpisode {
                     Button("Следующая серия") {
+                        AnixraHaptics.primaryCTA()
                         model.playNext()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.indigo)
+                    .buttonStyle(.glassProminent)
+                    .tint(Color.accentColor)
                 }
                 Button("Повторить") {
+                    AnixraHaptics.light()
                     model.replay()
                 }
-                .buttonStyle(.bordered)
-                .tint(.white)
+                .buttonStyle(.glass)
             }
 
             Button("Закрыть") {
+                AnixraHaptics.light()
                 model.requestClose()
             }
             .buttonStyle(.plain)
-            .font(.system(size: 13))
+            .font(.footnote)
             .foregroundStyle(.white.opacity(0.7))
         }
         .padding(22)
         .frame(maxWidth: 340)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .glassEffect(
+            .regular.tint(Color.black.opacity(0.38)),
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+        )
         .padding(24)
     }
 
@@ -158,12 +171,12 @@ struct PlayerLoadingOverlay: View {
         HStack(spacing: 8) {
             ProgressView().tint(.white)
             Text("Буферизация…")
-                .font(.system(size: 13))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(.white)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: Capsule())
+        .glassEffect(.regular, in: .capsule)
         .allowsHitTesting(false)
     }
 }

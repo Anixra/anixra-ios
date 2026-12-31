@@ -1,26 +1,25 @@
 import SwiftUI
 
-/// Two gradients, never a solid black wash over the middle of the video. The
-/// heights follow the video surface, so the portrait 16:9 area is not covered
-/// by a landscape-sized scrim.
+/// Two subtle edge gradients so white controls remain legible without dimming
+/// the middle of the video frame.
 struct PlayerScrim: View {
     var compact = false
 
     var body: some View {
         GeometryReader { proxy in
             let height = max(proxy.size.height, 1)
-            let topHeight = compact ? height * 0.38 : min(120, height * 0.30)
-            let bottomHeight = compact ? height * 0.36 : min(140, height * 0.34)
+            let topHeight = compact ? height * 0.36 : min(124, height * 0.30)
+            let bottomHeight = compact ? height * 0.36 : min(148, height * 0.36)
             VStack(spacing: 0) {
                 LinearGradient(
-                    colors: [.black.opacity(0.75), .clear],
+                    colors: [.black.opacity(0.68), .clear],
                     startPoint: .top,
                     endPoint: .bottom
                 )
                 .frame(height: topHeight)
                 Spacer(minLength: 0)
                 LinearGradient(
-                    colors: [.clear, .black.opacity(0.9)],
+                    colors: [.clear, .black.opacity(0.84)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -42,14 +41,18 @@ struct PlayerControlsOverlay: View {
                 .ignoresSafeArea(edges: compact ? [] : .all)
 
             if model.controlsLocked {
-                PlayerIconButton(
-                    symbol: "lock.open",
-                    label: "Разблокировать управление",
-                    size: 24,
-                    diameter: 56
-                ) {
+                Button {
+                    AnixraHaptics.playerAction()
                     model.unlockControls()
+                } label: {
+                    Label("Разблокировать", systemImage: "lock.open.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
                 }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .accessibilityLabel("Разблокировать управление")
             } else {
                 VStack(spacing: 0) {
                     PlayerTopBar(model: model, compact: compact)
@@ -73,88 +76,103 @@ struct PlayerTopBar: View {
     @Environment(AppEnvironment.self) private var environment
 
     private var pip: PictureInPictureManager { environment.playback.pictureInPicture }
-
     private var canUsePiP: Bool { pip.isPossible || pip.isActive }
-
-    /// The overlay is created with `compact == true` only for the portrait
-    /// composition, so this is the same orientation rule the layout uses.
     private var isLandscape: Bool { !compact }
 
     var body: some View {
-        HStack(spacing: 8) {
-            PlayerIconButton(
-                symbol: "chevron.left",
-                label: "Закрыть плеер",
-                backgroundOpacity: 0
-            ) {
-                model.requestClose()
-            }
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 10) {
+                PlayerIconButton(
+                    symbol: "chevron.left",
+                    label: "Закрыть плеер",
+                    size: 18,
+                    diameter: 44
+                ) {
+                    AnixraHaptics.light()
+                    model.requestClose()
+                }
 
-            if !compact {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.release.title)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    if let subtitle = model.episodeSubtitle {
-                        Text(subtitle)
-                            .font(.system(size: 13))
-                            .foregroundStyle(.white.opacity(0.7))
+                if !compact {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.release.title)
+                            .font(.headline)
+                            .foregroundStyle(.white)
                             .lineLimit(1)
+                        if let subtitle = model.episodeSubtitle {
+                            Text(subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.76))
+                                .lineLimit(1)
+                        }
+                    }
+                    .shadow(color: .black.opacity(0.4), radius: 4, y: 1)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 2) {
+                    if isLandscape {
+                        PlayerIconButton(
+                            symbol: model.preferences.fillsScreen
+                                ? "arrow.down.right.and.arrow.up.left"
+                                : "arrow.up.left.and.arrow.down.right",
+                            label: model.preferences.fillsScreen
+                                ? "Показать кадр целиком"
+                                : "Растянуть видео на весь экран",
+                            size: 17,
+                            diameter: 40,
+                            usesGlass: false
+                        ) {
+                            AnixraHaptics.selection()
+                            model.toggleFillsScreen()
+                        }
+                    } else {
+                        PlayerIconButton(
+                            symbol: "lock.fill",
+                            label: "Заблокировать управление",
+                            size: 16,
+                            diameter: 40,
+                            usesGlass: false
+                        ) {
+                            AnixraHaptics.playerAction()
+                            model.lockControls()
+                        }
+                    }
+
+                    PlayerIconButton(
+                        symbol: pip.isActive ? "pip.exit" : "pip.enter",
+                        label: pip.isActive ? "Выйти из картинки в картинке" : "Картинка в картинке",
+                        size: 17,
+                        diameter: 40,
+                        usesGlass: false,
+                        isEnabled: canUsePiP,
+                        hint: canUsePiP
+                            ? nil
+                            : "Недоступно, пока видео готовится или поток не поддерживает PiP"
+                    ) {
+                        AnixraHaptics.playerAction()
+                        pip.toggle()
+                    }
+
+                    if model.preferences.showAirPlayButton {
+                        PlayerRoutePicker()
+                            .frame(width: 40, height: 40)
+                            .accessibilityLabel("AirPlay")
+                    }
+
+                    PlayerIconButton(
+                        symbol: "gearshape",
+                        label: "Настройки воспроизведения",
+                        size: 17,
+                        diameter: 40,
+                        usesGlass: false
+                    ) {
+                        AnixraHaptics.light()
+                        model.open(.settings)
                     }
                 }
-            }
-
-            Spacer(minLength: 8)
-
-            if isLandscape {
-                PlayerIconButton(
-                    symbol: model.preferences.fillsScreen
-                        ? "arrow.down.right.and.arrow.up.left"
-                        : "arrow.up.left.and.arrow.down.right",
-                    label: model.preferences.fillsScreen
-                        ? "Показать кадр целиком"
-                        : "Растянуть видео на весь экран",
-                    backgroundOpacity: 0
-                ) {
-                    model.toggleFillsScreen()
-                }
-            } else {
-                // Portrait keeps the lock in the player chrome: the info
-                // section under the video holds content only.
-                PlayerIconButton(
-                    symbol: "lock.fill",
-                    label: "Заблокировать управление",
-                    backgroundOpacity: 0
-                ) {
-                    model.lockControls()
-                }
-            }
-
-            PlayerIconButton(
-                symbol: pip.isActive ? "pip.exit" : "pip.enter",
-                label: pip.isActive ? "Выйти из картинки в картинке" : "Картинка в картинке",
-                backgroundOpacity: 0,
-                isEnabled: canUsePiP,
-                hint: canUsePiP
-                    ? nil
-                    : "Недоступно, пока видео готовится или поток не поддерживает PiP"
-            ) {
-                pip.toggle()
-            }
-
-            if model.preferences.showAirPlayButton {
-                PlayerRoutePicker()
-                    .frame(width: 44, height: 44)
-                    .accessibilityLabel("AirPlay")
-            }
-
-            PlayerIconButton(
-                symbol: "gearshape",
-                label: "Настройки воспроизведения",
-                backgroundOpacity: 0
-            ) {
-                model.open(.settings)
+                .padding(.horizontal, 4)
+                .glassEffect(.regular, in: .capsule)
             }
         }
     }
@@ -170,38 +188,27 @@ struct PlayerBottomBar: View {
                 HStack {
                     Spacer(minLength: 0)
                     Button {
+                        AnixraHaptics.playerAction()
                         model.skipCurrentMark()
                     } label: {
                         Label(model.skipButtonTitle, systemImage: skip.symbol)
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 36)
-                            .background(Color.accentColor.opacity(0.92), in: Capsule())
-                            .overlay {
-                                Capsule().stroke(.white.opacity(0.28), lineWidth: 0.75)
-                            }
+                            .font(.subheadline.weight(.semibold))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.glassProminent)
+                    .tint(Color.accentColor)
                     .frame(minHeight: 44)
                 }
             } else if !compact, model.snapshot.duration == 0 || model.snapshot.currentTime < model.snapshot.duration - 20 {
                 HStack {
                     Spacer(minLength: 0)
                     Button {
+                        AnixraHaptics.playerAction()
                         model.skipOpening()
                     } label: {
                         Label("Пропустить +\(model.effectiveRewindSeconds) с", systemImage: "forward.fill")
-                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 36)
-                            .background(Color.black.opacity(0.72), in: Capsule())
-                            .overlay {
-                                Capsule().stroke(.white.opacity(0.28), lineWidth: 1)
-                            }
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.glass)
                     .frame(minHeight: 44)
                 }
             }
@@ -209,32 +216,40 @@ struct PlayerBottomBar: View {
             PlayerTimeline(model: model)
 
             if !compact {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     ScrollView(.horizontal) {
                         PlayerParameterChips(model: model)
                     }
                     .scrollIndicators(.hidden)
 
-                    PlayerIconButton(
-                        symbol: "lock.fill",
-                        label: "Заблокировать управление",
-                        size: 17,
-                        diameter: 40,
-                        backgroundOpacity: 0
-                    ) {
-                        model.lockControls()
-                    }
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 2) {
+                            PlayerIconButton(
+                                symbol: "lock.fill",
+                                label: "Заблокировать управление",
+                                size: 16,
+                                diameter: 38,
+                                usesGlass: false
+                            ) {
+                                AnixraHaptics.playerAction()
+                                model.lockControls()
+                            }
 
-                    if model.hasNextEpisode {
-                        PlayerIconButton(
-                            symbol: "forward.end.fill",
-                            label: "Следующая серия",
-                            size: 18,
-                            diameter: 40,
-                            backgroundOpacity: 0
-                        ) {
-                            model.playNext()
+                            if model.hasNextEpisode {
+                                PlayerIconButton(
+                                    symbol: "forward.end.fill",
+                                    label: "Следующая серия",
+                                    size: 16,
+                                    diameter: 38,
+                                    usesGlass: false
+                                ) {
+                                    AnixraHaptics.playerAction()
+                                    model.playNext()
+                                }
+                            }
                         }
+                        .padding(.horizontal, 4)
+                        .glassEffect(.regular, in: .capsule)
                     }
                 }
                 .frame(height: 44)

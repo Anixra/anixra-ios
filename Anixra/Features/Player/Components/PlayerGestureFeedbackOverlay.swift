@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// YouTube-style confirmation for a double tap: a soft dark third with the
-/// skip icon and the amount, or a large play/pause glyph in the center. It
-/// never takes hits, so the gesture surface stays free.
+/// Visual feedback for double-tap seek, play/pause, speed boost, and vertical
+/// brightness/volume gestures using native Liquid Glass pills.
 struct PlayerGestureFeedbackOverlay: View {
     let feedback: PlayerGestureFeedback
 
@@ -21,11 +20,12 @@ struct PlayerGestureFeedbackOverlay: View {
                 }
             case .playPause(let isPlaying):
                 ZStack {
-                    Color.black.opacity(0.22)
+                    Color.black.opacity(0.18)
                     Image(systemName: isPlaying ? "play.fill" : "pause.fill")
-                        .font(.system(size: 42, weight: .semibold))
+                        .font(.system(size: 32, weight: .semibold))
                         .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.4), radius: 10)
+                        .frame(width: 76, height: 76)
+                        .glassEffect(.regular, in: .circle)
                 }
             case .speedBoost(let rate):
                 VStack {
@@ -33,11 +33,11 @@ struct PlayerGestureFeedbackOverlay: View {
                         "\(rate.formatted(.number.precision(.fractionLength(0...1))))× Скорость",
                         systemImage: "forward.fill"
                     )
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(.black.opacity(0.68), in: Capsule())
+                    .glassEffect(.regular, in: .capsule)
                     .padding(.top, 16)
                     Spacer(minLength: 0)
                 }
@@ -66,16 +66,16 @@ struct PlayerGestureFeedbackOverlay: View {
                     .foregroundStyle(.white)
                     .frame(width: 20)
                 ProgressView(value: clamped)
-                    .tint(.white)
+                    .tint(Color.accentColor)
                     .frame(width: 96)
                 Text("\(Int((clamped * 100).rounded()))%")
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .frame(width: 36, alignment: .trailing)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(.black.opacity(0.72), in: Capsule())
+            .glassEffect(.regular, in: .capsule)
             .padding(.top, 16)
             Spacer(minLength: 0)
         }
@@ -92,8 +92,8 @@ struct PlayerGestureFeedbackOverlay: View {
         return ZStack {
             LinearGradient(
                 colors: direction == .backward
-                    ? [Color.black.opacity(0.45), .clear]
-                    : [.clear, Color.black.opacity(0.45)],
+                    ? [Color.black.opacity(0.42), .clear]
+                    : [.clear, Color.black.opacity(0.42)],
                 startPoint: .leading,
                 endPoint: .trailing
             )
@@ -101,7 +101,7 @@ struct PlayerGestureFeedbackOverlay: View {
                 Image(systemName: seekSymbol(direction: direction, seconds: total))
                     .font(.system(size: 30, weight: .semibold))
                 Text(RussianPlural.seconds(total))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.caption.weight(.semibold))
             }
             .foregroundStyle(.white)
         }

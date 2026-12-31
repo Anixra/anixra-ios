@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Three layers — played, buffered, remaining — plus a knob. Dragging only
-/// updates a preview value; the seek happens once on release.
+/// Three layers — played, buffered, remaining — plus colored segment overlays
+/// and a knob. The track smoothly expands while scrubbing and previews Kodik
+/// storyboard frames inside a Liquid Glass badge.
 struct PlayerTimeline: View {
     let model: PlayerViewModel
 
@@ -17,38 +18,42 @@ struct PlayerTimeline: View {
         VStack(spacing: 2) {
             GeometryReader { proxy in
                 let width = max(proxy.size.width, 1)
-                let knob: CGFloat = model.isScrubbing ? 16 : 12
+                let trackHeight: CGFloat = model.isScrubbing ? 8 : 4
+                let segmentHeight: CGFloat = model.isScrubbing ? 9 : 5
+                let knob: CGFloat = model.isScrubbing ? 16 : 10
                 let played = CGFloat(playedFraction)
                 let buffered = CGFloat(bufferedFraction)
                 let knobCenterX = min(max(width * played, knob / 2), width - knob / 2)
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(.white.opacity(0.22))
-                        .frame(height: 4)
+                        .fill(.white.opacity(0.24))
+                        .frame(height: trackHeight)
                     Capsule()
-                        .fill(.white.opacity(0.38))
-                        .frame(width: width * buffered, height: 4)
+                        .fill(.white.opacity(0.42))
+                        .frame(width: width * buffered, height: trackHeight)
                     if model.duration > 0 {
                         ForEach(model.timelineSegments) { segment in
                             let startFrac = CGFloat(PlayerTimelineMath.fraction(current: segment.start, duration: model.duration))
                             let endFrac = CGFloat(PlayerTimelineMath.fraction(current: segment.end, duration: model.duration))
                             let segWidth = max(2, width * max(0, endFrac - startFrac))
                             let segColor = Color.anixraHex(segment.colorHex)
-                                ?? (segment.isEnding ? Color.purple.opacity(0.85) : Color.pink.opacity(0.85))
+                                ?? (segment.isEnding ? Color.purple.opacity(0.88) : Color.pink.opacity(0.88))
                             Capsule()
                                 .fill(segColor)
-                                .frame(width: segWidth, height: 5)
+                                .frame(width: segWidth, height: segmentHeight)
                                 .offset(x: width * startFrac)
                         }
                     }
                     Capsule()
-                        .fill(Color.indigo)
-                        .frame(width: width * played, height: 4)
+                        .fill(Color.accentColor)
+                        .frame(width: width * played, height: trackHeight)
                     Circle()
                         .fill(.white)
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
                         .frame(width: knob, height: knob)
                         .offset(x: min(max(width * played - knob / 2, 0), width - knob))
                 }
+                .animation(.snappy(duration: 0.18), value: model.isScrubbing)
                 .overlay(alignment: .topLeading) {
                     if model.isScrubbing {
                         scrubPreviewBadge(containerWidth: width, centerX: knobCenterX)
@@ -60,6 +65,7 @@ struct PlayerTimeline: View {
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
                             if !model.isScrubbing {
+                                AnixraHaptics.selection()
                                 model.beginScrubbing()
                             }
                             model.updateScrubbing(to: min(max(value.location.x / width, 0), 1))
@@ -76,8 +82,8 @@ struct PlayerTimeline: View {
                 Spacer()
                 Text(PlayerTimeFormatter.string(from: model.duration))
             }
-            .font(.system(size: 12).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.7))
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.white.opacity(0.76))
         }
         .accessibilityElement()
         .accessibilityLabel("Позиция воспроизведения")
@@ -104,41 +110,35 @@ struct PlayerTimeline: View {
             let previewHeight: CGFloat = 84
             let half = previewWidth / 2
             let offsetX = min(max(centerX - half, 0), max(0, containerWidth - previewWidth))
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
                     .frame(width: previewWidth, height: previewHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(.white.opacity(0.6), lineWidth: 1)
-                    }
-                    .shadow(color: .black.opacity(0.55), radius: 8, y: 4)
+                    .padding(3)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 Text(timeText)
-                    .font(.system(size: 11, weight: .bold).monospacedDigit())
+                    .font(.caption2.weight(.bold).monospacedDigit())
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(Color.black.opacity(0.75), in: Capsule())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .glassEffect(.regular, in: .capsule)
             }
-            .frame(width: previewWidth)
-            .offset(x: offsetX, y: -(previewHeight + 34))
+            .frame(width: previewWidth + 6)
+            .offset(x: offsetX, y: -(previewHeight + 44))
             .allowsHitTesting(false)
         } else {
-            let pillWidth: CGFloat = 64
+            let pillWidth: CGFloat = 68
             let half = pillWidth / 2
             let offsetX = min(max(centerX - half, 0), max(0, containerWidth - pillWidth))
             Text(timeText)
-                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                .font(.caption.weight(.bold).monospacedDigit())
                 .foregroundStyle(.white)
                 .frame(width: pillWidth)
-                .padding(.vertical, 4)
-                .background(Color.black.opacity(0.78), in: Capsule())
-                .overlay {
-                    Capsule().stroke(.white.opacity(0.25), lineWidth: 0.75)
-                }
-                .offset(x: offsetX, y: -34)
+                .padding(.vertical, 5)
+                .glassEffect(.regular, in: .capsule)
+                .offset(x: offsetX, y: -38)
                 .allowsHitTesting(false)
         }
     }

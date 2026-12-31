@@ -138,19 +138,14 @@ private struct PlayerStage: View {
                         .frame(width: metrics.videoRect.width, height: metrics.videoRect.height)
                         .overlay(alignment: .bottomTrailing) {
                             Button {
+                                AnixraHaptics.playerAction()
                                 model.skipCurrentMark()
                             } label: {
                                 Label(model.skipButtonTitle, systemImage: skip.symbol)
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 9)
-                                    .background(Color.accentColor.opacity(0.92), in: Capsule())
-                                    .overlay {
-                                        Capsule().stroke(.white.opacity(0.28), lineWidth: 0.75)
-                                    }
+                                    .font(.subheadline.weight(.semibold))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.glassProminent)
+                            .tint(Color.accentColor)
                             .padding(.trailing, 24)
                             .padding(.bottom, 32)
                         }
@@ -178,7 +173,7 @@ private struct PlayerStage: View {
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 10)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .glassEffect(.regular, in: .capsule)
                         }
                         .buttonStyle(.plain)
                         .padding(.horizontal, 24)

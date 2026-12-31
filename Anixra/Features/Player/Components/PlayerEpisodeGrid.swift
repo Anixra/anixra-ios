@@ -25,18 +25,19 @@ struct PlayerEpisodeGrid: View {
         let progress = model.progress(for: episode)
 
         return Button {
+            AnixraHaptics.selection()
             model.select(episode: episode)
         } label: {
             VStack(spacing: 3) {
                 Text(PlayerEpisodeTitle.compact(position: episode.position))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.footnote.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .minimumScaleFactor(0.75)
                     .lineLimit(1)
                 if watched {
                     Image(systemName: "checkmark")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white.opacity(isCurrent ? 1 : 0.6))
+                        .foregroundStyle(.white.opacity(isCurrent ? 1 : 0.65))
                 } else if progress > 0 {
                     ProgressView(value: progress)
                         .tint(.white)
@@ -45,9 +46,15 @@ struct PlayerEpisodeGrid: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(
-                isCurrent ? Color.indigo : Color.white.opacity(0.08),
+                isCurrent ? Color.accentColor : Color.white.opacity(0.09),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
+            .overlay {
+                if isCurrent {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(.white.opacity(0.28), lineWidth: 0.75)
+                }
+            }
         }
         .buttonStyle(.plain)
         .id(episode.id)
@@ -57,8 +64,6 @@ struct PlayerEpisodeGrid: View {
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 
-    /// VoiceOver must hear the number even when the provider names an episode
-    /// "Финал", plus the state the cell shows visually.
     private func accessibilityLabel(for episode: Episode, watched: Bool, isCurrent: Bool) -> String {
         var parts = [
             PlayerEpisodeTitle.subtitle(position: episode.position, name: episode.name)
