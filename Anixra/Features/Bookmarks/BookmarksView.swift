@@ -75,6 +75,9 @@ final class BookmarksViewModel {
             let historyPageResult = try await historyTask
             guard generation == currentGen else { return }
             remoteHistory = historyPageResult.content
+            if environment.library.syncRemoteHistory(historyPageResult.content) > 0 {
+                Task { await environment.syncWidgetsAndSpotlight() }
+            }
             historyPage = 1
             hasMoreHistory = !historyPageResult.content.isEmpty
                 && (historyPageResult.totalCount == 0 || historyPageResult.content.count < historyPageResult.totalCount)

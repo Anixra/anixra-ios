@@ -387,7 +387,8 @@ struct HomeView: View {
         .refreshable {
             async let feedRefresh: Void = model?.refresh() ?? ()
             async let bulletinRefresh: Void = environment.bulletins.refresh(force: true)
-            _ = await (feedRefresh, bulletinRefresh)
+            async let historyRefresh: Void = environment.synchronizeHistory(force: true)
+            _ = await (feedRefresh, bulletinRefresh, historyRefresh)
         }
         .task {
             if model == nil {
@@ -397,10 +398,13 @@ struct HomeView: View {
             await environment.notifications.refresh()
             await environment.bulletins.refresh()
         }
-        .onChange(of: environment.session.isSignedIn) { _, _ in
+        .onChange(of: environment.session.isSignedIn) { _, signedIn in
             Task {
                 await environment.notifications.refresh()
                 await environment.bulletins.refresh(force: true)
+                if signedIn {
+                    await environment.synchronizeHistory(force: true)
+                }
             }
         }
         .navigationTitle("Anixra")

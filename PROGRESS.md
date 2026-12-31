@@ -475,6 +475,12 @@
 
 - [x] **API и модели (`AnixartAPIClient.swift`, `Episode.swift`):** обновление версии до `11.3-26122809`, модель `EpisodeSegment` (`Episode.segments`), модель и эндпоинт `GET episode/storyboard/{releaseId}/{sourceId}/{position}`.
 - [x] **Плеер и настройки (`PlayerSegmentPolicy.swift`, `StoryboardFrameLoader.swift`, `PlayerTimeline.swift`, `PlayerViewModel.swift`, `SettingsSubscreens.swift`, `PlayerSettingsPanel.swift`, `EpisodePanel.swift`, `ReleaseEpisodesSheet.swift`):** цветная подсветка сегментов на шкале, автопропуск отмеченных опенингов/эндингов (`never` / `setting` / `always`), режим «Авто» (эвристика длительности/страны из APK 11.3) и «Своё время» (`30–180 с`), превью-кадр storyboard при скраббинге, автоскролл и подсветка текущей серии. Юнит-тесты в `Stage20Anixart113PlayerTests.swift`.
+- [x] **Зелёный CI (`cda5f22`, `c68a696`, `890c4b6`, CI `52758036093`):** исправлены `showNotice` в `PlayerViewModel`, `AnixraHaptics.toggle()` и вложенные `Section` в `SettingsSubscreens`, обновлены 5 устаревших подписей/тестов `11.1 (26122006)` → `11.3 (26122809)`.
+
+## Anixra 2.13 — Этап 21 (Двусторонняя синхронизация истории просмотра и «Продолжить просмотр»)
+
+- [x] **Слияние истории (`LocalLibraryStore.syncRemoteHistory(_:)`):** нормализация `episode.releaseId`/`episode.name` и миллисекундных `lastViewTimestamp`, сохранение локальных секунд и длительности на той же серии, обновление `isWatched` и метаданных релиза, снятие скрытия `hiddenContinueReleaseIDs` при более новой удалённой серии, идемпотентность.
+- [x] **Синхронизация и точки вызова (`AppEnvironment.swift`, `AnixraApp.swift`, `HomeView.swift`, `BookmarksView.swift`, `ReleaseDetailView.swift`):** `synchronizeHistory(force:)` с троттлингом 30 с, предварительным `watchSync.flushIfNeeded()` и обновлением `ContinueWatchingWidget`; вызовы на старте/foreground, pull-to-refresh и входе на Главной, загрузке истории в «Моё» и открытии карточки релиза. Юнит-тесты в `Stage21HistorySyncTests.swift`.
 
 
 

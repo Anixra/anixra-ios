@@ -19,10 +19,12 @@ final class ReleaseDetailViewModel {
     var errorMessage: String?
     var actionError: String?
     private let api: AnixartAPIClient
+    private weak var library: LocalLibraryStore?
 
-    init(releaseID: Int, api: AnixartAPIClient) {
+    init(releaseID: Int, api: AnixartAPIClient, library: LocalLibraryStore? = nil) {
         self.releaseID = releaseID
         self.api = api
+        self.library = library
     }
 
     func load(id: Int? = nil) async {
@@ -40,6 +42,7 @@ final class ReleaseDetailViewModel {
 
             let loadedRelease = try await detailTask
             release = loadedRelease
+            library?.syncRemoteHistory([loadedRelease])
             let loadedVideos = await videosTask
             videosResponse = loadedVideos
 
@@ -333,7 +336,7 @@ struct ReleaseDetailView: View {
         }
         .task {
             if model == nil {
-                model = ReleaseDetailViewModel(releaseID: releaseID, api: environment.api)
+                model = ReleaseDetailViewModel(releaseID: releaseID, api: environment.api, library: environment.library)
                 registerRandomRollIfNeeded()
                 await model?.load()
             } else {

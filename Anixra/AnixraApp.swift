@@ -367,6 +367,7 @@ struct RootTabView: View {
                 environment?.router.push(.notifications)
             }
             await environment.session.refreshOwnProfileIfSignedIn()
+            await environment.synchronizeHistory()
             await environment.notifications.refresh()
             BackgroundRefreshManager.shared.syncForegroundUnreadCount(environment.notifications.unread)
             await environment.syncWidgetsAndSpotlight(refreshScheduleIfStale: true)
@@ -377,7 +378,11 @@ struct RootTabView: View {
                 Task {
                     await environment.notifications.refresh()
                     BackgroundRefreshManager.shared.syncForegroundUnreadCount(environment.notifications.unread)
-                    await environment.playback.watchSync.flushIfNeeded()
+                    if environment.session.isSignedIn {
+                        await environment.synchronizeHistory()
+                    } else {
+                        await environment.playback.watchSync.flushIfNeeded()
+                    }
                 }
             case .background:
                 BackgroundRefreshManager.shared.scheduleIfNeeded(

@@ -274,6 +274,94 @@ final class LocalLibraryStore {
         persistBookmarks()
     }
 
+    /// Merges server watch history (`GET history/0` or `release.lastViewEpisode`)
+    /// into local `history` without discarding local playback seconds or deleting
+    /// local records absent from page 0. Returns the number of changed entries.
+    @discardableResult
+    func syncRemoteHistory(_ releases: [AnimeRelease]) -> Int {
+        var changes = 0
+        var hiddenChanged = false
+
+        for (index, release) in releases.enumerated() {
+            guard var episode = release.lastViewEpisode else { continue }
+            if episode.releaseId == 0 {
+                episode.releaseId = release.id
+            }
+            if episode.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               let fallbackName = release.lastViewEpisodeName?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !fallbackName.isEmpty {
+                episode.name = fallbackName
+            }
+
+            let remoteDate: Date
+            if release.lastViewTimestamp > 0 {
+                let seconds = release.lastViewTimestamp > 1_000_000_000_000
+                    ? Double(release.lastViewTimestamp) / 1000.0
+                    : Double(release.lastViewTimestamp)
+                remoteDate = Date(timeIntervalSince1970: seconds)
+            } else {
+                remoteDate = Date(timeIntervalSince1970: Double(max(1, 1_000 - index)))
+            }
+
+            let key = EpisodeProgressKey(releaseID: release.id, episodePosition: episode.position)
+            if let existingIndex = history.firstIndex(where: { $0.key == key }) {
+                let existing = history[existingIndex]
+                var mergedEpisode = episode
+                mergedEpisode.isWatched = existing.episode.isWatched || episode.isWatched
+                let mergedDate = max(existing.updatedAt, remoteDate)
+                if existing.release != release
+                    || existing.episode != mergedEpisode
+                    || existing.updatedAt != mergedDate {
+                    history[existingIndex] = WatchRecord(
+                        release: release,
+                        episode: mergedEpisode,
+                        position: existing.position,
+                        duration: existing.duration,
+                        updatedAt: mergedDate
+                    )
+                    changes += 1
+                }
+                continue
+            }
+
+            let canonicalPosition = positions["\(release.id)/\(episode.position)"] ?? 0
+            if let existingLatest = history
+                .filter({ $0.release.id == release.id })
+                .max(by: { $0.updatedAt < $1.updatedAt }) {
+                guard remoteDate > existingLatest.updatedAt else { continue }
+                if hiddenContinueReleaseIDs.remove(release.id) != nil {
+                    hiddenChanged = true
+                }
+                history.append(WatchRecord(
+                    release: release,
+                    episode: episode,
+                    position: canonicalPosition,
+                    duration: 0,
+                    updatedAt: remoteDate
+                ))
+                changes += 1
+            } else {
+                history.append(WatchRecord(
+                    release: release,
+                    episode: episode,
+                    position: canonicalPosition,
+                    duration: 0,
+                    updatedAt: remoteDate
+                ))
+                changes += 1
+            }
+        }
+
+        if hiddenChanged {
+            defaults.set(Array(hiddenContinueReleaseIDs), forKey: hiddenContinueKey)
+        }
+        if changes > 0 {
+            sort()
+            persistHistory()
+        }
+        return changes
+    }
+
     func position(releaseId: Int, sourceId: Int, episode: Int) -> Double {
         if let canonical = positions["\(releaseId)/\(episode)"] { return canonical }
         return positions["\(releaseId)/\(sourceId)/\(episode)"] ?? 0

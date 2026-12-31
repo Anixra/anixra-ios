@@ -164,6 +164,9 @@ final class AppEnvironment {
     let network = NetworkMonitor()
     let router = AppRouter()
 
+    @ObservationIgnored private var isSyncingHistory = false
+    @ObservationIgnored private var lastHistorySyncAt: Date = .distantPast
+
     init() {
         let settings = AppSettingsStore()
         let initialToken = KeychainTokenStore.read()
@@ -294,6 +297,24 @@ final class AppEnvironment {
             }
         }
         await syncWidgetsAndSpotlight()
+    }
+
+    /// Flushes queued watch mutations and pulls page 0 of the server watch
+    /// history so "Продолжить просмотр" stays aligned across devices without
+    /// overwriting local playback seconds.
+    func synchronizeHistory(force: Bool = false) async {
+        guard session.isSignedIn else { return }
+        if !force, Date().timeIntervalSince(lastHistorySyncAt) < 30 { return }
+        guard !isSyncingHistory else { return }
+        isSyncingHistory = true
+        defer { isSyncingHistory = false }
+        await playback.watchSync.flushIfNeeded()
+        guard let page = try? await api.history(page: 0) else { return }
+        lastHistorySyncAt = Date()
+        let changed = library.syncRemoteHistory(page.content)
+        if changed > 0 {
+            await syncWidgetsAndSpotlight()
+        }
     }
 
     /// Updates WidgetKit snapshots and CoreSpotlight entries inside the
