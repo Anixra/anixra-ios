@@ -87,7 +87,7 @@ private struct AnixraInterceptingWebView: UIViewRepresentable {
                 return true
             }
             switch AnixartLinkRouter.resolve(url) {
-            case .route, .tab, .hashtag, .catalogFilter, .achievementClaim:
+            case .route, .tab, .hashtag, .catalogFilter, .achievementClaim, .qrAuth:
                 return true
             case .external, .ignore:
                 return false
