@@ -116,16 +116,27 @@ final class BackgroundRefreshManager: NSObject, UNUserNotificationCenterDelegate
 
     func syncForegroundUnreadCount(
         _ count: Int,
-        container: AnixraSharedContainer = .shared
+        container: AnixraSharedContainer = .shared,
+        syncSystemBadge: Bool = true
     ) {
+        let clamped = max(0, count)
         var state = container.read(
             BackgroundNotificationState.self,
             from: .background,
             fileName: Self.stateFileName
         ) ?? BackgroundNotificationState()
-        state.lastNotifiedUnreadCount = max(0, count)
+        state.lastNotifiedUnreadCount = clamped
         state.lastCheckedAt = Date()
         container.write(state, to: .background, fileName: Self.stateFileName)
+
+        guard syncSystemBadge else { return }
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            try? await center.setBadgeCount(clamped)
+            if clamped == 0 {
+                center.removeAllDeliveredNotifications()
+            }
+        }
     }
 
     func runBackgroundCheck(container: AnixraSharedContainer = .shared) async -> Bool {
@@ -153,6 +164,10 @@ final class BackgroundRefreshManager: NSObject, UNUserNotificationCenterDelegate
                 container.write(state, to: .background, fileName: Self.stateFileName)
                 if let count = shouldAlert {
                     await postUnreadNotification(count: count)
+                } else if response.count == 0 {
+                    let center = UNUserNotificationCenter.current()
+                    try? await center.setBadgeCount(0)
+                    center.removeAllDeliveredNotifications()
                 }
             }
         }

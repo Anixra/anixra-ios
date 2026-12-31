@@ -211,6 +211,9 @@ final class AppEnvironment {
             Task { await playback?.watchSync.clear() }
         }
         self.notifications = NotificationBadgeStore(api: api, account: session)
+        self.notifications.onUnreadChanged = { count in
+            BackgroundRefreshManager.shared.syncForegroundUnreadCount(count)
+        }
         self.bulletins = BulletinStore(api: api)
         Task {
             try? await api.refreshMirrors()

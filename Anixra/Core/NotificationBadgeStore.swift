@@ -9,6 +9,7 @@ import Foundation
 @MainActor
 final class NotificationBadgeStore {
     private(set) var unread = 0
+    @ObservationIgnored var onUnreadChanged: (@MainActor (Int) -> Void)?
 
     private let api: any NotificationsAPI
     private let account: any AccountStateProviding
@@ -22,6 +23,7 @@ final class NotificationBadgeStore {
     func refresh() async {
         guard account.isSignedIn else {
             unread = 0
+            onUnreadChanged?(0)
             return
         }
         generation += 1
@@ -33,6 +35,7 @@ final class NotificationBadgeStore {
             }
             guard self.generation == generation else { return }
             unread = max(0, response.count)
+            onUnreadChanged?(unread)
         } catch {
             // Keep the previous count; the bell is not an error surface.
         }
@@ -43,10 +46,12 @@ final class NotificationBadgeStore {
     func clear() {
         generation += 1
         unread = 0
+        onUnreadChanged?(0)
     }
 
     func decrementUnread() {
         unread = max(0, unread - 1)
+        onUnreadChanged?(unread)
     }
 }
 

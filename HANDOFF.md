@@ -1,6 +1,6 @@
-# HANDOFF — Anixra (iOS 26+, Этап 22.1: полировка плеера по фидбеку с устройства)
+# HANDOFF — Anixra (iOS 26+, Этап 22.2: автопрочтение уведомлений и сброс бейджа iOS)
 
-- **Дата / ветка:** 31.12.2026 / `main` (после зелёных Этапа 21 `80fe6ad` / CI `52967183380` и Этапа 22 `a76d709` / CI `52970994082`).
+- **Дата / ветка:** 31.12.2026 / `main` (после зелёного Этапа 22.1 `27d7334`, CI `52985887070`).
 - **Версия API:** **Anixart 11.3 (`versionCode = 26122809`, `AnixartApp/11.3-26122809`)**.
 - **Агентная среда:** `AGENTS.md`, `docs/ENGINEERING_NOTES.md`, `.agents/skills/*` (`anixra-ios26-ui`, `anixra-api-apk`, `anixra-ci-release`).
 
@@ -49,12 +49,18 @@
     - Подключено на старте и при возврате в foreground (`AnixraApp`), в pull-to-refresh и при входе на Главной (`HomeView`), в `BookmarksView.load(...)` и в `ReleaseDetailViewModel.load(...)`.
     - Юнит-тесты в `AnixraTests/Stage21HistorySyncTests.swift`.
 
-12. **Этап 22 / 22.1 — Нативный Liquid Glass редизайн и полировка плеера (`a76d709`, CI `52970994082`):**
+12. **Этап 22 / 22.1 — Нативный Liquid Glass редизайн и полировка плеера (`a76d709`, `27d7334`, CI `52985887070`):**
     - Контролы и оверлеи переведены на `GlassEffectContainer`, `.glassEffect(...)`, `.buttonStyle(.glass)` / `.buttonStyle(.glassProminent)`, `.contentTransition(.symbolEffect(.replace))`, с явным белым контрастом текста.
     - Время вынесено впритык над крупной полосой прогресса (`7 → 12 pt`) с Liquid Glass капсулой-линзой прокрутчика и скорректированным смещением storyboard-превью.
     - Симметричный центральный ряд `⏮ [↺N] [⏸] [↻N] ⏭` в портрете и ландшафте; ручной пропуск перенесён вниз компактной капсулой `⏩ +Nс` и скрывается, если у серии есть размеченные сегменты.
     - Вместо тяжёлой панели настроек в верхней капсуле нативное `Menu` (Скорость, Таймер сна, Субтитры, `Toggle` автопропуска/автоперехода, Системный и Веб-плеер) + inline-бейджи активной скорости/таймера; Источник и Качество — inline `Menu` прямо на чипах.
     - Затемнение под боковой панелью вынесено на отдельный `.transition(.opacity)` слой в `AnixraPlayerView` (больше не выезжает «заслонкой»); блокировка перенесена в правый нижний угол без скрима и автоскрывается через 2.5 с.
+
+13. **Этап 22.2 — Автопрочтение уведомлений и синхронизация наклейки (badge) iOS:**
+    - `BackgroundRefreshManager.syncForegroundUnreadCount` и `runBackgroundCheck` синхронизируют системный `UNUserNotificationCenter.current().setBadgeCount(...)` и очищают доставленные уведомления при нуле непрочитанных.
+    - `NotificationBadgeStore.onUnreadChanged` подключён в `AppEnvironment` к `syncForegroundUnreadCount`.
+    - `NotificationsView` / `NotificationsViewModel.markReadSilently()`: автоотметка прочитанным через 2 с после открытия списка, при тапе по любому уведомлению и при выходе с экрана; `.indigo` на экране входа заменён на `Color.accentColor`.
+    - Юнит-тесты в `AnixraTests/Stage22NotificationReadAndBadgeTests.swift`.
 
 ## Осознанные исключения (не планируются)
 

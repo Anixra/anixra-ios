@@ -19,8 +19,13 @@ final class NotificationsViewModel {
     private(set) var hasMore = false
     private(set) var filter: NotificationFilter
 
+    var hasUnread: Bool {
+        entries.contains(where: \.isNew)
+    }
+
     private var nextPage = 0
     private var generation = 0
+    @ObservationIgnored private var isMarkingRead = false
     private let api: any NotificationsAPI
 
     init(api: any NotificationsAPI, filter: NotificationFilter = .all) {
@@ -119,6 +124,24 @@ final class NotificationsViewModel {
             return nil
         } catch {
             return descriptiveMessage(for: error)
+        }
+    }
+
+    func markReadSilently() async -> Bool {
+        guard !isMarkingRead else { return false }
+        isMarkingRead = true
+        defer { isMarkingRead = false }
+        let api = self.api
+        do {
+            _ = try await withTimeout(seconds: 20) {
+                try await api.markNotificationsRead()
+            }
+            for index in entries.indices {
+                entries[index].isNew = false
+            }
+            return true
+        } catch {
+            return false
         }
     }
 
@@ -227,6 +250,7 @@ struct NotificationsView: View {
     @State private var authMode: AuthMode?
     @State private var confirmClearAll = false
     @State private var expandedStackIDs: Set<String> = []
+    @State private var autoReadTask: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -243,9 +267,21 @@ struct NotificationsView: View {
                 model = NotificationsViewModel(api: environment.api)
                 await model?.load()
                 await environment.notifications.refresh()
+                scheduleAutoMarkRead()
             }
         }
-        .refreshable { await model?.load(refresh: true) }
+        .refreshable {
+            await model?.load(refresh: true)
+            await environment.notifications.refresh()
+            scheduleAutoMarkRead()
+        }
+        .onDisappear {
+            autoReadTask?.cancel()
+            autoReadTask = nil
+            if model?.hasUnread == true || environment.notifications.unread > 0 {
+                Task { await markReadSilently() }
+            }
+        }
         .onChange(of: environment.session.isSignedIn) { _, _ in
             Task {
                 await model?.load(refresh: true)
@@ -343,6 +379,10 @@ struct NotificationsView: View {
                     let isLastGroup = group.id == groups.last?.id
 
                     row(group.primary)
+                        .simultaneousGesture(TapGesture().onEnded {
+                            autoReadTask?.cancel()
+                            Task { await markReadSilently() }
+                        })
                         .contextMenu {
                             Button(role: .destructive) {
                                 Task { await deleteNotification(group.primary) }
@@ -394,6 +434,10 @@ struct NotificationsView: View {
                                 Divider().padding(.leading, 94)
                                 row(extra)
                                     .padding(.leading, 18)
+                                    .simultaneousGesture(TapGesture().onEnded {
+                                        autoReadTask?.cancel()
+                                        Task { await markReadSilently() }
+                                    })
                                     .contextMenu {
                                         Button(role: .destructive) {
                                             Task { await deleteNotification(extra) }
@@ -489,7 +533,7 @@ struct NotificationsView: View {
     private var signInCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "bell.badge.fill").font(.title2).foregroundStyle(.indigo)
+                Image(systemName: "bell.badge.fill").font(.title2).foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Войдите, чтобы видеть уведомления").font(.headline)
                     Text("Сервер отдаёт уведомления только аккаунту: у гостя их нет.")
@@ -524,12 +568,30 @@ struct NotificationsView: View {
 
     private func markAllRead() async {
         guard let model else { return }
+        autoReadTask?.cancel()
         if let error = await model.markAllRead() {
             environment.toast.error(error)
             return
         }
         environment.notifications.clear()
         environment.toast.success("Все уведомления отмечены прочитанными")
+    }
+
+    private func scheduleAutoMarkRead() {
+        autoReadTask?.cancel()
+        guard model?.hasUnread == true || environment.notifications.unread > 0 else { return }
+        autoReadTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            await markReadSilently()
+        }
+    }
+
+    private func markReadSilently() async {
+        guard let model, model.hasUnread || environment.notifications.unread > 0 else { return }
+        if await model.markReadSilently() {
+            environment.notifications.clear()
+        }
     }
 
     private func deleteNotification(_ entry: NotificationEntry) async {
