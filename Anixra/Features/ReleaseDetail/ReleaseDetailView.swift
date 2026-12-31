@@ -598,6 +598,7 @@ struct ReleaseDetailView: View {
                                 proxy.scrollTo(commentsAnchorID, anchor: .top)
                             }
                         }
+                        releaseNoteCard(release)
                         descriptionAndGenres(release)
                         screenshots(release)
                         videosSection
@@ -869,7 +870,12 @@ struct ReleaseDetailView: View {
             } else if canDirectWatch {
                 HStack(spacing: 0) {
                     Button {
-                        openPlayback(release, preferredEpisode: resumeEpisode, forceAllowThirdParty: access != .available)
+                        if let resumeEpisode {
+                            openPlayback(release, preferredEpisode: resumeEpisode, forceAllowThirdParty: access != .available)
+                        } else {
+                            AnixraHaptics.sheetPresent()
+                            showsEpisodes = true
+                        }
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "play.fill")
@@ -1139,6 +1145,53 @@ struct ReleaseDetailView: View {
             } catch {
                 bookmarkError = "Сохранено локально. Сервер: \(error.localizedDescription)"
             }
+        }
+    }
+
+    // MARK: - Release Note Banner
+
+    @ViewBuilder
+    private func releaseNoteCard(_ release: AnimeRelease) -> some View {
+        if let note = release.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
+            let customBgHex = colorScheme == .dark
+                ? release.noteBackgroundColorDark
+                : release.noteBackgroundColorLight
+            let customTextHex = colorScheme == .dark
+                ? release.noteTextColorDark
+                : release.noteTextColorLight
+            let customBg = customBgHex.flatMap(AppearancePreferences.color(fromHex:))
+            let customText = customTextHex.flatMap(AppearancePreferences.color(fromHex:))
+
+            let card = HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "info.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(customText ?? Color.accentColor)
+                    .padding(.top, 1)
+                Text(note)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(customText ?? .primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+
+            Group {
+                if let customBg {
+                    card
+                        .background(customBg, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke((customText ?? .primary).opacity(0.14), lineWidth: 0.7)
+                        }
+                } else {
+                    card
+                        .anixraCardSurface(cornerRadius: 16)
+                }
+            }
+            .padding(.horizontal, 16)
+            .accessibilityElement(children: .combine)
         }
     }
 

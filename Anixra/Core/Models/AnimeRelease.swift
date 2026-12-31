@@ -125,6 +125,20 @@ struct EpisodeUpdate: Codable, Sendable, Hashable {
         let parts = [ep, right].filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
+
+    func isRecent(relativeTo now: Date = Date()) -> Bool {
+        guard date > 0 else { return false }
+        let seconds = abs(now.timeIntervalSince1970 - Double(date))
+        return seconds <= 14 * 86_400
+    }
+
+    func matchesDubber(_ dubber: Dubber, now: Date = Date()) -> Bool {
+        typeId > 0 && typeId == dubber.id && isRecent(relativeTo: now)
+    }
+
+    func matchesSource(_ source: VideoSource, now: Date = Date()) -> Bool {
+        sourceId > 0 && sourceId == source.id && isRecent(relativeTo: now)
+    }
 }
 
 struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
@@ -143,6 +157,10 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
     var director: String?
     var description: String
     var note: String?
+    var noteBackgroundColorLight: String? = nil
+    var noteTextColorLight: String? = nil
+    var noteBackgroundColorDark: String? = nil
+    var noteTextColorDark: String? = nil
     var category: ReleaseCategory?
     var status: ReleaseStatus?
     var statusId: Int
@@ -284,6 +302,10 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         case titleRu = "title_ru"
         case titleOriginal = "title_original"
         case titleAlt = "title_alt"
+        case noteBackgroundColorLight = "note_background_color_light"
+        case noteTextColorLight = "note_text_color_light"
+        case noteBackgroundColorDark = "note_background_color_dark"
+        case noteTextColorDark = "note_text_color_dark"
         case year, statusId = "status_id"
         case voteCount = "vote_count"
         case favoritesCount = "favorites_count"
@@ -407,6 +429,10 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         director = try? c.decodeIfPresent(String.self, forKey: .director)
         description = c.decodeLossyString(forKey: .description)
         note = try? c.decodeIfPresent(String.self, forKey: .note)
+        noteBackgroundColorLight = try? c.decodeIfPresent(String.self, forKey: .noteBackgroundColorLight)
+        noteTextColorLight = try? c.decodeIfPresent(String.self, forKey: .noteTextColorLight)
+        noteBackgroundColorDark = try? c.decodeIfPresent(String.self, forKey: .noteBackgroundColorDark)
+        noteTextColorDark = try? c.decodeIfPresent(String.self, forKey: .noteTextColorDark)
         category = try? c.decodeIfPresent(ReleaseCategory.self, forKey: .category)
         status = try? c.decodeIfPresent(ReleaseStatus.self, forKey: .status)
         statusId = c.decodeLossyInt(forKey: .statusId)
@@ -478,6 +504,10 @@ struct AnimeRelease: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(director, forKey: .director)
         try c.encode(description, forKey: .description)
         try c.encodeIfPresent(note, forKey: .note)
+        try c.encodeIfPresent(noteBackgroundColorLight, forKey: .noteBackgroundColorLight)
+        try c.encodeIfPresent(noteTextColorLight, forKey: .noteTextColorLight)
+        try c.encodeIfPresent(noteBackgroundColorDark, forKey: .noteBackgroundColorDark)
+        try c.encodeIfPresent(noteTextColorDark, forKey: .noteTextColorDark)
         try c.encodeIfPresent(category, forKey: .category)
         try c.encodeIfPresent(status, forKey: .status)
         try c.encode(statusId, forKey: .statusId)

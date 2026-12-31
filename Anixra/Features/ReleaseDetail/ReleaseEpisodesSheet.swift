@@ -218,6 +218,7 @@ struct ReleaseEpisodesSheet: View {
     @State private var hiddenStudioIDs: Set<Int> = []
     @State private var isBatchDownloading = false
     @State private var reportingEpisode: Episode?
+    @State private var showsEpisodeUpdates = false
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
@@ -246,6 +247,14 @@ struct ReleaseEpisodesSheet: View {
                             Image(systemName: "arrow.clockwise")
                         }
                         .accessibilityLabel("Обновить список серий")
+
+                        Button {
+                            AnixraHaptics.sheetPresent()
+                            showsEpisodeUpdates = true
+                        } label: {
+                            Image(systemName: "clock.arrow.circlepath")
+                        }
+                        .accessibilityLabel("История обновлений серий")
 
                         if let model, model.phase == .loaded {
                             sheetActionsMenu(model)
@@ -296,6 +305,13 @@ struct ReleaseEpisodesSheet: View {
                 releaseID: release.id,
                 sourceID: model?.source?.id ?? episode.sourceId,
                 episode: episode
+            )
+            .environment(environment)
+        }
+        .sheet(isPresented: $showsEpisodeUpdates) {
+            ReleaseEpisodeUpdatesSheet(
+                releaseID: release.id,
+                releaseTitle: release.title
             )
             .environment(environment)
         }
@@ -371,94 +387,288 @@ struct ReleaseEpisodesSheet: View {
     @ViewBuilder
     private func selectorsBar(_ model: ReleaseEpisodesViewModel) -> some View {
         let groups = PlaybackSelectionPolicy.partitionedDubbers(model.dubbers)
-        let showVoiceovers = kindFilter == .all || kindFilter == .voiceovers
-        let showSubtitles = kindFilter == .all || kindFilter == .subtitles
-        VStack(alignment: .leading, spacing: 10) {
+        let visibleDubbers = filteredDubbers(groups: groups, all: model.dubbers)
+
+        VStack(alignment: .leading, spacing: 12) {
             if !groups.voiceovers.isEmpty && !groups.subtitles.isEmpty {
                 dubberKindFilterBar(groups: groups, model: model)
             }
 
             if !model.dubbers.isEmpty {
-                Menu {
-                    if showVoiceovers && !groups.voiceovers.isEmpty {
-                        Section("Озвучки (\(groups.voiceovers.count))") {
-                            ForEach(groups.voiceovers) { item in
-                                dubberMenuRow(item, model: model)
-                            }
-                        }
-                    }
-                    if showSubtitles && !groups.subtitles.isEmpty {
-                        Section("Субтитры (\(groups.subtitles.count))") {
-                            ForEach(groups.subtitles) { item in
-                                dubberMenuRow(item, model: model)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: model.dubber.map(PlaybackSelectionPolicy.isSubtitle) == true ? "captions.bubble" : "waveform")
-                            .foregroundStyle(Color.accentColor)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(dubberPickerSubtitle(groups: groups, current: model.dubber))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        HStack(spacing: 5) {
-                            if model.dubber?.pinned == true {
-                                Image(systemName: "pin.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(Color.accentColor)
-                            }
-                            Text(model.dubber?.name ?? "Выбрать озвучку")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                        }
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .anixraCardSurface(cornerRadius: 12)
-                }
-                .buttonStyle(.plain)
+                dubberSelectorSection(model: model, groups: groups, visibleDubbers: visibleDubbers)
             }
 
-            if model.sources.count > 1 {
+            if !model.sources.isEmpty {
+                sourcesSelectorRow(model)
+            }
+        }
+    }
+
+    private func filteredDubbers(
+        groups: (voiceovers: [Dubber], subtitles: [Dubber]),
+        all: [Dubber]
+    ) -> [Dubber] {
+        switch kindFilter {
+        case .all: all
+        case .voiceovers: groups.voiceovers
+        case .subtitles: groups.subtitles
+        }
+    }
+
+    private func dubberSelectorSection(
+        model: ReleaseEpisodesViewModel,
+        groups: (voiceovers: [Dubber], subtitles: [Dubber]),
+        visibleDubbers: [Dubber]
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(dubberPickerSubtitle(groups: groups, current: model.dubber))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if model.dubbers.count > 1 {
+                    dubberJumpMenu(model: model, groups: groups)
+                }
+            }
+
+            ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(model.sources) { item in
-                            let selected = item.id == model.source?.id
-                            Button {
-                                environment.playback.preferences.setPreferredSource(item.id, for: release.id)
-                                Task { await model.selectSource(item) }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "play.tv")
-                                        .font(.caption2)
-                                    Text(
-                                        item.episodesCount > 0
-                                            ? "\(item.name) · \(item.episodesCount)"
-                                            : item.name
-                                    )
-                                    .font(.caption.weight(.semibold))
-                                }
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 7)
-                                .foregroundStyle(selected ? .white : .primary)
-                                .background(
-                                    selected ? Color.accentColor : Color(uiColor: .secondarySystemFill),
-                                    in: Capsule()
-                                )
-                            }
-                            .buttonStyle(.plain)
+                    HStack(spacing: 10) {
+                        ForEach(visibleDubbers) { item in
+                            dubberCard(item, model: model)
+                                .id(item.id)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .onAppear {
+                    if let currentID = model.dubber?.id,
+                       visibleDubbers.contains(where: { $0.id == currentID }) {
+                        proxy.scrollTo(currentID, anchor: .center)
+                    }
+                }
+                .onChange(of: model.dubber?.id) { _, newID in
+                    if let newID, visibleDubbers.contains(where: { $0.id == newID }) {
+                        withAnimation(.snappy) {
+                            proxy.scrollTo(newID, anchor: .center)
                         }
                     }
                 }
             }
         }
+    }
+
+    private func dubberJumpMenu(
+        model: ReleaseEpisodesViewModel,
+        groups: (voiceovers: [Dubber], subtitles: [Dubber])
+    ) -> some View {
+        let showVoiceovers = kindFilter == .all || kindFilter == .voiceovers
+        let showSubtitles = kindFilter == .all || kindFilter == .subtitles
+        return Menu {
+            if showVoiceovers && !groups.voiceovers.isEmpty {
+                Section("Озвучки (\(groups.voiceovers.count))") {
+                    ForEach(groups.voiceovers) { item in
+                        dubberMenuRow(item, model: model)
+                    }
+                }
+            }
+            if showSubtitles && !groups.subtitles.isEmpty {
+                Section("Субтитры (\(groups.subtitles.count))") {
+                    ForEach(groups.subtitles) { item in
+                        dubberMenuRow(item, model: model)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text("Все (\(model.dubbers.count))")
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Color.accentColor)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func dubberCard(_ item: Dubber, model: ReleaseEpisodesViewModel) -> some View {
+        let selected = item.id == model.dubber?.id
+        let isSub = PlaybackSelectionPolicy.isSubtitle(item)
+        let isNew = release.episodeLastUpdate?.matchesDubber(item) == true
+        let quality = item.qualityBadge
+
+        return Button {
+            AnixraHaptics.selection()
+            environment.playback.preferences.setPreferredDubber(item.id, for: release.id)
+            Task { await model.selectDubber(item) }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    dubberAvatar(item, isSub: isSub)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            if item.pinned {
+                                Image(systemName: "pin.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            Text(item.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+                        Text(dubberMetaText(item))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                if quality != nil || isNew || isSub {
+                    HStack(spacing: 4) {
+                        if let quality {
+                            compactBadgePill(quality, tint: .blue, filled: false)
+                        }
+                        if isNew {
+                            compactBadgePill("НОВИНКА", tint: .green, filled: true)
+                        }
+                        if isSub {
+                            compactBadgePill("СУБТИТРЫ", tint: .secondary, filled: false)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .frame(minWidth: 166, maxWidth: 230, alignment: .leading)
+            .background(
+                selected ? Color.accentColor.opacity(0.14) : Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(
+                        selected ? Color.accentColor : Color(uiColor: .separator).opacity(0.35),
+                        lineWidth: selected ? 1.5 : 0.7
+                    )
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func dubberAvatar(_ item: Dubber, isSub: Bool) -> some View {
+        if let raw = item.icon?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty,
+           let url = URL(string: raw) {
+            PosterImage(url: url)
+                .frame(width: 28, height: 28)
+                .clipShape(Circle())
+                .overlay {
+                    Circle().stroke(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+                }
+        } else {
+            Image(systemName: isSub ? "captions.bubble.fill" : "waveform")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 28, height: 28)
+                .background(Color.accentColor.opacity(0.14), in: Circle())
+        }
+    }
+
+    private func dubberMetaText(_ item: Dubber) -> String {
+        var parts: [String] = []
+        if item.episodesCount > 0 {
+            parts.append(RussianPlural.episodes(item.episodesCount))
+        }
+        if item.viewCount > 0 {
+            parts.append(ReleaseDetailViewModel.compactCount(item.viewCount))
+        }
+        return parts.isEmpty ? "Доступно" : parts.joined(separator: " · ")
+    }
+
+    private func compactBadgePill(_ text: String, tint: Color, filled: Bool) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(filled ? .white : tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(
+                filled ? tint : tint.opacity(0.16),
+                in: Capsule()
+            )
+            .lineLimit(1)
+    }
+
+    private func sourcesSelectorRow(_ model: ReleaseEpisodesViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(model.sources.count > 1 ? "Источник (\(model.sources.count))" : "Источник")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(model.sources) { item in
+                        sourceChip(item, model: model)
+                    }
+                }
+            }
+        }
+    }
+
+    private func sourceChip(_ item: VideoSource, model: ReleaseEpisodesViewModel) -> some View {
+        let selected = item.id == model.source?.id
+        let isNew = release.episodeLastUpdate?.matchesSource(item) == true
+        let quality = item.qualityBadge
+        return Button {
+            AnixraHaptics.selection()
+            environment.playback.preferences.setPreferredSource(item.id, for: release.id)
+            Task { await model.selectSource(item) }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "play.tv")
+                    .font(.caption2)
+                Text(
+                    item.episodesCount > 0
+                        ? "\(item.name) · \(item.episodesCount)"
+                        : item.name
+                )
+                .font(.caption.weight(.semibold))
+                if let quality {
+                    Text(quality)
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            selected ? Color.white.opacity(0.24) : Color.blue.opacity(0.18),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(selected ? .white : .blue)
+                }
+                if isNew {
+                    Text("НОВИНКА")
+                        .font(.system(size: 9, weight: .bold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            selected ? Color.white.opacity(0.24) : Color.green.opacity(0.20),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(selected ? .white : .green)
+                }
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .foregroundStyle(selected ? .white : .primary)
+            .background(
+                selected ? Color.accentColor : Color(uiColor: .secondarySystemFill),
+                in: Capsule()
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func dubberKindFilterBar(
@@ -825,6 +1035,18 @@ struct ReleaseEpisodesSheet: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(7)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let quality = episode.qualityBadge {
+                        Text(quality)
+                            .font(.system(size: 10, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(.black.opacity(0.55), in: Capsule())
+                            .padding(8)
                             .accessibilityHidden(true)
                     }
                 }

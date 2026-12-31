@@ -1,6 +1,6 @@
-# HANDOFF — Anixra (iOS 26+, Этап 23: встроенный QR-сканер и подтверждение входа на ТВ/других устройствах)
+# HANDOFF — Anixra (iOS 26+, Этап 24: карточка заметки релиза, бейджи озвучек/источников/серий и выбор перед первым просмотром)
 
-- **Дата / ветка:** 31.12.2026 / `main` (после Этапа 22.2 `06952dd` / CI `52994951365`).
+- **Дата / ветка:** 31.12.2026 / `main` (после Этапа 23 `9eded8e` / CI `53001846156`).
 - **Версия API:** **Anixart 11.3 (`versionCode = 26122809`, `AnixartApp/11.3-26122809`)**.
 - **Агентная среда:** `AGENTS.md`, `docs/ENGINEERING_NOTES.md`, `.agents/skills/*` (`anixra-ios26-ui`, `anixra-api-apk`, `anixra-ci-release`).
 
@@ -62,12 +62,19 @@
     - `NotificationsView` / `NotificationsViewModel.markReadSilently()`: автоотметка прочитанным через 2 с после открытия списка, при тапе по любому уведомлению и при выходе с экрана; `.indigo` на экране входа заменён на `Color.accentColor`.
     - Юнит-тесты в `AnixraTests/Stage22NotificationReadAndBadgeTests.swift`.
 
-14. **Этап 23 — Встроенный QR-сканер и подтверждение входа по QR (`AuthApi.java` APK 11.3):**
+14. **Этап 23 — Встроенный QR-сканер и подтверждение входа по QR (`AuthApi.java` APK 11.3, `9eded8e`, CI `53001846156`):**
     - `AnixartAPIClient`: добавлены `openQr(key:)`, `confirmQr(key:pin:)`, `declineQr(key:)` (`POST auth/qr/open|confirm|decline`); в `QrAuthResponse` добавлены `device` и `countryCode` (`country_code`).
     - `AnixartLinkRouter`: добавлен `case qrAuth(String)` (`/sign-in/qr?key=...` на `anixart-app.com`, `anixart://`, `anixra://`) и фильтр `isAllowedQrTarget(_:)`.
     - `QrScannerSheet` (камера `AVCaptureSession` в Swift 6 safe координаторе + «Из буфера» + «Ввести ссылку» + `NSCameraUsageDescription`) и `QrAuthConfirmSheet` (карточка устройства, PIN, подтверждение/отклонение с обработкой кодов 2–6).
     - Кнопка «Войти на другом устройстве (QR)» в `SettingsView` → `Аккаунт`.
     - Юнит-тесты в `AnixraTests/Stage23QrScannerAndAuthTests.swift`.
+
+15. **Этап 24 — Карточка заметки релиза, бейджи качества/новинки и визуальный выбор при первом просмотре:**
+    - `Episode.swift`: добавлен `Episode.qualityBadgeLabel(for:)` (`1 → "1080p"`, `2 → "2K"`, `3 → "4K"`, иначе `nil`, по APK 11.3 `QualityBadge.java`) и computed `qualityBadge` на `Dubber`, `VideoSource`, `Episode`.
+    - `AnimeRelease.swift` и `AppearancePreferences.swift`: декодирование/кодирование `note_background_color_light`, `note_text_color_light`, `note_background_color_dark`, `note_text_color_dark`, поддержка `#AARRGGBB` в `color(fromHex:)`, и `EpisodeUpdate.matchesDubber(_:now:)` / `matchesSource(_:now:)` (окно 14 дней).
+    - `ReleaseDetailView.swift`: добавлена карточка `releaseNoteCard` прямо под блоком кнопок действий (с цветами API или `.anixraCardSurface`); при первом просмотре («Смотреть», `resumeEpisode == nil`) открывается обновлённый `ReleaseEpisodesSheet`, при продолжении («Продолжить») — прямой запуск воспроизведения в 1 тап. `ReleaseStreamingPlatformsSheet` сохранён для потенциального релиза в App Store.
+    - `ReleaseEpisodesSheet.swift`: кнопка истории обновлений (`clock.arrow.circlepath` → существующий `ReleaseEpisodeUpdatesSheet`), горизонтальная лента видимых карточек озвучек (аватар студии, `qualityBadge`, `НОВИНКА`, `СУБТИТРЫ`, кол-во серий и просмотров) + `Menu` «Все (N)», строка источников (показывается всегда) с `qualityBadge` и `НОВИНКА`, а также `qualityBadge` на карточке серии.
+    - Юнит-тесты в `AnixraTests/Stage24ReleaseNoteAndSelectionTests.swift`.
 
 ## Осознанные исключения (не планируются)
 

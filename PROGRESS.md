@@ -497,6 +497,11 @@
 - [x] **API и роутинг (`ApiTypes.swift`, `AnixartAPIClient.swift`, `AnixartLinkRouter.swift`, `AppRouter.swift`, `AppEnvironment.swift`, `AnixraApp.swift`, `Info.plist`):** добавлены `device`/`country_code` в `QrAuthResponse`, эндпоинты `auth/qr/open|confirm|decline` (APK 11.3), `case qrAuth(String)`, `isAllowedQrTarget(_:)`, `QrAuthPrompt` и `NSCameraUsageDescription`.
 - [x] **UI (`QrScannerAndConfirmSheet.swift`, `SettingsView.swift`):** `QrScannerSheet` (камера `AVCaptureSession` с фильтрацией только ссылок Anixart/Anixra, вставка из буфера и ручной ввод) и `QrAuthConfirmSheet` (инфо об устройстве, PIN, подтверждение/отклонение, коды 2–6). Юнит-тесты в `Stage23QrScannerAndAuthTests.swift`.
 
+## Anixra 2.17 — Этап 24 (Заметка релиза, бейджи озвучек/источников/серий и выбор перед первым просмотром)
+
+- [x] **Модели и парсинг (`Episode.swift`, `AnimeRelease.swift`, `AppearancePreferences.swift`):** `Episode.qualityBadgeLabel(for:)` (`1 → "1080p"`, `2 → "2K"`, `3 → "4K"`) и `qualityBadge` на `Dubber`/`VideoSource`/`Episode`; опциональные `note_*_color_*` на `AnimeRelease` и `#AARRGGBB` в `color(fromHex:)`; `EpisodeUpdate.matchesDubber(_:now:)` / `matchesSource(_:now:)` для плашки «НОВИНКА».
+- [x] **UI (`ReleaseDetailView.swift`, `ReleaseEpisodesSheet.swift`):** карточка `releaseNoteCard` под кнопками действий; первый тап по «Смотреть» (`resumeEpisode == nil`) открывает обновлённый `ReleaseEpisodesSheet` (а «Продолжить» оставляет 1-тап запуск); `ReleaseStreamingPlatformsSheet` сохранён. В шите серий — кнопка `clock.arrow.circlepath` → `ReleaseEpisodeUpdatesSheet`, горизонтальная лента карточек озвучек (иконка студии, `1080p`/`2K`/`4K`, `НОВИНКА`, `СУБТИТРЫ`, серии и просмотры) + `Menu` «Все (N)», строка источников с бейджами (видна даже для 1 источника) и `qualityBadge` на карточке серии. Юнит-тесты в `Stage24ReleaseNoteAndSelectionTests.swift`.
+
 
 
 

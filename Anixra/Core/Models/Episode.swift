@@ -12,6 +12,8 @@ struct Dubber: Codable, Sendable, Hashable, Identifiable {
     var pinned: Bool
     var quality: Int
 
+    var qualityBadge: String? { Episode.qualityBadgeLabel(for: quality) }
+
     enum CodingKeys: String, CodingKey {
         case id, name, icon, workers, pinned, quality
         case isSub = "is_sub"
@@ -69,6 +71,8 @@ struct VideoSource: Codable, Sendable, Hashable, Identifiable {
     var quality: Int
     var isDownloadDisabled: Bool?
     var downloadSpeedLimit: Int?
+
+    var qualityBadge: String? { Episode.qualityBadgeLabel(for: quality) }
 
     enum CodingKeys: String, CodingKey {
         case id, type, name, quality
@@ -128,6 +132,18 @@ struct Episode: Codable, Sendable, Hashable, Identifiable {
     var isFiller: Bool
     var isWatched: Bool
     var segments: [String: EpisodeSegment]? = nil
+
+    var qualityBadge: String? { Self.qualityBadgeLabel(for: quality) }
+
+    /// Matches APK 11.3 `QualityBadge.java`: 1 = 1080p, 2 = 2K, 3 = 4K.
+    nonisolated static func qualityBadgeLabel(for quality: Int) -> String? {
+        switch quality {
+        case 1: "1080p"
+        case 2: "2K"
+        case 3: "4K"
+        default: nil
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
         case releaseId, sourceId, position, name, url, iframe, addedDate, quality

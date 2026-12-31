@@ -176,10 +176,22 @@ final class AppearancePreferences {
 
     nonisolated static func color(fromHex hex: String) -> Color? {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        guard cleaned.count == 6, let value = UInt64(cleaned, radix: 16) else { return nil }
-        let r = Double((value >> 16) & 0xFF) / 255.0
-        let g = Double((value >> 8) & 0xFF) / 255.0
-        let b = Double(value & 0xFF) / 255.0
-        return Color(red: r, green: g, blue: b)
+        guard let value = UInt64(cleaned, radix: 16) else { return nil }
+        switch cleaned.count {
+        case 6:
+            let r = Double((value >> 16) & 0xFF) / 255.0
+            let g = Double((value >> 8) & 0xFF) / 255.0
+            let b = Double(value & 0xFF) / 255.0
+            return Color(red: r, green: g, blue: b)
+        case 8:
+            // Android hex format: #AARRGGBB
+            let a = Double((value >> 24) & 0xFF) / 255.0
+            let r = Double((value >> 16) & 0xFF) / 255.0
+            let g = Double((value >> 8) & 0xFF) / 255.0
+            let b = Double(value & 0xFF) / 255.0
+            return Color(red: r, green: g, blue: b, opacity: a)
+        default:
+            return nil
+        }
     }
 }
