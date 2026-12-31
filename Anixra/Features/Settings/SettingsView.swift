@@ -16,6 +16,7 @@ enum AuthMode: Int, Identifiable {
 struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var showsProfileEdit = false
+    @State private var showsQrScanner = false
 
     var body: some View {
         Form {
@@ -36,12 +37,24 @@ struct SettingsView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
+
+                    Button {
+                        AnixraHaptics.sheetPresent()
+                        showsQrScanner = true
+                    } label: {
+                        Label("Войти на другом устройстве (QR)", systemImage: "qrcode.viewfinder")
+                            .foregroundStyle(.primary)
+                    }
                 }
                 .sheet(isPresented: $showsProfileEdit) {
                     ProfileEditView(initialLogin: profile.login, initialStatus: "") {
                         // Refreshed on return
                     }
                     .environment(environment)
+                }
+                .sheet(isPresented: $showsQrScanner) {
+                    QrScannerSheet()
+                        .environment(environment)
                 }
             }
 

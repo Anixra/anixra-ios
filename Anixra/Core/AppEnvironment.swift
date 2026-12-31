@@ -377,6 +377,9 @@ final class AppEnvironment {
         case .achievementClaim(let code):
             router.pendingAchievementClaim = AchievementClaimPrompt(code: code)
             return .handled
+        case .qrAuth(let key):
+            router.pendingQrAuth = QrAuthPrompt(key: key)
+            return .handled
         case .external(let externalURL):
             router.pendingExternalURL = externalURL
             return .handled

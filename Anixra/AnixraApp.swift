@@ -343,6 +343,10 @@ struct RootTabView: View {
             ProfileBadgeClaimSheet(initialCode: prompt.code) {}
                 .environment(environment)
         }
+        .sheet(item: $router.pendingQrAuth) { prompt in
+            QrAuthConfirmSheet(qrKey: prompt.key)
+                .environment(environment)
+        }
         // One place owns the theme, and it is a real view body so a change in
         // Settings re-renders immediately. `nil` keeps the system choice; an
         // explicit value overrides it for every screen, tabs and sheets alike.

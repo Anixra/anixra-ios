@@ -492,6 +492,11 @@
 - [x] **Наклейка (badge) на иконке (`BackgroundRefreshManager.swift`, `NotificationBadgeStore.swift`, `AppEnvironment.swift`):** синхронизация `UNUserNotificationCenter.current().setBadgeCount(...)` через `onUnreadChanged` при каждом обновлении, уменьшении, очистке или выходе из аккаунта; удаление доставленных уведомлений при нуле непрочитанных (в том числе в `runBackgroundCheck`).
 - [x] **Автопрочтение (`NotificationsView.swift`):** `markReadSilently()` вызывается через 2 с после открытия списка, при тапе по любому уведомлению (основному и в раскрытой группе) и при уходе с экрана. Юнит-тесты в `Stage22NotificationReadAndBadgeTests.swift`.
 
+## Anixra 2.16 — Этап 23 (Встроенный QR-сканер и вход на телевизоре/других устройствах)
+
+- [x] **API и роутинг (`ApiTypes.swift`, `AnixartAPIClient.swift`, `AnixartLinkRouter.swift`, `AppRouter.swift`, `AppEnvironment.swift`, `AnixraApp.swift`, `Info.plist`):** добавлены `device`/`country_code` в `QrAuthResponse`, эндпоинты `auth/qr/open|confirm|decline` (APK 11.3), `case qrAuth(String)`, `isAllowedQrTarget(_:)`, `QrAuthPrompt` и `NSCameraUsageDescription`.
+- [x] **UI (`QrScannerAndConfirmSheet.swift`, `SettingsView.swift`):** `QrScannerSheet` (камера `AVCaptureSession` с фильтрацией только ссылок Anixart/Anixra, вставка из буфера и ручной ввод) и `QrAuthConfirmSheet` (инфо об устройстве, PIN, подтверждение/отклонение, коды 2–6). Юнит-тесты в `Stage23QrScannerAndAuthTests.swift`.
+
 
 
 

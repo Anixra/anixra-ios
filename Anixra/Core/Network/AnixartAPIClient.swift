@@ -1697,6 +1697,36 @@ actor AnixartAPIClient {
         ))
     }
 
+    func openQr(key: String) async throws -> QrAuthResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "auth/qr/open",
+            body: .form(["key": key]),
+            includesToken: true,
+            allowedCodes: [0, 2, 3, 4, 5, 6]
+        ))
+    }
+
+    func confirmQr(key: String, pin: String) async throws -> QrAuthResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "auth/qr/confirm",
+            body: .form(["key": key, "pin": pin]),
+            includesToken: true,
+            allowedCodes: [0, 2, 3, 4, 5, 6]
+        ))
+    }
+
+    func declineQr(key: String) async throws -> QrAuthResponse {
+        try await send(Endpoint(
+            method: .post,
+            path: "auth/qr/decline",
+            body: .form(["key": key]),
+            includesToken: true,
+            allowedCodes: [0, 2, 3, 4, 5, 6]
+        ))
+    }
+
     private func send<T: Decodable & Sendable>(_ endpoint: Endpoint) async throws -> T {
         do {
             return try await request(endpoint)

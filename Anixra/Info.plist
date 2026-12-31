@@ -38,6 +38,8 @@
 	<string>$(ANIXRA_SENTRY_DSN)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Камера используется для сканирования QR-кодов входа Anixart и ссылок на релизы.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Чтобы сохранять изображения из постов и релизов в вашу медиатеку Фото.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

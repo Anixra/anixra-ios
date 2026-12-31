@@ -1,6 +1,6 @@
-# HANDOFF — Anixra (iOS 26+, Этап 22.2: автопрочтение уведомлений и сброс бейджа iOS)
+# HANDOFF — Anixra (iOS 26+, Этап 23: встроенный QR-сканер и подтверждение входа на ТВ/других устройствах)
 
-- **Дата / ветка:** 31.12.2026 / `main` (после зелёного Этапа 22.1 `27d7334`, CI `52985887070`).
+- **Дата / ветка:** 31.12.2026 / `main` (после Этапа 22.2 `06952dd` / CI `52994951365`).
 - **Версия API:** **Anixart 11.3 (`versionCode = 26122809`, `AnixartApp/11.3-26122809`)**.
 - **Агентная среда:** `AGENTS.md`, `docs/ENGINEERING_NOTES.md`, `.agents/skills/*` (`anixra-ios26-ui`, `anixra-api-apk`, `anixra-ci-release`).
 
@@ -56,11 +56,18 @@
     - Вместо тяжёлой панели настроек в верхней капсуле нативное `Menu` (Скорость, Таймер сна, Субтитры, `Toggle` автопропуска/автоперехода, Системный и Веб-плеер) + inline-бейджи активной скорости/таймера; Источник и Качество — inline `Menu` прямо на чипах.
     - Затемнение под боковой панелью вынесено на отдельный `.transition(.opacity)` слой в `AnixraPlayerView` (больше не выезжает «заслонкой»); блокировка перенесена в правый нижний угол без скрима и автоскрывается через 2.5 с.
 
-13. **Этап 22.2 — Автопрочтение уведомлений и синхронизация наклейки (badge) iOS:**
+13. **Этап 22.2 — Автопрочтение уведомлений и синхронизация наклейки (badge) iOS (`06952dd`):**
     - `BackgroundRefreshManager.syncForegroundUnreadCount` и `runBackgroundCheck` синхронизируют системный `UNUserNotificationCenter.current().setBadgeCount(...)` и очищают доставленные уведомления при нуле непрочитанных.
     - `NotificationBadgeStore.onUnreadChanged` подключён в `AppEnvironment` к `syncForegroundUnreadCount`.
     - `NotificationsView` / `NotificationsViewModel.markReadSilently()`: автоотметка прочитанным через 2 с после открытия списка, при тапе по любому уведомлению и при выходе с экрана; `.indigo` на экране входа заменён на `Color.accentColor`.
     - Юнит-тесты в `AnixraTests/Stage22NotificationReadAndBadgeTests.swift`.
+
+14. **Этап 23 — Встроенный QR-сканер и подтверждение входа по QR (`AuthApi.java` APK 11.3):**
+    - `AnixartAPIClient`: добавлены `openQr(key:)`, `confirmQr(key:pin:)`, `declineQr(key:)` (`POST auth/qr/open|confirm|decline`); в `QrAuthResponse` добавлены `device` и `countryCode` (`country_code`).
+    - `AnixartLinkRouter`: добавлен `case qrAuth(String)` (`/sign-in/qr?key=...` на `anixart-app.com`, `anixart://`, `anixra://`) и фильтр `isAllowedQrTarget(_:)`.
+    - `QrScannerSheet` (камера `AVCaptureSession` в Swift 6 safe координаторе + «Из буфера» + «Ввести ссылку» + `NSCameraUsageDescription`) и `QrAuthConfirmSheet` (карточка устройства, PIN, подтверждение/отклонение с обработкой кодов 2–6).
+    - Кнопка «Войти на другом устройстве (QR)» в `SettingsView` → `Аккаунт`.
+    - Юнит-тесты в `AnixraTests/Stage23QrScannerAndAuthTests.swift`.
 
 ## Осознанные исключения (не планируются)
 

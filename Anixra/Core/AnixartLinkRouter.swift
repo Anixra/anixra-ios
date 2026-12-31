@@ -6,6 +6,7 @@ enum AnixartLinkAction: Equatable, Sendable {
     case hashtag(String)
     case catalogFilter
     case achievementClaim(String)
+    case qrAuth(String)
     case external(URL)
     case ignore
 }
@@ -27,6 +28,15 @@ enum AnixartLinkRouter {
         guard let lower = host?.lowercased(), !lower.isEmpty else { return false }
         return officialRootDomains.contains { domain in
             lower == domain || lower.hasSuffix("." + domain)
+        }
+    }
+
+    static func isAllowedQrTarget(_ url: URL) -> Bool {
+        switch resolve(url) {
+        case .external, .ignore:
+            return false
+        default:
+            return true
         }
     }
 
@@ -78,6 +88,12 @@ enum AnixartLinkRouter {
             return .catalogFilter
         case "achievement":
             return .achievementClaim(extractAchievementCode(from: url))
+        case "sign-in", "qr":
+            if (host == "qr" || parts.first?.lowercased() == "qr"),
+               let key = extractQrAuthKey(from: url) {
+                return .qrAuth(key)
+            }
+            return .ignore
         case "profile", "profiles":
             if let route = matchEntity(kind: host, pathParts: parts, url: url) {
                 return .route(route)
@@ -106,6 +122,10 @@ enum AnixartLinkRouter {
         if host == "achievement" {
             return .achievementClaim(extractAchievementCode(from: url))
         }
+        if (host == "qr" || (host == "sign-in" && parts.first?.lowercased() == "qr")),
+           let key = extractQrAuthKey(from: url) {
+            return .qrAuth(key)
+        }
         if host == "profile" || host == "profiles" {
             if let route = matchEntity(kind: host, pathParts: parts, url: url) {
                 return .route(route)
@@ -129,6 +149,10 @@ enum AnixartLinkRouter {
         }
         if first == "achievement" {
             return .achievementClaim(extractAchievementCode(from: url))
+        }
+        if (first == "qr" || (first == "sign-in" && parts.count >= 2 && parts[1].lowercased() == "qr")),
+           let key = extractQrAuthKey(from: url) {
+            return .qrAuth(key)
         }
         let rest = Array(parts.dropFirst())
         if let route = matchEntity(kind: first, pathParts: rest, url: url) {
@@ -154,6 +178,15 @@ enum AnixartLinkRouter {
         default:
             return nil
         }
+    }
+
+    private static func extractQrAuthKey(from url: URL) -> String? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let value = components.queryItems?.first(where: { $0.name.lowercased() == "key" })?.value else {
+            return nil
+        }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static func extractPositiveInt(from segment: String?) -> Int? {

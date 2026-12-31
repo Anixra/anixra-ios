@@ -139,6 +139,8 @@ struct QrAuthResponse: Codable, Sendable {
     var key: String?
     var secret: String?
     var pin: String?
+    var device: String?
+    var countryCode: String?
     var expiresIn: Int?
     var pollInterval: Int?
     var status: Int?
@@ -147,7 +149,8 @@ struct QrAuthResponse: Codable, Sendable {
     var attemptsLeft: Int?
 
     enum CodingKeys: String, CodingKey {
-        case code, key, secret, pin, status, profile, profileToken
+        case code, key, secret, pin, device, status, profile, profileToken
+        case countryCode = "country_code"
         case expiresIn = "expires_in"
         case pollInterval = "poll_interval"
         case attemptsLeft = "attempts_left"

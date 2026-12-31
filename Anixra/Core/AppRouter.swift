@@ -54,6 +54,11 @@ struct AchievementClaimPrompt: Identifiable, Equatable, Sendable {
     let code: String
 }
 
+struct QrAuthPrompt: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let key: String
+}
+
 /// Owns the selected tab, per-tab navigation stacks, active search scope, and
 /// any external URL awaiting user confirmation.
 @Observable
@@ -115,6 +120,7 @@ final class AppRouter {
     var pendingExternalURL: URL?
     var pendingBookmarksMode: String?
     var pendingAchievementClaim: AchievementClaimPrompt?
+    var pendingQrAuth: QrAuthPrompt?
     var isRollingRandomRelease = false
 
     @ObservationIgnored private var randomRollHandlerToken: UUID?
