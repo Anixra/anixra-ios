@@ -38,6 +38,7 @@ struct PlayerPortraitInfo: View {
                         } label: {
                             Label(model.skipButtonTitle, systemImage: skip.symbol)
                                 .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
                         }
                         .buttonStyle(.glassProminent)
                         .tint(Color.accentColor)
@@ -117,9 +118,12 @@ struct PlayerPortraitInfo: View {
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(2)
-                Button("Повторить") {
+                Button {
                     AnixraHaptics.light()
                     model.retry()
+                } label: {
+                    Text("Повторить")
+                        .foregroundStyle(.white)
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)

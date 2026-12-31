@@ -143,6 +143,10 @@ final class PlayerViewModel {
 
     var hasPreviousEpisode: Bool { previousEpisode != nil }
 
+    var hasMarkedSegments: Bool {
+        !timelineSegments.isEmpty
+    }
+
     var timelineSegments: [ResolvedPlayerSegment] {
         PlayerSegmentPolicy.resolveSegments(
             episodeSegments: selectedEpisode?.segments,
@@ -1144,7 +1148,7 @@ final class PlayerViewModel {
     // MARK: - Controls and panels
 
     func toggleControls() {
-        guard !controlsLocked, activePanel == nil, !phase.isLoading else { return }
+        guard activePanel == nil, !phase.isLoading else { return }
         controlsVisible.toggle()
         if controlsVisible {
             scheduleControlsHide()
@@ -1160,18 +1164,19 @@ final class PlayerViewModel {
 
     func scheduleControlsHide() {
         hideControlsTask?.cancel()
+        let isLocked = controlsLocked
         guard !keepsControlsVisible,
               !UIAccessibility.isVoiceOverRunning,
               !UIAccessibility.isSwitchControlRunning,
-              snapshot.isPlaying,
+              (isLocked || snapshot.isPlaying),
               activePanel == nil,
               !isScrubbing,
               !snapshot.isBuffering,
-              phase == .ready,
-              !controlsLocked else { return }
+              phase == .ready else { return }
+        let delay: Duration = isLocked ? .milliseconds(2500) : .milliseconds(4500)
         hideControlsTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(for: .seconds(3))
+                try await Task.sleep(for: delay)
             } catch {
                 return
             }
@@ -1180,7 +1185,7 @@ final class PlayerViewModel {
                   !UIAccessibility.isVoiceOverRunning,
                   !UIAccessibility.isSwitchControlRunning,
                   self.activePanel == nil,
-                  self.snapshot.isPlaying,
+                  (self.controlsLocked || self.snapshot.isPlaying),
                   !self.isScrubbing,
                   !self.snapshot.isBuffering,
                   self.phase == .ready else { return }
@@ -1202,11 +1207,12 @@ final class PlayerViewModel {
     func lockControls() {
         controlsLocked = true
         controlsVisible = true
-        hideControlsTask?.cancel()
+        scheduleControlsHide()
     }
 
     func unlockControls() {
         controlsLocked = false
+        controlsVisible = true
         scheduleControlsHide()
     }
 

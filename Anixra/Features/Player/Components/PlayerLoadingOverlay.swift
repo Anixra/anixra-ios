@@ -56,23 +56,32 @@ struct PlayerLoadingOverlay: View {
 
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    Button("Повторить") {
+                    Button {
                         AnixraHaptics.primaryCTA()
                         model.retry()
+                    } label: {
+                        Text("Повторить")
+                            .foregroundStyle(.white)
                     }
                     .buttonStyle(.glassProminent)
                     .tint(Color.accentColor)
 
                     if model.webFallback?.url != nil || URL(string: model.selectedEpisode?.url ?? "") != nil {
-                        Button("Веб-плеер") {
+                        Button {
                             AnixraHaptics.light()
                             model.openInWebPlayer()
+                        } label: {
+                            Text("Веб-плеер")
+                                .foregroundStyle(.white)
                         }
                         .buttonStyle(.glass)
                     } else if !model.sources.isEmpty {
-                        Button("Сменить плеер") {
+                        Button {
                             AnixraHaptics.light()
                             model.open(.sources)
+                        } label: {
+                            Text("Сменить плеер")
+                                .foregroundStyle(.white)
                         }
                         .buttonStyle(.glass)
                     }
@@ -80,17 +89,23 @@ struct PlayerLoadingOverlay: View {
 
                 HStack(spacing: 10) {
                     if (model.webFallback?.url != nil || URL(string: model.selectedEpisode?.url ?? "") != nil), !model.sources.isEmpty {
-                        Button("Сменить плеер") {
+                        Button {
                             AnixraHaptics.light()
                             model.open(.sources)
+                        } label: {
+                            Text("Сменить плеер")
+                                .foregroundStyle(.white)
                         }
                         .buttonStyle(.glass)
                     }
 
                     if model.dubbers.count > 1 {
-                        Button("Сменить озвучку") {
+                        Button {
                             AnixraHaptics.light()
                             model.open(.dubbers)
+                        } label: {
+                            Text("Сменить озвучку")
+                                .foregroundStyle(.white)
                         }
                         .buttonStyle(.glass)
                     }
@@ -103,6 +118,7 @@ struct PlayerLoadingOverlay: View {
                     } label: {
                         Label("Где посмотреть (внешние сервисы)", systemImage: "play.tv")
                             .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.white)
                     }
                     .buttonStyle(.glass)
                 }
@@ -136,16 +152,22 @@ struct PlayerLoadingOverlay: View {
 
             HStack(spacing: 10) {
                 if model.hasNextEpisode {
-                    Button("Следующая серия") {
+                    Button {
                         AnixraHaptics.primaryCTA()
                         model.playNext()
+                    } label: {
+                        Text("Следующая серия")
+                            .foregroundStyle(.white)
                     }
                     .buttonStyle(.glassProminent)
                     .tint(Color.accentColor)
                 }
-                Button("Повторить") {
+                Button {
                     AnixraHaptics.light()
                     model.replay()
+                } label: {
+                    Text("Повторить")
+                        .foregroundStyle(.white)
                 }
                 .buttonStyle(.glass)
             }

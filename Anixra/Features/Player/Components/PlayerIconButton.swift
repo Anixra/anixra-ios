@@ -43,6 +43,30 @@ struct PlayerIconButton: View {
     }
 }
 
+/// Shared visual capsule for both panel-opening buttons and native `Menu` chips.
+private struct PlayerChipLabel: View {
+    var symbol: String?
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .frame(maxWidth: 132, alignment: .leading)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
 /// A compact Liquid Glass parameter pill: an icon plus the current value.
 /// VoiceOver reads the full `accessibilityTitle` instead of a bare "E-3".
 struct PlayerChip: View {
@@ -56,21 +80,7 @@ struct PlayerChip: View {
             AnixraHaptics.selection()
             action()
         } label: {
-            HStack(spacing: 6) {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.72))
-                }
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .frame(maxWidth: 132, alignment: .leading)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            PlayerChipLabel(symbol: symbol, title: title)
         }
         .buttonStyle(.plain)
         .frame(minHeight: 44)
@@ -78,9 +88,9 @@ struct PlayerChip: View {
     }
 }
 
-/// The four parameter chips grouped in a `GlassEffectContainer` so Liquid Glass
-/// blends cleanly across siblings. Portrait omits the episode chip since the
-/// episode grid directly below the video is the sole selector there.
+/// The parameter chips grouped in a `GlassEffectContainer`.
+/// Source and quality open native iOS `Menu` pickers inline when already loaded,
+/// while episodes and dubbers open their dedicated sheets.
 struct PlayerParameterChips: View {
     let model: PlayerViewModel
     var includesEpisode = true
@@ -97,6 +107,7 @@ struct PlayerParameterChips: View {
                         model.open(.episodes)
                     }
                 }
+
                 PlayerChip(
                     symbol: "waveform",
                     title: model.selectedDubber?.name ?? "Озвучка",
@@ -104,20 +115,84 @@ struct PlayerParameterChips: View {
                 ) {
                     model.open(.dubbers)
                 }
-                PlayerChip(
-                    symbol: "server.rack",
-                    title: model.selectedSource?.name ?? "Источник",
-                    accessibilityTitle: "Источник: \(model.selectedSource?.name ?? "нет")"
-                ) {
-                    model.open(.sources)
+
+                sourceChip
+                qualityChip
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sourceChip: some View {
+        let title = model.selectedSource?.name ?? "Источник"
+        if model.sourcesState == .loaded, !model.sources.isEmpty {
+            Menu {
+                ForEach(model.sources) { source in
+                    let isSelected = model.selectedSource?.id == source.id
+                    let itemTitle = source.episodesCount > 0
+                        ? "\(source.name) · \(RussianPlural.episodes(source.episodesCount))"
+                        : source.name
+                    Button {
+                        AnixraHaptics.selection()
+                        model.select(source: source)
+                    } label: {
+                        if isSelected {
+                            Label(itemTitle, systemImage: "checkmark")
+                        } else {
+                            Text(itemTitle)
+                        }
+                    }
                 }
-                PlayerChip(
-                    symbol: "tv",
-                    title: model.selectedStream?.quality ?? "Качество",
-                    accessibilityTitle: "Качество: \(model.selectedStream?.quality ?? "нет")"
-                ) {
-                    model.open(.quality)
+            } label: {
+                PlayerChipLabel(symbol: "server.rack", title: title)
+            }
+            .buttonStyle(.plain)
+            .frame(minHeight: 44)
+            .accessibilityLabel("Источник: \(model.selectedSource?.name ?? "нет")")
+        } else {
+            PlayerChip(
+                symbol: "server.rack",
+                title: title,
+                accessibilityTitle: "Источник: \(model.selectedSource?.name ?? "нет")"
+            ) {
+                model.open(.sources)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var qualityChip: some View {
+        let title = model.selectedStream?.quality ?? "Качество"
+        if !model.streams.isEmpty {
+            Menu {
+                ForEach(model.streams) { stream in
+                    let isSelected = model.selectedStream?.id == stream.id
+                    let format = stream.kind == .hls ? "HLS" : "MP4"
+                    let itemTitle = "\(stream.quality) · \(format)"
+                    Button {
+                        AnixraHaptics.selection()
+                        model.select(stream: stream)
+                    } label: {
+                        if isSelected {
+                            Label(itemTitle, systemImage: "checkmark")
+                        } else {
+                            Text(itemTitle)
+                        }
+                    }
                 }
+            } label: {
+                PlayerChipLabel(symbol: "tv", title: title)
+            }
+            .buttonStyle(.plain)
+            .frame(minHeight: 44)
+            .accessibilityLabel("Качество: \(model.selectedStream?.quality ?? "нет")")
+        } else {
+            PlayerChip(
+                symbol: "tv",
+                title: title,
+                accessibilityTitle: "Качество: \(model.selectedStream?.quality ?? "нет")"
+            ) {
+                model.open(.quality)
             }
         }
     }

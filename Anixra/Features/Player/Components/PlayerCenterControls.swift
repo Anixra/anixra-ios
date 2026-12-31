@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Centered transport cluster wrapped in a `GlassEffectContainer` so sibling
-/// Liquid Glass controls blend cleanly during transitions and interactions.
+/// Centered transport cluster with the 3 core Liquid Glass actions flanked by
+/// lighter previous/next episode controls in both portrait and landscape.
 struct PlayerCenterControls: View {
     let model: PlayerViewModel
     var showsEpisodeNavigation = false
@@ -19,58 +19,60 @@ struct PlayerCenterControls: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: showsEpisodeNavigation ? 14 : 24) {
-            HStack(spacing: showsEpisodeNavigation ? 14 : 24) {
-                if showsEpisodeNavigation {
+        HStack(spacing: showsEpisodeNavigation ? 10 : 18) {
+            PlayerIconButton(
+                symbol: "backward.end.fill",
+                label: "Предыдущая серия",
+                size: 19,
+                diameter: 40,
+                usesGlass: false,
+                isEnabled: model.hasPreviousEpisode,
+                hint: model.hasPreviousEpisode ? nil : "Это первая серия"
+            ) {
+                AnixraHaptics.playerAction()
+                model.playPrevious()
+            }
+            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+
+            GlassEffectContainer(spacing: showsEpisodeNavigation ? 14 : 22) {
+                HStack(spacing: showsEpisodeNavigation ? 14 : 22) {
                     PlayerIconButton(
-                        symbol: "backward.end.fill",
-                        label: "Предыдущая серия",
-                        size: 18,
-                        diameter: 44,
-                        isEnabled: model.hasPreviousEpisode,
-                        hint: model.hasPreviousEpisode ? nil : "Это первая серия"
+                        symbol: backwardSymbol,
+                        label: "Назад \(seekStep) секунд",
+                        size: 22,
+                        diameter: 52
                     ) {
                         AnixraHaptics.playerAction()
-                        model.playPrevious()
+                        model.seek(by: -Double(seekStep))
                     }
-                }
 
-                PlayerIconButton(
-                    symbol: backwardSymbol,
-                    label: "Назад \(seekStep) секунд",
-                    size: 22,
-                    diameter: 52
-                ) {
-                    AnixraHaptics.playerAction()
-                    model.seek(by: -Double(seekStep))
-                }
+                    centralButton
 
-                centralButton
-
-                PlayerIconButton(
-                    symbol: forwardSymbol,
-                    label: "Вперёд \(seekStep) секунд",
-                    size: 22,
-                    diameter: 52
-                ) {
-                    AnixraHaptics.playerAction()
-                    model.seek(by: Double(seekStep))
-                }
-
-                if showsEpisodeNavigation {
                     PlayerIconButton(
-                        symbol: "forward.end.fill",
-                        label: "Следующая серия",
-                        size: 18,
-                        diameter: 44,
-                        isEnabled: model.hasNextEpisode,
-                        hint: model.hasNextEpisode ? nil : "Это последняя серия"
+                        symbol: forwardSymbol,
+                        label: "Вперёд \(seekStep) секунд",
+                        size: 22,
+                        diameter: 52
                     ) {
                         AnixraHaptics.playerAction()
-                        model.playNext()
+                        model.seek(by: Double(seekStep))
                     }
                 }
             }
+
+            PlayerIconButton(
+                symbol: "forward.end.fill",
+                label: "Следующая серия",
+                size: 19,
+                diameter: 40,
+                usesGlass: false,
+                isEnabled: model.hasNextEpisode,
+                hint: model.hasNextEpisode ? nil : "Это последняя серия"
+            ) {
+                AnixraHaptics.playerAction()
+                model.playNext()
+            }
+            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
         }
     }
 

@@ -1,6 +1,6 @@
-# HANDOFF — Anixra (iOS 26+, Этап 22: редизайн плеера на iOS 26 Liquid Glass)
+# HANDOFF — Anixra (iOS 26+, Этап 22.1: полировка плеера по фидбеку с устройства)
 
-- **Дата / ветка:** 31.12.2026 / `main` (после Этапа 21 `80fe6ad`, базовый зелёный Этап 20 `890c4b6`, CI `52758036093`).
+- **Дата / ветка:** 31.12.2026 / `main` (после зелёных Этапа 21 `80fe6ad` / CI `52967183380` и Этапа 22 `a76d709` / CI `52970994082`).
 - **Версия API:** **Anixart 11.3 (`versionCode = 26122809`, `AnixartApp/11.3-26122809`)**.
 - **Агентная среда:** `AGENTS.md`, `docs/ENGINEERING_NOTES.md`, `.agents/skills/*` (`anixra-ios26-ui`, `anixra-api-apk`, `anixra-ci-release`).
 
@@ -49,12 +49,12 @@
     - Подключено на старте и при возврате в foreground (`AnixraApp`), в pull-to-refresh и при входе на Главной (`HomeView`), в `BookmarksView.load(...)` и в `ReleaseDetailViewModel.load(...)`.
     - Юнит-тесты в `AnixraTests/Stage21HistorySyncTests.swift`.
 
-12. **Этап 22 — Нативный Liquid Glass редизайн плеера (`Anixra/Features/Player/*`):**
-    - Контролы и оверлеи переведены на `GlassEffectContainer`, `.glassEffect(...)`, `.buttonStyle(.glass)` / `.buttonStyle(.glassProminent)`, `.contentTransition(.symbolEffect(.replace))`.
-    - Верхняя и нижняя панели группируют действия в стеклянные капсулы; центральные кнопки перемотки привязаны к `preferences.seekStepSeconds` (`5/10/15/30 с`).
-    - Таймлайн с утолщением трека при скраббинге и стеклянным storyboard-превью; полностью убран хардкод `Color.indigo` в пользу `Color.accentColor`.
-    - Панель настроек плеера переведена на нативные `Toggle`, `Picker(.segmented)` и `.glass`/`.glassProminent` кнопки с разбиением `body`.
-    - Портретная секция `PlayerPortraitInfo` получила мягкий размытый ambient-градиент от постера (с уважением к `isPowerSavingActive`).
+12. **Этап 22 / 22.1 — Нативный Liquid Glass редизайн и полировка плеера (`a76d709`, CI `52970994082`):**
+    - Контролы и оверлеи переведены на `GlassEffectContainer`, `.glassEffect(...)`, `.buttonStyle(.glass)` / `.buttonStyle(.glassProminent)`, `.contentTransition(.symbolEffect(.replace))`, с явным белым контрастом текста.
+    - Время вынесено впритык над крупной полосой прогресса (`7 → 12 pt`) с Liquid Glass капсулой-линзой прокрутчика и скорректированным смещением storyboard-превью.
+    - Симметричный центральный ряд `⏮ [↺N] [⏸] [↻N] ⏭` в портрете и ландшафте; ручной пропуск перенесён вниз компактной капсулой `⏩ +Nс` и скрывается, если у серии есть размеченные сегменты.
+    - Вместо тяжёлой панели настроек в верхней капсуле нативное `Menu` (Скорость, Таймер сна, Субтитры, `Toggle` автопропуска/автоперехода, Системный и Веб-плеер) + inline-бейджи активной скорости/таймера; Источник и Качество — inline `Menu` прямо на чипах.
+    - Затемнение под боковой панелью вынесено на отдельный `.transition(.opacity)` слой в `AnixraPlayerView` (больше не выезжает «заслонкой»); блокировка перенесена в правый нижний угол без скрима и автоскрывается через 2.5 с.
 
 ## Осознанные исключения (не планируются)
 

@@ -36,24 +36,35 @@ struct PlayerControlsOverlay: View {
 
     var body: some View {
         ZStack {
-            PlayerScrim(compact: compact)
-                .allowsHitTesting(false)
-                .ignoresSafeArea(edges: compact ? [] : .all)
-
             if model.controlsLocked {
-                Button {
-                    AnixraHaptics.playerAction()
-                    model.unlockControls()
-                } label: {
-                    Label("Разблокировать", systemImage: "lock.open.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
+                VStack {
+                    Spacer(minLength: 0)
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button {
+                            AnixraHaptics.playerAction()
+                            model.unlockControls()
+                        } label: {
+                            Label("Разблокировать", systemImage: "lock.open.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .frame(height: 38)
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(minHeight: 44)
+                        .accessibilityLabel("Разблокировать управление")
+                    }
                 }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .accessibilityLabel("Разблокировать управление")
+                .padding(.bottom, insets.bottom)
+                .padding(.trailing, insets.trailing)
+                .padding(.leading, insets.leading)
             } else {
+                PlayerScrim(compact: compact)
+                    .allowsHitTesting(false)
+                    .ignoresSafeArea(edges: compact ? [] : .all)
+
                 VStack(spacing: 0) {
                     PlayerTopBar(model: model, compact: compact)
                     Spacer(minLength: 0)
@@ -78,6 +89,14 @@ struct PlayerTopBar: View {
     private var pip: PictureInPictureManager { environment.playback.pictureInPicture }
     private var canUsePiP: Bool { pip.isPossible || pip.isActive }
     private var isLandscape: Bool { !compact }
+
+    private var hasNonDefaultRate: Bool {
+        abs(model.preferences.rate - 1.0) > 0.01
+    }
+
+    private var canOpenWebPlayer: Bool {
+        model.webFallback?.url != nil || URL(string: model.selectedEpisode?.url ?? "") != nil
+    }
 
     var body: some View {
         GlassEffectContainer(spacing: 12) {
@@ -111,6 +130,42 @@ struct PlayerTopBar: View {
                 Spacer(minLength: 8)
 
                 HStack(spacing: 2) {
+                    if hasNonDefaultRate {
+                        Menu {
+                            speedMenuItems
+                        } label: {
+                            Text(rateLabel(model.preferences.rate))
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .frame(height: 30)
+                                .background(Color.white.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Скорость \(rateLabel(model.preferences.rate))")
+                    }
+
+                    if model.sleepTimer != .off {
+                        Menu {
+                            sleepMenuItems
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "moon.zzz.fill")
+                                    .font(.caption2.weight(.semibold))
+                                if let remaining = model.sleepRemainingSeconds {
+                                    Text(PlayerTimeFormatter.string(from: Double(remaining)))
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                }
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .frame(height: 30)
+                            .background(Color.white.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Таймер сна: \(sleepSummary)")
+                    }
+
                     if isLandscape {
                         PlayerIconButton(
                             symbol: model.preferences.fillsScreen
@@ -160,20 +215,164 @@ struct PlayerTopBar: View {
                             .accessibilityLabel("AirPlay")
                     }
 
-                    PlayerIconButton(
-                        symbol: "gearshape",
-                        label: "Настройки воспроизведения",
-                        size: 17,
-                        diameter: 40,
-                        usesGlass: false
-                    ) {
-                        AnixraHaptics.light()
-                        model.open(.settings)
-                    }
+                    quickOptionsMenu
                 }
                 .padding(.horizontal, 4)
                 .glassEffect(.regular, in: .capsule)
             }
+        }
+    }
+
+    private var quickOptionsMenu: some View {
+        Menu {
+            Menu {
+                speedMenuItems
+            } label: {
+                Label("Скорость · \(rateLabel(model.preferences.rate))", systemImage: "gauge.with.dots.needle.67percent")
+            }
+
+            Menu {
+                sleepMenuItems
+            } label: {
+                Label("Таймер сна · \(sleepSummary)", systemImage: "moon.zzz")
+            }
+
+            if !model.subtitleTracks.isEmpty {
+                Menu {
+                    Button {
+                        AnixraHaptics.selection()
+                        model.selectSubtitle(id: nil)
+                    } label: {
+                        if model.selectedSubtitleID == nil {
+                            Label("Выключены", systemImage: "checkmark")
+                        } else {
+                            Text("Выключены")
+                        }
+                    }
+                    ForEach(model.subtitleTracks) { track in
+                        let isSelected = model.selectedSubtitleID == track.id
+                        Button {
+                            AnixraHaptics.selection()
+                            model.selectSubtitle(id: track.id)
+                        } label: {
+                            if isSelected {
+                                Label(track.title, systemImage: "checkmark")
+                            } else {
+                                Text(track.title)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Субтитры", systemImage: "captions.bubble")
+                }
+            }
+
+            Divider()
+
+            Toggle(isOn: Binding(
+                get: { model.preferences.autoSkipMarkedSegments },
+                set: { newValue in
+                    guard newValue != model.preferences.autoSkipMarkedSegments else { return }
+                    AnixraHaptics.selection()
+                    model.setAutoSkipMarkedSegments(newValue)
+                }
+            )) {
+                Label("Автопропуск опенингов", systemImage: "forward.frame")
+            }
+
+            Toggle(isOn: Binding(
+                get: { model.preferences.autoPlayNext },
+                set: { newValue in
+                    guard newValue != model.preferences.autoPlayNext else { return }
+                    AnixraHaptics.selection()
+                    model.toggleAutoPlayNext()
+                }
+            )) {
+                Label("Следующая серия авто", systemImage: "play.circle")
+            }
+
+            Divider()
+
+            Button {
+                AnixraHaptics.tabSwitch()
+                environment.playback.usesSystemPlayer = true
+            } label: {
+                Label("Системный плеер iOS", systemImage: "play.tv")
+            }
+
+            if canOpenWebPlayer {
+                Button {
+                    AnixraHaptics.light()
+                    model.openInWebPlayer()
+                } label: {
+                    Label("Веб-плеер", systemImage: "globe")
+                }
+            }
+        } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .frame(minWidth: 44, minHeight: 44)
+        .accessibilityLabel("Параметры воспроизведения")
+    }
+
+    @ViewBuilder
+    private var speedMenuItems: some View {
+        ForEach(PlaybackPreferences.rates, id: \.self) { rate in
+            let isSelected = abs(model.preferences.rate - rate) < 0.001
+            Button {
+                AnixraHaptics.selection()
+                model.setRate(rate)
+            } label: {
+                if isSelected {
+                    Label(rateLabel(rate), systemImage: "checkmark")
+                } else {
+                    Text(rateLabel(rate))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sleepMenuItems: some View {
+        ForEach(SleepTimerOption.allCases) { option in
+            let isSelected = model.sleepTimer == option
+            Button {
+                AnixraHaptics.selection()
+                model.setSleepTimer(option)
+            } label: {
+                if isSelected {
+                    Label(option.title, systemImage: "checkmark")
+                } else {
+                    Text(option.title)
+                }
+            }
+        }
+    }
+
+    private var sleepSummary: String {
+        if model.sleepTimer == .off {
+            return "Выкл."
+        }
+        if let remaining = model.sleepRemainingSeconds {
+            return PlayerTimeFormatter.string(from: Double(remaining))
+        }
+        return model.sleepTimer.title
+    }
+
+    private func rateLabel(_ rate: Double) -> String {
+        switch rate {
+        case 0.5: "0.5×"
+        case 0.75: "0.75×"
+        case 1: "1×"
+        case 1.25: "1.25×"
+        case 1.5: "1.5×"
+        case 2: "2×"
+        default: "\(rate)×"
         }
     }
 }
@@ -181,6 +380,11 @@ struct PlayerTopBar: View {
 struct PlayerBottomBar: View {
     let model: PlayerViewModel
     var compact = false
+
+    private var showsManualSkip: Bool {
+        !model.hasMarkedSegments
+            && (model.snapshot.duration == 0 || model.snapshot.currentTime < model.snapshot.duration - 20)
+    }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -193,22 +397,10 @@ struct PlayerBottomBar: View {
                     } label: {
                         Label(model.skipButtonTitle, systemImage: skip.symbol)
                             .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
                     }
                     .buttonStyle(.glassProminent)
                     .tint(Color.accentColor)
-                    .frame(minHeight: 44)
-                }
-            } else if !compact, model.snapshot.duration == 0 || model.snapshot.currentTime < model.snapshot.duration - 20 {
-                HStack {
-                    Spacer(minLength: 0)
-                    Button {
-                        AnixraHaptics.playerAction()
-                        model.skipOpening()
-                    } label: {
-                        Label("Пропустить +\(model.effectiveRewindSeconds) с", systemImage: "forward.fill")
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                    }
-                    .buttonStyle(.glass)
                     .frame(minHeight: 44)
                 }
             }
@@ -223,33 +415,39 @@ struct PlayerBottomBar: View {
                     .scrollIndicators(.hidden)
 
                     GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 2) {
+                        HStack(spacing: 8) {
+                            if showsManualSkip {
+                                Button {
+                                    AnixraHaptics.playerAction()
+                                    model.skipOpening()
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "forward.fill")
+                                            .font(.caption.weight(.semibold))
+                                        Text("+\(model.effectiveRewindSeconds)с")
+                                            .font(.caption.weight(.bold).monospacedDigit())
+                                    }
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 36)
+                                    .glassEffect(.regular.interactive(), in: .capsule)
+                                }
+                                .buttonStyle(.plain)
+                                .frame(minHeight: 44)
+                                .accessibilityLabel("Пропустить \(model.effectiveRewindSeconds) секунд")
+                            }
+
                             PlayerIconButton(
                                 symbol: "lock.fill",
                                 label: "Заблокировать управление",
                                 size: 16,
                                 diameter: 38,
-                                usesGlass: false
+                                usesGlass: true
                             ) {
                                 AnixraHaptics.playerAction()
                                 model.lockControls()
                             }
-
-                            if model.hasNextEpisode {
-                                PlayerIconButton(
-                                    symbol: "forward.end.fill",
-                                    label: "Следующая серия",
-                                    size: 16,
-                                    diameter: 38,
-                                    usesGlass: false
-                                ) {
-                                    AnixraHaptics.playerAction()
-                                    model.playNext()
-                                }
-                            }
                         }
-                        .padding(.horizontal, 4)
-                        .glassEffect(.regular, in: .capsule)
                     }
                 }
                 .frame(height: 44)

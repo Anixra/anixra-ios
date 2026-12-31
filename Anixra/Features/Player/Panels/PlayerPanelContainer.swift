@@ -18,13 +18,8 @@ struct PlayerPanelContainer: View {
                 : panelHeight(in: proxy.size)
 
             ZStack(alignment: isLandscape ? .trailing : .bottom) {
-                Button {
-                    model.closePanel()
-                } label: {
-                    Color.black.opacity(0.35)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Закрыть панель")
+                Color.clear
+                    .allowsHitTesting(false)
 
                 panelBody(bottomInset: isLandscape ? 0 : insets.bottom)
                     .frame(width: width, height: height)

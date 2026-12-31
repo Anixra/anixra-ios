@@ -482,10 +482,10 @@
 - [x] **Слияние истории (`LocalLibraryStore.syncRemoteHistory(_:)`):** нормализация `episode.releaseId`/`episode.name` и миллисекундных `lastViewTimestamp`, сохранение локальных секунд и длительности на той же серии, обновление `isWatched` и метаданных релиза, снятие скрытия `hiddenContinueReleaseIDs` при более новой удалённой серии, идемпотентность.
 - [x] **Синхронизация и точки вызова (`AppEnvironment.swift`, `AnixraApp.swift`, `HomeView.swift`, `BookmarksView.swift`, `ReleaseDetailView.swift`):** `synchronizeHistory(force:)` с троттлингом 30 с, предварительным `watchSync.flushIfNeeded()` и обновлением `ContinueWatchingWidget`; вызовы на старте/foreground, pull-to-refresh и входе на Главной, загрузке истории в «Моё» и открытии карточки релиза. Юнит-тесты в `Stage21HistorySyncTests.swift`.
 
-## Anixra 2.14 — Этап 22 (Редизайн плеера на нативный iOS 26 Liquid Glass)
+## Anixra 2.14 — Этап 22 / 22.1 (Редизайн и полировка плеера на нативный iOS 26 Liquid Glass)
 
-- [x] **Хром, контролы и жесты (`PlayerIconButton.swift`, `PlayerCenterControls.swift`, `PlayerControlsOverlay.swift`, `AnixraPlayerView.swift`, `PlayerTimeline.swift`, `PlayerGestureFeedbackOverlay.swift`):** `GlassEffectContainer`, объединённые стеклянные капсулы, `.glass` / `.glassProminent` кнопки, динамический шаг перемотки `5/10/15/30 с`, плавное утолщение таймлайна при скраббинге и стеклянное storyboard-превью, замена `Color.indigo` на `Color.accentColor`.
-- [x] **Панели, загрузка и портрет (`PlayerPanelContainer.swift`, `PlayerEpisodeGrid.swift`, `PlayerSettingsPanel.swift`, `PlayerLoadingOverlay.swift`, `PlayerPortraitInfo.swift`):** стеклянные панели, нативные `Toggle` и `Picker(.segmented)`, декомпозиция `body`, ambient-градиент от постера (учитывает `isPowerSavingActive`), хаптик `AnixraHaptics` на действиях и чипах.
+- [x] **Хром, контролы и жесты (`a76d709`, CI `52970994082`):** `GlassEffectContainer`, объединённые стеклянные капсулы, `.glass` / `.glassProminent` кнопки, динамический шаг перемотки `5/10/15/30 с`, замена `Color.indigo` на `Color.accentColor`, ambient-градиент от постера в портрете.
+- [x] **Полировка по скриншотам с устройства (Этап 22.1):** время впритык над увеличенным треком (`7→12 pt`) с Liquid Glass капсулой-линзой прокрутчика; симметричные `⏮`/`⏭` по бокам центрального блока; компактный ручной пропуск `⏩ +Nс` в нижней строке (скрывается при наличии размеченных сегментов); нативные `Menu` для Источника, Качества и быстрых параметров (Скорость, Таймер сна, Субтитры, `Toggle` автопропуска/автоперехода, Системный/Веб-плеер) + inline-бейджи активной скорости/таймера; фикс выезжающей «заслонки» затемнения панели; блокировка в правом нижнем углу без скрима с автоскрытием за 2.5 с; белый контрастный текст на всех стеклянных кнопках.
 
 
 

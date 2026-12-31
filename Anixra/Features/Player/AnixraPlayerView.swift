@@ -143,6 +143,7 @@ private struct PlayerStage: View {
                             } label: {
                                 Label(model.skipButtonTitle, systemImage: skip.symbol)
                                     .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
                             }
                             .buttonStyle(.glassProminent)
                             .tint(Color.accentColor)
@@ -154,6 +155,17 @@ private struct PlayerStage: View {
 
                 PlayerLoadingOverlay(model: model)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if model.activePanel != nil {
+                    Color.black.opacity(0.38)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            model.closePanel()
+                        }
+                        .transition(.opacity)
+                        .zIndex(9)
+                }
 
                 if let panel = model.activePanel {
                     PlayerPanelContainer(panel: panel, model: model)
@@ -229,7 +241,7 @@ private struct PlayerStage: View {
     @ViewBuilder
     private func controlsLayer(_ metrics: PlayerLayoutMetrics) -> some View {
         Group {
-            if model.controlsVisible || model.controlsLocked {
+            if model.controlsVisible {
                 if metrics.isLandscape {
                     PlayerControlsOverlay(
                         model: model,
