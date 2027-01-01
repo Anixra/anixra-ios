@@ -367,8 +367,8 @@ struct RootTabView: View {
             environment.router.push(.release(releaseID))
         }
         .task {
-            BackgroundRefreshManager.shared.onOpenNotifications = { [weak environment] in
-                environment?.router.push(.notifications)
+            BackgroundRefreshManager.shared.onOpenRoute = { [weak environment] route in
+                environment?.router.push(route)
             }
             await environment.session.refreshOwnProfileIfSignedIn()
             await environment.synchronizeHistory()
