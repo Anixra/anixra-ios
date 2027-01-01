@@ -141,7 +141,7 @@ struct Stage25RichNotificationsTests {
         #expect(friendAccDesc.body == "Kai принял(а) вашу заявку в друзья")
 
         var doc = ArticlePayload()
-        doc.blocks = [ArticleBlock(id: "b1", type: "paragraph", presentation: .paragraph(text: "Большой анонс!"))]
+        doc.blocks = [ArticleBlock(id: "b1", type: "paragraph", presentation: .paragraph("Большой анонс!"))]
         let articleWithText = makeEntry(
             id: 8,
             timestamp: 1_798_000_007,
